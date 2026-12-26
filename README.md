@@ -43,6 +43,7 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 - [x] The line containing the caret and selected lines are shown as source
 - [x] The document text is never modified, and turning rendering off restores Notepad++'s own look
 - [x] Only documents whose Notepad++ language is Markdown are rendered, in both views
+- [x] Folding by heading with Notepad++'s own fold margin and menu; folded headings are not remembered after a restart
 - [x] Light and dark screens; a Custom window and `rendercustom.json` for symbols, colors and heading sizes
 - [x] Automated tests matched one to one with the [behavior rules](docs/BEHAVIOR.md)
 
@@ -61,7 +62,6 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 
 - [ ] HTML blocks, and HTML comments that contain blank lines
 - [ ] Tables inside quotes, and tables that start on the line of a list mark
-- [ ] Folding by heading
 
 **3. Editing help** (changes the document only when the user asks for it)
 
@@ -141,6 +141,14 @@ Tables follow the [GitHub Flavored Markdown spec](https://github.github.com/gfm/
 - `|` separates cells even inside inline code; write `\|` to keep it in the cell.
 
 Tables longer than 2000 rows are left as source.
+
+## Folding
+
+Click the button in the fold margin next to a heading, or use Notepad++'s **View** menu (**Fold All**, **Fold Level** and so on).
+Folding a heading hides everything up to the next heading of the same or a higher level, so folding `#` also hides the `##`
+and `###` below it. An underlined heading has its button on its first line.
+
+Headings stay folded when you save or switch tabs, but not after Notepad++ is restarted.
 
 ## Install
 
@@ -228,6 +236,7 @@ Namespaces have the same names as the groups. To change headings, for example, l
 | Headings | `markdown_heading.cpp` | `view_heading.cpp` | `overlay_heading.cpp` |
 | Tables | `markdown_table.cpp` | - | `overlay_table.cpp` |
 | Checkboxes | `markdown.cpp` | `view_text.cpp` | `overlay_checkbox.cpp` |
+| Folding | `markdown_heading.cpp` | `view_fold.cpp` | - |
 | Horizontal rules | `markdown.cpp` | `view_rule.cpp` | - |
 
 | File | Namespace | Role |
@@ -243,6 +252,7 @@ Namespaces have the same names as the groups. To change headings, for example, l
 | `view.cpp` | `view` | Caret and selection state, common options |
 | `view_text.cpp` | `view` | Colors, font styles, symbol styles |
 | `view_heading.cpp` | `view` | Space for enlarged headings |
+| `view_fold.cpp` | `view` | Folding by heading |
 | `view_rule.cpp` | `view` | Horizontal rules |
 | `overlay.cpp` | `overlay`, `overlay::window` | Transparent window, updates, mouse and key handling |
 | `overlay_text.cpp` | `overlay`, `overlay::text` | Text layout and drawing, converting coordinates to source positions |

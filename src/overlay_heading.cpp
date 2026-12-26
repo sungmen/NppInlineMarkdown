@@ -62,6 +62,7 @@ bool Overlay::LayoutHeading(Sci_Position line) {
     const Sci_Position start = Sci(SCI_POSITIONFROMLINE, line) + static_cast<Sci_Position>(range.begin);
     const int left = static_cast<int>(Sci(SCI_POINTXFROMPOSITION, 0, start));
     h.line = line;
+    h.folded = !Sci(SCI_GETFOLDEXPANDED, line);
     h.top = static_cast<int>(Sci(SCI_POINTYFROMPOSITION, 0, start));
     h.bottom = h.top + (spaced ? 2 : 1) * lineHeight_;
     h.back = static_cast<COLORREF>(Sci(SCI_STYLEGETBACK, static_cast<uptr_t>(markdown::Heading1 + level - 1)));
@@ -101,6 +102,12 @@ void Overlay::DrawHeading(const DrawnHeading& h) {
     Fill(area.left, area.top, area.right, area.bottom, static_cast<COLORREF>(Sci(SCI_STYLEGETBACK, STYLE_DEFAULT)));
     Fill(area.left, static_cast<float>(h.bandTop), area.right, static_cast<float>(h.bandBottom), h.back);
     DrawContent(h.text, h.at, area, h.back);
+    // The editor's own line below a folded heading is covered, so draw it here.
+    if (h.folded) {
+        const auto color = Sci(SCI_GETELEMENTISSET, SC_ELEMENT_FOLD_LINE) ? Sci(SCI_GETELEMENTCOLOUR, SC_ELEMENT_FOLD_LINE)
+                                                                          : Sci(SCI_STYLEGETFORE, STYLE_DEFAULT);
+        Fill(area.left, area.bottom - 1, area.right, area.bottom, static_cast<COLORREF>(color) & 0xFFFFFF);
+    }
 }
 
 bool Overlay::HitHeading(POINT pt, Sci_Position& pos) const {

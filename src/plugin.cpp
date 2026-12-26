@@ -4,7 +4,9 @@
 #include <tchar.h>
 
 #include <algorithm>
+#include <map>
 #include <string>
+#include <utility>
 
 #include "PluginInterface.h"
 #include "custom_dialog.h"
@@ -21,6 +23,13 @@ view::View g_views[2];
 overlay::Overlay g_overlays[2];
 constexpr Sci_Position kMaxFullStyle = 10000;  // longer documents are processed step by step, starting with the visible part
 HINSTANCE g_instance = nullptr;
+
+// Notepad++ clears the fold levels when it shows another tab, so remember what was folded in each document and view.
+std::map<std::pair<UINT_PTR, int>, view::Folds> g_folds;
+struct Shown {
+    UINT_PTR buffer = 0;
+    sptr_t document = 0;
+} g_shown[2];
 
 void ToggleEnabled();
 void ToggleReveal();
@@ -41,6 +50,15 @@ bool OwnsHeadings(int i) {
     return i == last || !g_views[1 - i].active || g_views[0](SCI_GETDOCPOINTER) != g_views[1](SCI_GETDOCPOINTER);
 }
 
+// Called after each paint, because no notification tells that the user has folded everything.
+void RememberFolds(int i) {
+    const view::View& v = g_views[i];
+    if (!g_shown[i].buffer || v(SCI_GETDOCPOINTER) != g_shown[i].document) return;
+    view::Folds folds = view::ReadFolds(v);
+    if (folds.lines.empty()) g_folds.erase({g_shown[i].buffer, i});
+    else g_folds[{g_shown[i].buffer, i}] = std::move(folds);
+}
+
 void Refresh() {
     LoadTheme();  // saving rendercustom.json takes effect at once
     for (size_t i = 0; i < view::g_options.headingScales.size(); ++i)
@@ -51,7 +69,12 @@ void Refresh() {
         // Render only while the language is Markdown and the menu option is on.
         const bool markdown = language::IsMarkdown(g_npp._nppHandle, i);
         v.active = view::g_options.enabled && markdown;
+        const Shown before = g_shown[i];
+        g_shown[i] = {language::Buffer(g_npp._nppHandle, i), v(SCI_GETDOCPOINTER)};
         if (!v.active) {
+            g_folds.erase({g_shown[i].buffer, i});
+            // If the language was changed, Notepad++ has already replaced the fold levels.
+            if (was && markdown && before.document == g_shown[i].document) view::ClearFolds(v);
             g_overlays[i].SetActive(false, 0);
             // Annotations made while it was on stay in the document, so clear them also in tabs that are shown later.
             if (was || markdown) {
@@ -84,6 +107,7 @@ void Refresh() {
             v(SCI_COLOURISE, 0, -1);
             if (OwnsHeadings(i)) view::UpdateHeadings(v, 0, lines - 1);
         }
+        if (const auto folds = g_folds.find({g_shown[i].buffer, i}); folds != g_folds.end()) view::RestoreFolds(v, view::Folds(folds->second));
         InvalidateRect(v.hwnd, nullptr, FALSE);
     }
 }
@@ -244,6 +268,7 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
             break;
         case NPPN_FILECLOSED:
             language::Forget(n->nmhdr.idFrom);
+            for (int i = 0; i < 2; ++i) g_folds.erase({n->nmhdr.idFrom, i});
             break;
         }
         return;
@@ -259,6 +284,8 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
             // A new or removed reference definition can change any line above.
             const bool all = UpdateReferences(static_cast<int>(&v - g_views));
             view::StyleLines(v, all ? 0 : v(SCI_LINEFROMPOSITION, v(SCI_GETENDSTYLED)), v(SCI_LINEFROMPOSITION, n->position));
+        } else if (n->nmhdr.code == SCN_PAINTED) {
+            RememberFolds(static_cast<int>(&v - g_views));
         } else if (n->nmhdr.code == SCN_UPDATEUI) {
             if (UpdateReferences(static_cast<int>(&v - g_views))) {
                 v(SCI_STARTSTYLING, 0);

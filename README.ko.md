@@ -43,6 +43,7 @@
 - [x] 커서가 있는 줄과 선택한 줄은 원문으로 표시
 - [x] 문서 내용을 바꾸지 않음, 끄면 Notepad++의 원래 모습으로 복원
 - [x] Notepad++ 언어가 Markdown인 문서만 렌더링, 양쪽 창 지원
+- [x] Notepad++의 접기 여백과 메뉴를 그대로 쓰는 제목 단위 접기. 다시 시작하면 접은 상태는 기억하지 않음
 - [x] 밝은 화면과 어두운 화면, 기호·색·제목 크기를 바꾸는 Custom 창과 `rendercustom.json`
 - [x] 동작 규정([docs/BEHAVIOR.ko.md](docs/BEHAVIOR.ko.md))과 1:1로 짝지은 자동 테스트
 
@@ -61,7 +62,6 @@
 
 - [ ] HTML 블록, 빈 줄이 들어 있는 HTML 주석
 - [ ] 인용 안의 표, 목록 기호와 같은 줄에서 시작하는 표
-- [ ] 제목 단위 접기
 
 **3. 편집을 돕는 기능** (사용자가 실행할 때만 문서를 바꿈)
 
@@ -138,6 +138,14 @@ Notepad++에는 "Markdown (preinstalled)"이 들어 있고 `.md`와 `.markdown` 
 - `|`는 인라인 코드 안에서도 셀을 나눕니다. 셀 안에 쓰려면 `\|`로 적습니다.
 
 2000행이 넘는 표는 원문으로 둡니다.
+
+## 접기
+
+제목 옆 접기 여백의 버튼을 누르거나 Notepad++의 **보기** 메뉴(**모두 접기** 등)를 씁니다.
+제목을 접으면 같은 단계나 더 높은 단계의 다음 제목 바로 앞까지 숨습니다. 따라서 `#`을 접으면 그 아래의 `##`와 `###`도 함께 접힙니다.
+밑줄형 제목은 첫 줄에 버튼이 있습니다.
+
+저장하거나 탭을 바꿔도 접힌 상태가 유지되지만, Notepad++를 다시 시작하면 모두 펼쳐집니다.
 
 ## 설치
 
@@ -225,6 +233,7 @@ ctest --test-dir build -C Release --output-on-failure
 | 제목 | `markdown_heading.cpp` | `view_heading.cpp` | `overlay_heading.cpp` |
 | 표 | `markdown_table.cpp` | - | `overlay_table.cpp` |
 | 체크박스 | `markdown.cpp` | `view_text.cpp` | `overlay_checkbox.cpp` |
+| 접기 | `markdown_heading.cpp` | `view_fold.cpp` | - |
 | 수평선 | `markdown.cpp` | `view_rule.cpp` | - |
 
 | 파일 | 네임스페이스 | 역할 |
@@ -240,6 +249,7 @@ ctest --test-dir build -C Release --output-on-failure
 | `view.cpp` | `view` | 커서와 선택 상태, 공통 옵션 |
 | `view_text.cpp` | `view` | 색, 글꼴 모양, 기호 스타일 |
 | `view_heading.cpp` | `view` | 큰 제목이 들어갈 공간 |
+| `view_fold.cpp` | `view` | 제목 단위 접기 |
 | `view_rule.cpp` | `view` | 수평선 |
 | `overlay.cpp` | `overlay`, `overlay::window` | 투명 창, 갱신, 마우스와 키 처리 |
 | `overlay_text.cpp` | `overlay`, `overlay::text` | 글자 배치와 그리기, 좌표를 원문 위치로 변환 |

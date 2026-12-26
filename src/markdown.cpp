@@ -119,12 +119,13 @@ int StyleBlock(std::string_view full, int lineNumber, int prevState, bool raw, s
     const auto textFrom = [&](Pos p) {
         body = {.begin = skipSpaces(p), .end = e, .text = true, .plain = !quotes && !item};
         int count = 0;
+        const bool nested = !paragraph && inItem && listAbove > 0;
         if (paragraph && !item && quotes <= quotesAbove) {
             quotes = quotesAbove;
             list = listAbove;
             count = ((prevState >> LineCountShift & LineCountMax) + 1) & LineCountMax;
         }
-        return stateOf(Paragraph | count << LineCountShift);
+        return stateOf(Paragraph | count << LineCountShift | (nested ? InListItem : 0));
     };
 
     if ((prevState & InTable) && table::IsRowAt(s, static_cast<size_t>(listAbove))) {
@@ -205,8 +206,10 @@ int StyleBlock(std::string_view full, int lineNumber, int prevState, bool raw, s
     }
     if (const int level = StyleHeading(line, full, b, e)) {
         // A heading inside a quote or list, or without content, is not enlarged.
-        const bool large = plain && skipSpaces(b + static_cast<Pos>(level)) < e;
-        return stateOf(large ? level << HeadingShift : 0);
+        if (!plain) return stateOf(0);
+        const Pos content = skipSpaces(b + static_cast<Pos>(level));
+        const bool empty = content >= e || (s[content] == '#' && skipSpaces(content + line.RunLength(content, e)) == e);
+        return stateOf(level << HeadingShift | (empty ? SmallHeading : 0) | (inItem && listAbove > 0 ? InListItem : 0));
     }
     if (block::IsHorizontalRule(rest)) {
         // No line is drawn for a horizontal rule inside a quote or list, so keep the source.

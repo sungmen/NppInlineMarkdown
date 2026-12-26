@@ -104,6 +104,7 @@ private:
         int top = 0, bottom = 0;
         int bandTop = 0, bandBottom = 0;   // range painted in the background color; the rest keeps the body background
         COLORREF back = 0;
+        bool folded = false;
         CellText text;
         Placement at;
     };

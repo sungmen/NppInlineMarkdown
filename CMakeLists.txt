@@ -19,7 +19,7 @@ set(MARKDOWN_SOURCES src/markdown.cpp src/markdown_text.cpp src/markdown_heading
 add_library(NppInlineMarkdown SHARED
   src/plugin.cpp src/language.cpp src/settings.cpp src/theme.cpp
   ${MARKDOWN_SOURCES}
-  src/view.cpp src/view_text.cpp src/view_heading.cpp src/view_rule.cpp
+  src/view.cpp src/view_text.cpp src/view_heading.cpp src/view_fold.cpp src/view_rule.cpp
   src/overlay.cpp src/overlay_text.cpp src/overlay_heading.cpp src/overlay_table.cpp src/overlay_checkbox.cpp
   src/custom_dialog.cpp src/custom_items.cpp src/custom_dialog.rc
   ${CMAKE_CURRENT_BINARY_DIR}/version.rc)
@@ -64,7 +64,7 @@ if(BUILD_TESTING)
       PLUGIN_DLL=L"$<TARGET_FILE:NppInlineMarkdown>" TEST_OUTPUT="${CMAKE_CURRENT_BINARY_DIR}/test-output")
     add_dependencies(notepad_test NppInlineMarkdown)
     # Each group runs its own Notepad++, so they can run at the same time with ctest -j.
-    foreach(suite Heading Text Table Settings Plugin)
+    foreach(suite Heading Fold Text Table Settings Plugin)
       add_test(NAME notepad.${suite} COMMAND notepad_test --gtest_filter=Real${suite}*)
       set_tests_properties(notepad.${suite} PROPERTIES TIMEOUT 180)
     endforeach()

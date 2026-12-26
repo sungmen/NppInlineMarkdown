@@ -5,6 +5,8 @@
 
 namespace language {
 
+// ID of the document shown in this view, or 0
+UINT_PTR Buffer(HWND npp, int view);
 // Whether the language of the document shown in the view is Markdown. In Notepad++, Markdown is a user-defined language.
 bool IsMarkdown(HWND npp, int view);
 // Call when a document is closed.

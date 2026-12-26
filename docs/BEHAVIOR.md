@@ -29,6 +29,21 @@ the `spec` test fails. It also fails if the English and Korean versions do not l
 | H-14 | A paragraph with `===` or `---` below it is a level 1 or 2 heading, including all of its lines. | Unit, Real |
 | H-15 | Selected headings take one line too, without the empty row below them, even off screen. When selecting with the mouse, this happens as soon as the button is released. When they are no longer selected, they take two lines again. | Real |
 
+## Folding (F)
+
+Neither CommonMark nor GFM defines folding. What a heading is follows them; the rest follows Notepad++.
+
+| No. | Rule | Check |
+|---|---|---|
+| F-01 | A heading can be folded. Folding hides everything up to the line before the next heading of the same or a higher level, so folding `#` also hides every `##` and `###` below it. | Unit, Real |
+| F-02 | Folding uses Notepad++'s own margin, with the button shape chosen there, and its own menu commands. "Fold Level 1" folds level 1 headings, and so on. | Real |
+| F-03 | An underlined heading has its button on its first line. Its other lines and the underline are hidden with the content. | Unit, Real |
+| F-04 | A `#` inside a code block or front matter and a heading inside a quote or list cannot be folded. A heading without content, such as `##` alone, still ends the section above it. A heading with no line below it to hide has no button. | Unit, Real |
+| F-05 | When a heading is added, removed or changed to another level, the buttons and sections follow. Lines are never left hidden without a button to show them. | Real |
+| F-06 | Headings stay folded, and the view stays at the same place, when the document is saved or another tab is shown for a while. | Real |
+| F-07 | When rendering is turned off or the language is changed, everything is unfolded and no button is left. | Real |
+| F-08 | A folded heading has a line below it, as in other languages, also when it is drawn enlarged. Folding does not change the document. | Real |
+
 ## Body text (T)
 
 | No. | Rule | Check |

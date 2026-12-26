@@ -345,6 +345,29 @@ TEST(Block, B05_UnfinishedSyntax) {
             for (const int prev : {0, int(InFence), int(InFrontMatter)}) Render(line, prev, 0, raw);  // Render checks the length
 }
 
+// The level of the section each line starts, or '.' if it starts none
+std::string Sections(const std::vector<std::string>& lines) {
+    std::string out;
+    for (const Styled& s : StyleAll(lines, 0, 0)) out += SectionLevel(s.state) ? static_cast<char>('0' + SectionLevel(s.state)) : '.';
+    return out;
+}
+
+TEST(Fold, F01_HeadingsStartSections) {
+    EXPECT_EQ(Sections({"# a", "b", "## c", "### d", "", "###### e", "#f", "####### g"}), "1.23.6..");
+}
+
+TEST(Fold, F03_UnderlinedHeadingStartsAtItsFirstLine) {
+    EXPECT_EQ(Sections({"a", "b", "===", "c", "---", "d"}), "1..2..");
+}
+
+TEST(Fold, F04_WhatIsNotASection) {
+    EXPECT_EQ(Sections({"---", "# a", "---", "```", "# b", "```", "> # c", "- # d", "", "  # in the item", "", "    # code", "", "# e"}),
+              ".............1");
+    EXPECT_EQ(Sections({"# a", "##", "# #", "- b", "", "# after a list"}), "121..1") << "headings without content";
+    EXPECT_EQ(Sections({"- a", "", "  b", "  ===", "", "c", "==="}), ".....1.") << "underlined heading in a list item";
+    EXPECT_EQ(HeadingLevel(StyleAll({"##", "a"})[0].state), 0) << "not enlarged";
+}
+
 TEST(Block, B08_LineEndingsDoNotMatter) {
     const std::vector<std::string> lines{"a *b", "c* [d]", "===", "", "- [x] e", "", "> [!NOTE]", "> f", "", "| g |", "|---|", "| h |", "",
                                          "```cpp", "i", "```", "", "    j", "", "k\\", "l", "***", "[d]: u", "'t'"};

@@ -54,10 +54,13 @@ static bool HasMarkdownExtension(HWND npp, UINT_PTR buffer) {
            (_wcsicmp(path.c_str() + dot, L".md") == 0 || _wcsicmp(path.c_str() + dot, L".markdown") == 0);
 }
 
-bool IsMarkdown(HWND npp, int view) {
+UINT_PTR Buffer(HWND npp, int view) {
     const auto index = SendMessage(npp, NPPM_GETCURRENTDOCINDEX, 0, view);
-    if (index < 0) return false;
-    const auto buffer = static_cast<UINT_PTR>(SendMessage(npp, NPPM_GETBUFFERIDFROMPOS, static_cast<WPARAM>(index), view));
+    return index < 0 ? 0 : static_cast<UINT_PTR>(SendMessage(npp, NPPM_GETBUFFERIDFROMPOS, static_cast<WPARAM>(index), view));
+}
+
+bool IsMarkdown(HWND npp, int view) {
+    const auto buffer = Buffer(npp, view);
     if (!buffer) return false;
     if (SendMessage(npp, NPPM_GETBUFFERLANGTYPE, buffer, 0) != L_USER) {
         g_known.erase(buffer);

@@ -15,6 +15,7 @@ void UpdateRules(const View& v) {
         v(SCI_DOCLINEFROMVISIBLE, v(SCI_GETFIRSTVISIBLELINE) + v(SCI_LINESONSCREEN) + 1));
     std::string rule;
     for (auto line = first; line <= last; ++line) {
+        if (!v(SCI_GETLINEVISIBLE, line)) continue;
         const bool want = (v(SCI_GETLINESTATE, line) & markdown::IsRule) && !IsRaw(v, line);
         const bool have = v(SCI_EOLANNOTATIONGETTEXT, line) > 0;
         if (want == have) continue;

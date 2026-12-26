@@ -40,10 +40,12 @@ enum State : int {
     IsRule = 8,          // whether this line is a horizontal rule (not carried over to the next line)
     HeadingShift = 4,    // bits 4 to 6: level (1 to 6) of a heading to enlarge; not carried over to the next line
     HeadingMask = 7 << HeadingShift,
+    SmallHeading = 1 << 7,   // a heading without content, which is not enlarged
     FenceLenShift = 8,       // bits 8 to 15
     FenceLenMax = 0xFF,
     LineCountShift = 8,      // the same bits in a paragraph: how many of its lines are above this one
     LineCountMax = 0xFF,     // a longer paragraph is handled in parts
+    InListItem = 1 << 16,    // whether this heading or the first line of this paragraph is inside a list item
     Paragraph = 1 << 17,     // the next line can continue this paragraph
     InTable = 1 << 18,
     ListShift = 19,          // bits 19 to 25: column where the text of the current list item starts, or 0
@@ -51,8 +53,14 @@ enum State : int {
     QuoteShift = 26,         // bits 26 to 28: how many quotes the line is inside of
     QuoteMax = 7
 };
+// Level of a heading to enlarge, or 0
 inline int HeadingLevel(int state) {
-    return (state & ModeMask) == None ? (state & HeadingMask) >> HeadingShift : 0;
+    return (state & ModeMask) == None && !(state & SmallHeading) ? (state & HeadingMask) >> HeadingShift : 0;
+}
+// Level of the section that starts at this line, or 0. An underlined heading starts at its first line.
+inline int SectionLevel(int state) {
+    if ((state & ModeMask) != None || (state & InListItem) || (state >> LineCountShift & LineCountMax)) return 0;
+    return (state & HeadingMask) >> HeadingShift;
 }
 
 // Labels of the reference definitions ([label]: address) in a document

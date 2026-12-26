@@ -7,6 +7,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "Scintilla.h"
 #include "markdown.h"
@@ -29,6 +30,12 @@ struct View {
     Sci_Position selFirst = 0, selLast = -1;  // lines touched by the selection; if there is none, selLast < selFirst
 
     sptr_t operator()(unsigned msg, uptr_t w = 0, sptr_t l = 0) const { return fn(ptr, msg, w, l); }
+};
+
+// Folded headings of a document and the first row on screen, to put them back
+struct Folds {
+    std::vector<Sci_Position> lines;
+    sptr_t top = 0;
 };
 
 struct Options {
@@ -58,6 +65,13 @@ void StyleLines(const View& v, Sci_Position first, Sci_Position last);
 // --- view_heading.cpp ---
 void UpdateHeadings(const View& v, Sci_Position first, Sci_Position last);
 void UpdateVisibleHeadings(View& v);
+
+// --- view_fold.cpp ---
+// Sets which of these lines can be folded and which lines belong to them.
+void UpdateFolds(const View& v, Sci_Position first, Sci_Position last);
+void ClearFolds(const View& v);
+Folds ReadFolds(const View& v);
+void RestoreFolds(const View& v, const Folds& folds);
 
 // --- view_rule.cpp ---
 void UpdateRules(const View& v);

@@ -134,6 +134,7 @@ void Overlay::Layout() {
     if (styled < end) Sci(SCI_COLOURISE, styled, end);
 
     for (Sci_Position line = from; line <= to; ++line) {
+        if (!Sci(SCI_GETLINEVISIBLE, line)) continue;
         if (LayoutHeading(line)) continue;
         LayoutRow(line);
         LayoutCheckbox(line);

@@ -103,13 +103,16 @@ void StyleLines(const View& v, Sci_Position first, Sci_Position last) {
     };
     source.state = [&](int line) { return static_cast<int>(v(SCI_GETLINESTATE, line)); };
     bool started = false;
+    Sci_Position from = first, to = first;
     markdown::StyleLines(source, static_cast<int>(first), static_cast<int>(last), [&](int line) { return IsRaw(v, line); }, *v.references,
         [&](int line, const std::string& styles, int state) {
-            if (!started) v(SCI_STARTSTYLING, v(SCI_POSITIONFROMLINE, line));
+            if (!started) v(SCI_STARTSTYLING, v(SCI_POSITIONFROMLINE, line)), from = line;
             started = true;
+            to = line;
             if (!styles.empty()) v(SCI_SETSTYLINGEX, styles.size(), reinterpret_cast<sptr_t>(styles.data()));
             v(SCI_SETLINESTATE, line, state);
         });
+    if (started) UpdateFolds(v, from, to);
 }
 
 }  // namespace view
