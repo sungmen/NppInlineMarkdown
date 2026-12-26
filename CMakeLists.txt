@@ -17,7 +17,7 @@ file(READ src/rendercustom.json DEFAULT_THEME_JSON)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/rendercustom.json)
 configure_file(src/default_theme.h.in default_theme.h @ONLY)
 
-# Used to run Mermaid. The browser itself is part of Windows 11.
+# Used to draw Mermaid diagrams and SVG images. The browser itself is part of Windows 11.
 include(FetchContent)
 FetchContent_Declare(webview2
   URL https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4443.33/microsoft.web.webview2.1.0.4443.33.nupkg
@@ -33,15 +33,15 @@ add_library(NppInlineMarkdown SHARED
   ${MARKDOWN_SOURCES}
   src/view.cpp src/view_text.cpp src/view_space.cpp src/view_fold.cpp src/view_rule.cpp
   src/overlay.cpp src/overlay_text.cpp src/overlay_heading.cpp src/overlay_table.cpp src/overlay_checkbox.cpp
-  src/overlay_picture.cpp src/picture.cpp src/image.cpp src/mermaid.cpp src/mermaid.rc
+  src/overlay_picture.cpp src/picture.cpp src/image.cpp src/web.cpp src/browser.cpp src/browser.rc
   src/link.cpp src/link_open.cpp
   src/custom_dialog.cpp src/custom_items.cpp src/custom_dialog.rc
   ${CMAKE_CURRENT_BINARY_DIR}/version.rc)
-target_link_libraries(NppInlineMarkdown PRIVATE comctl32 comdlg32 d2d1 dwrite windowscodecs shlwapi ole32 version
+target_link_libraries(NppInlineMarkdown PRIVATE comctl32 comdlg32 d2d1 dwrite windowscodecs shlwapi ole32 version crypt32 winhttp
   ${webview2_SOURCE_DIR}/build/native/x64/WebView2LoaderStatic.lib)
 target_include_directories(NppInlineMarkdown SYSTEM PRIVATE third_party ${webview2_SOURCE_DIR}/build/native/include)
-set_property(SOURCE src/mermaid.rc PROPERTY OBJECT_DEPENDS
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/mermaid.html;${CMAKE_CURRENT_SOURCE_DIR}/third_party/mermaid/mermaid.min.js")
+set_property(SOURCE src/browser.rc PROPERTY OBJECT_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/browser.html;${CMAKE_CURRENT_SOURCE_DIR}/third_party/mermaid/mermaid.min.js")
 target_include_directories(NppInlineMarkdown PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 set_target_properties(NppInlineMarkdown PROPERTIES PREFIX "")
 
@@ -66,6 +66,8 @@ if(BUILD_TESTING)
   add_unit_test(theme src/theme.cpp)
   add_unit_test(table src/table.cpp src/html.cpp)
   add_unit_test(link src/link.cpp)
+  add_unit_test(web src/web.cpp)
+  target_link_libraries(web_test PRIVATE winhttp ws2_32)
   add_unit_test(spec)
   target_compile_definitions(spec_test PRIVATE SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 

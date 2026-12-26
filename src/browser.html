@@ -1,0 +1,61 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Draws one picture at a time for browser.cpp. -->
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src https://page.invalid 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:">
+<style>
+  html, body { margin: 0; overflow: hidden }
+  /* Some diagrams take the width of their box, so it does not depend on the window. */
+  #work { position: absolute; left: 0; top: 0; width: 1000px }
+  #work svg { display: block; max-width: none !important }
+  #work img { max-width: 100% }
+</style>
+<div id="work"></div>
+<script src="mermaid.js"></script>
+<script>
+  const work = document.getElementById('work'), maxHeight = 6000;
+  let count = 0;
+  const painted = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  // The size to draw at. fits: whether it would be the same with more space
+  const answer = (box, scale, percent, width, fits) =>
+    `drawn ${Math.max(1, Math.floor(box.width * scale))} ${Math.max(1, Math.ceil(box.height * scale))} ${fits ? Math.floor(box.width * percent / 100) : width + 1}`;
+  // An SVG image gets the size that it has in a web page as wide as the editor. As an image, it cannot run scripts or load anything.
+  async function drawSvg(data, percent, width) {
+    const image = new Image(), room = width * 100 / percent;
+    work.style.width = room + 'px';
+    work.replaceChildren(image);
+    await new Promise((loaded, failed) => {
+      image.onload = loaded;
+      image.onerror = failed;
+      image.src = 'data:image/svg+xml;base64,' + data;
+    });
+    const box = image.getBoundingClientRect(), scale = Math.min(percent / 100, width / box.width, maxHeight / box.height);
+    if (!box.width || !box.height) return 'failed';
+    image.style.cssText = `display: block; max-width: none; width: ${box.width * scale}px; height: ${box.height * scale}px`;
+    await painted();
+    return answer(box, scale, percent, width, box.width < room - 1);
+  }
+  // Message: "theme background percent width\nsource", or "svg" as the theme and the file in Base64. Answer: "drawn width height natural-width" in pixels, or "failed".
+  async function draw(message) {
+    const end = message.indexOf('\n');
+    const [theme, background, ...sizes] = message.slice(0, end).split(' '), [percent, width] = sizes.map(Number);
+    document.body.style.background = background;
+    if (theme === 'svg') return drawSvg(message.slice(end + 1), percent, width);
+    work.style.width = '';
+    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, theme });
+    const { svg } = await mermaid.render('diagram' + ++count, message.slice(end + 1), work);
+    work.innerHTML = svg;
+    const picture = work.querySelector('svg'), box = picture.viewBox.baseVal;
+    const scale = Math.min(percent / 100, width / box.width, maxHeight / box.height);
+    picture.setAttribute('width', box.width * scale);
+    picture.setAttribute('height', box.height * scale);
+    picture.style.width = picture.style.height = '';
+    await document.fonts.ready;
+    await painted();
+    return answer(box, scale, percent, width, true);
+  }
+  const say = text => chrome.webview.postMessage(text);
+  chrome.webview.addEventListener('message', event => draw(event.data).then(say, () => say('failed')));
+  say('ready');
+</script>

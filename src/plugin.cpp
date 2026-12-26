@@ -9,15 +9,16 @@
 #include <utility>
 
 #include "PluginInterface.h"
+#include "browser.h"
 #include "custom_dialog.h"
 #include "image.h"
 #include "language.h"
 #include "link.h"
 #include "markdown.h"
-#include "mermaid.h"
 #include "overlay.h"
 #include "settings.h"
 #include "view.h"
+#include "web.h"
 
 namespace plugin {
 
@@ -36,8 +37,10 @@ struct Shown {
 
 void ToggleEnabled();
 void ToggleReveal();
+void ToggleWebImages();
 void ShowCustom();
-FuncItem g_items[3];
+FuncItem g_items[4];
+bool g_webImages = false;  // off at each start, because loading them tells servers that the document was opened
 
 void LoadTheme() {
     if (settings::Load(view::g_options.theme)) return;
@@ -100,6 +103,7 @@ void Refresh() {
         const auto drawn = [](const char* element) { return view::g_options.theme.Glyph(element) == theme::Theme::kBox; };
         g_overlays[i].SetCheckboxes(drawn("taskUnchecked"), drawn("taskChecked"));
         g_overlays[i].SetFolder(link::Folder(g_npp._nppHandle, i));
+        g_overlays[i].SetWebImages(g_webImages);
         g_overlays[i].SetActive(true, static_cast<COLORREF>(v(SCI_STYLEGETFORE, markdown::TableLineA)));
         for (int level = 1; level <= 6; ++level)
             v.headingSpace[static_cast<size_t>(level - 1)] = g_overlays[i].NeedsHeadingSpace(level);
@@ -214,6 +218,13 @@ void ToggleReveal() {
     Refresh();
 }
 
+void ToggleWebImages() {
+    g_webImages = !g_webImages;
+    SetCheck(2, g_webImages);
+    web::Clear();  // turning it on again also loads those again that have failed
+    Refresh();
+}
+
 bool SaveCustom(HWND owner, const std::string& element, const std::vector<theme::Change>& changes) {
     if (!settings::SaveCustom(owner, element, changes)) return false;
     Refresh();
@@ -276,14 +287,16 @@ extern "C" __declspec(dllexport) void setInfo(NppData data) {
     wcscpy_s(g_items[1]._itemName, L"Show source on caret line");
     g_items[1]._pFunc = ToggleReveal;
     g_items[1]._init2Check = true;
-    wcscpy_s(g_items[2]._itemName, L"Custom...");
-    g_items[2]._pFunc = ShowCustom;
+    wcscpy_s(g_items[2]._itemName, L"Load web images");
+    g_items[2]._pFunc = ToggleWebImages;
+    wcscpy_s(g_items[3]._itemName, L"Custom...");
+    g_items[3]._pFunc = ShowCustom;
 }
 
 extern "C" __declspec(dllexport) const wchar_t* getName() { return L"NppInlineMarkdown"; }
 
 extern "C" __declspec(dllexport) FuncItem* getFuncsArray(int* count) {
-    *count = 3;
+    *count = 4;
     return g_items;
 }
 
@@ -291,11 +304,11 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
     if (n->nmhdr.hwndFrom == g_npp._nppHandle) {
         switch (n->nmhdr.code) {
         case NPPN_READY:
-            mermaid::Init(g_instance, DataFolder());
-            image::Init(g_instance);
-            mermaid::g_diagrams.Open(OnPicture);
-            image::g_images.Open(OnPicture);
+            browser::Init(g_instance, DataFolder());
+            browser::g_diagrams.Open(OnPicture);
+            image::Init(g_instance, OnPicture);
             for (int i = 0; i < 2; ++i) g_views[i].pictureSpace = [i](Sci_Position line) { return g_overlays[i].SpaceBelow(line); };
+            for (int i = 0; i < 2; ++i) g_views[i].pictureEnd = [i](Sci_Position line) { return g_overlays[i].BlockEnd(line); };
             for (int i = 0; i < 2; ++i) g_overlays[i].Attach(g_views[i].hwnd, g_views[i].fn, g_views[i].ptr, OnMouseSettled, OnPainted, OnLinkClicked);
             Refresh();
             break;
@@ -308,7 +321,7 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
             Refresh();
             break;
         case NPPN_SHUTDOWN:
-            mermaid::Close();
+            browser::Close();
             image::Close();
             break;
         case NPPN_FILECLOSED:

@@ -1021,6 +1021,37 @@ std::vector<DWORD> Descendants(DWORD parent) {
     return found;
 }
 
+// Waits for connections, to see whether anything is requested
+struct Listener {
+    Listener() {
+        WSADATA data{};
+        if (WSAStartup(MAKEWORD(2, 2), &data)) return;
+        server = socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        int size = sizeof address;
+        if (bind(server, reinterpret_cast<sockaddr*>(&address), size) || listen(server, 5)) return;
+        getsockname(server, reinterpret_cast<sockaddr*>(&address), &size);
+        port = ntohs(address.sin_port);
+    }
+    ~Listener() {
+        closesocket(server);
+        WSACleanup();
+    }
+    Listener(const Listener&) = delete;
+    Listener& operator=(const Listener&) = delete;
+    bool Called(long seconds) const {
+        fd_set waiting;
+        FD_ZERO(&waiting);
+        FD_SET(server, &waiting);
+        const timeval limit{seconds, 0};
+        return select(0, &waiting, nullptr, nullptr, &limit) != 0;
+    }
+    SOCKET server = INVALID_SOCKET;
+    int port = 0;
+};
+
 class RealDiagram : public testing::Test {
 protected:
     static void SetUpTestSuite() { npp_ = std::make_unique<Notepad>(Options{.text = "a\n"}); }
@@ -1163,28 +1194,14 @@ TEST_F(RealDiagram, D06_FitsTheWindow) {
 }
 
 TEST_F(RealDiagram, D07_NothingIsLoaded) {
-    WSADATA data{};
-    ASSERT_EQ(WSAStartup(MAKEWORD(2, 2), &data), 0);
-    const SOCKET server = socket(AF_INET, SOCK_STREAM, 0);
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    int size = sizeof address;
-    ASSERT_EQ(bind(server, reinterpret_cast<sockaddr*>(&address), size), 0);
-    ASSERT_EQ(listen(server, 5), 0);
-    getsockname(server, reinterpret_cast<sockaddr*>(&address), &size);
-    const std::string url = "http://127.0.0.1:" + std::to_string(ntohs(address.sin_port)) + "/a.png";
+    const Listener server;
+    ASSERT_NE(server.port, 0);
+    const std::string url = "http://127.0.0.1:" + std::to_string(server.port) + "/a.png";
     Show("a\n\n```mermaid\n%%{init: {\"securityLevel\": \"loose\", \"themeCSS\": \"rect { background: url(" + url + ") } @import url(" + url + ");\"}}%%\n"
          "graph TD\n  A[\"<img src='" + url + "' onerror='fetch(&quot;" + url + "&quot;)'>x\"] --> B@{ img: \"" + url + "\", w: 60, h: 60 }\n"
          "  click A \"" + url + "\"\n```\n\n```mermaid\ngraph TD\n  X --> Y\n```\n");
     ASSERT_TRUE(Drawn(9, 12)) << "the diagram after it";
-    fd_set waiting;
-    FD_ZERO(&waiting);
-    FD_SET(server, &waiting);
-    const timeval limit{2, 0};
-    EXPECT_EQ(select(0, &waiting, nullptr, nullptr, &limit), 0) << "something was requested";
-    closesocket(server);
-    WSACleanup();
+    EXPECT_FALSE(server.Called(2)) << "something was requested";
 }
 
 TEST(RealDiagramBrowser, D08_StartsWithTheFirstDiagram) {
@@ -1231,7 +1248,7 @@ class RealImage : public testing::Test {
 protected:
     static constexpr COLORREF kGreen = RGB(10, 200, 30), kOrange = RGB(250, 120, 10);
     static void SetUpTestSuite() {
-        npp_ = std::make_unique<Notepad>(Options{.text = "a\n", .others = {{"green.bmp", Bitmap(120, 90, kGreen)}, {"wide.bmp", Bitmap(3000, 300, kGreen)},
+        npp_ = std::make_unique<Notepad>(Options{.text = "a\n", .others = {{"green.bmp", Bitmap(120, 90, kGreen)}, {"wide.bmp", Bitmap(3000, 300, kGreen)}, {"orange.bmp", Bitmap(60, 30, kOrange)},
                                                                            {"broken.png", "no picture"}, {"other.md", "# other\n"}}});
     }
     static void TearDownTestSuite() { npp_.reset(); }
@@ -1287,6 +1304,27 @@ TEST_F(RealImage, I01_ShownOnItsLine) {
     EXPECT_EQ(Area(kGreen).right, 0);
 }
 
+TEST_F(RealImage, I01_AfterACheckbox) {
+    Show("a\n\n- [ ] x\n- [ ] ![x](green.bmp)\n\nb\n");
+    ASSERT_TRUE(Shows(kGreen));
+    const auto box = [&](sptr_t line) {  // its pixels
+        const Image image = e.Picture();
+        const int left = static_cast<int>(e(SCI_POINTXFROMPOSITION, 0, e(SCI_POSITIONFROMLINE, line) + 2)), top = e.LineTop(line);
+        std::vector<COLORREF> pixels;
+        for (int y = 0; y < e.LineHeight(); ++y)
+            for (int x = 0; x < e.LineHeight() * 7 / 10; ++x) pixels.push_back(image.At(left + x, top + y));
+        return pixels;
+    };
+    const auto without = box(2);
+    EXPECT_NE(std::set<COLORREF>(without.begin(), without.end()).size(), 1u);
+    EXPECT_EQ(box(3), without) << "the checkbox is missing";
+    // It still works.
+    const int x = static_cast<int>(e(SCI_POINTXFROMPOSITION, 0, e(SCI_POSITIONFROMLINE, 3) + 2)) + e.LineHeight() / 3;
+    e.Click(x, e.LineTop(3) + e.LineHeight() / 2);
+    EXPECT_TRUE(Eventually([&] { return e.Text().find("- [x] ![x]") != std::string::npos; })) << e.Text();
+    EXPECT_TRUE(Shows(kGreen));
+}
+
 TEST_F(RealImage, I02_SourceAboveTheImage) {
     const std::string text = "a\n\n![x](green.bmp)\nb\n";
     Show(text);
@@ -1316,31 +1354,17 @@ TEST_F(RealImage, I02_SourceAboveTheImage) {
 }
 
 TEST_F(RealImage, I03_WhatIsNotShown) {
-    WSADATA data{};
-    ASSERT_EQ(WSAStartup(MAKEWORD(2, 2), &data), 0);
-    const SOCKET server = socket(AF_INET, SOCK_STREAM, 0);
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    int size = sizeof address;
-    ASSERT_EQ(bind(server, reinterpret_cast<sockaddr*>(&address), size), 0);
-    ASSERT_EQ(listen(server, 5), 0);
-    getsockname(server, reinterpret_cast<sockaddr*>(&address), &size);
-    const std::string port = std::to_string(ntohs(address.sin_port));
+    const Listener server;
+    ASSERT_NE(server.port, 0);
+    const std::string port = std::to_string(server.port);
     const std::string absolute = (npp_->Folder() / "green.bmp").generic_string();
     Show("a\n\n![x](http://127.0.0.1:" + port + "/a.png)\n\n![x](missing.png)\n\n![x](broken.png)\n\n![x](<" + absolute + ">)\n\n![x](//127.0.0.1/a/b.png)\n\n![x](other.md)\n");
-    fd_set waiting;
-    FD_ZERO(&waiting);
-    FD_SET(server, &waiting);
-    const timeval limit{1, 0};
-    EXPECT_EQ(select(0, &waiting, nullptr, nullptr, &limit), 0) << "something was requested";
+    EXPECT_FALSE(server.Called(1)) << "something was requested";
     for (const sptr_t line : {2, 4, 6, 8, 10, 12}) {
         EXPECT_EQ(e.ExtraRows(line), 0) << line;
         EXPECT_FALSE(e.IsSource(line)) << line;
     }
     EXPECT_EQ(Area(kGreen).right, 0);
-    closesocket(server);
-    WSACleanup();
 }
 
 TEST_F(RealImage, I04_FitsTheWindow) {
@@ -1382,6 +1406,125 @@ TEST_F(RealImage, I06_ChangedFile) {
     EXPECT_TRUE(Shows(kOrange));
     EXPECT_EQ(Area(kGreen).right, 0);
     EXPECT_TRUE(Eventually([&] { return e.ExtraRows(2) > rows; }));
+}
+
+TEST_F(RealImage, I07_Svg) {
+    const Listener server;
+    ASSERT_NE(server.port, 0);
+    const std::string url = "http://127.0.0.1:" + std::to_string(server.port) + "/a";
+    const auto write = [&](const char* name, const std::string& content) { std::ofstream(npp_->Folder() / name, std::ios::binary) << content; };
+    const std::string start = "<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" ", green = "<rect id=\"r\" width=\"80\" height=\"40\" fill=\"rgb(10,200,30)\"/>";
+    write("a.svg", start + "width=\"80\" height=\"40\">" + green + "</svg>");
+    // Neither the script nor the addresses are used.
+    write("b.svg", start + "width=\"80\" height=\"40\" onload=\"document.getElementById('r').setAttribute('fill','rgb(250,120,10)')\"><style>@import url(" + url +
+                       ");</style>" + green + "<image href=\"" + url + "\" width=\"9\" height=\"9\"/><script href=\"" + url + "\"/><script>document.getElementById('r')"
+                       ".setAttribute('fill','rgb(250,120,10)'); fetch('" + url + "')</script></svg>");
+    write("c.svg", start + "viewBox=\"0 0 80 8\"><rect width=\"80\" height=\"8\" fill=\"rgb(10,200,30)\"/></svg>");
+    write("d.svg", start + "width=\"80\"><rect></svg>");
+    LONG width = 0;
+    for (const char* name : {"a.svg", "b.svg"}) {
+        Show(std::string("a\n\n![x](") + name + ")\n\nb\n");
+        ASSERT_TRUE(Eventually([&] { return Area(kGreen).right > 0; }, 20000)) << name;
+        const RECT area = Area(kGreen);
+        width = area.right - area.left;
+        EXPECT_NEAR(width, 2 * (area.bottom - area.top), 2) << name;
+        EXPECT_EQ(Area(kOrange).right, 0) << "the script has run";
+        EXPECT_LE(area.bottom, e.LineTop(3)) << name;
+        Show("a\n");
+        ASSERT_TRUE(Eventually([&] { return Area(kGreen).right == 0; }));
+    }
+    EXPECT_FALSE(server.Called(1)) << "something was requested";
+    // Without a size of its own, it is as wide as the window, as in a web page.
+    Show("a\n\n![x](c.svg)\n\nb\n");
+    for (const int size : {900, 600}) {
+        npp_->Resize(size, 900);
+        EXPECT_TRUE(Eventually([&] {
+            RECT rc{};
+            GetClientRect(e.Handle(), &rc);
+            const RECT area = Area(kGreen);
+            return area.right - area.left > (rc.right - e.TextLeft()) * 9 / 10 && area.right < rc.right;
+        }, 10000)) << size;
+    }
+    Show("a\n\n![x](d.svg)\n\nb\n");
+    Sleep(700);
+    EXPECT_EQ(e.ExtraRows(2), 0) << "not valid";
+}
+
+TEST_F(RealImage, I08_SideBySide) {
+    // On one line, and on the next line of the paragraph
+    for (const char* text : {"a\n\n![x](green.bmp) [![x](orange.bmp)](other.md)\n\nb\n", "a\n\n![x](green.bmp)\n[![x](orange.bmp)](other.md)\n\nb\n"}) {
+        Show(text);
+        ASSERT_TRUE(Shows(kGreen) && Shows(kOrange)) << text;
+        const sptr_t last = e(SCI_GETLINECOUNT) - 4;
+        const RECT green = Area(kGreen), orange = Area(kOrange);
+        EXPECT_GT(orange.left, green.right) << text;
+        EXPECT_LT(orange.left, green.right + e.LineHeight()) << text;
+        EXPECT_EQ(orange.bottom, green.bottom) << text;
+        EXPECT_LE(green.bottom, e.LineTop(last + 1)) << text;
+        // The source of all lines is shown above the images, and the text below does not move.
+        const int after = e.LineTop(last + 1);
+        e.GoTo(2);
+        ASSERT_TRUE(Eventually([&] { return Area(kGreen).top > green.top; })) << text;
+        EXPECT_GE(Area(kGreen).top, e.LineTop(last) + e.LineHeight()) << text;
+        EXPECT_EQ(e.LineTop(last + 1), after) << text;
+        EXPECT_LE(Area(kGreen).bottom, after) << text;
+    }
+    // Each image has its own link.
+    e.GoTo(0);
+    Sleep(DoubleClickTime() + 100);
+    ASSERT_TRUE(Shows(kOrange));
+    const RECT orange = Area(kOrange);
+    e.Click((orange.left + orange.right) / 2, (orange.top + orange.bottom) / 2);
+    EXPECT_TRUE(Eventually([&] { return e.CaretLine() == 3; }));
+    e.GoTo(0);
+    Sleep(DoubleClickTime() + 100);
+    e.Clicks((orange.left + orange.right) / 2, (orange.top + orange.bottom) / 2, 2);
+    EXPECT_TRUE(Eventually([&] { return npp_->Title().find("other.md") != std::string::npos; })) << npp_->Title();
+}
+
+TEST_F(RealImage, I08_RowsAndMissingImages) {
+    const auto below = [&](const std::string& text) {
+        Show(text);
+        EXPECT_TRUE(Shows(kGreen) && Shows(kOrange)) << text;
+        return Area(kOrange).top >= Area(kGreen).bottom && Area(kOrange).bottom <= e.LineTop(e(SCI_GETLINECOUNT) - 3);
+    };
+    EXPECT_TRUE(below("a\n\n![x](green.bmp)  \n![x](orange.bmp)\n\nb\n")) << "line break";
+    EXPECT_FALSE(below("a\n\n![x](green.bmp)\n![x](orange.bmp)\n\nb\n"));
+    EXPECT_TRUE(below("a\n\n![x](wide.bmp) ![x](orange.bmp)\n\nb\n")) << "no more space";
+    // A missing image does not hide the others, and its text takes its place.
+    Show("a\n\n![x](green.bmp)![x](orange.bmp)\n\nb\n");
+    ASSERT_TRUE(Shows(kOrange));
+    const LONG left = Area(kOrange).left;
+    Show("a\n\n![x](green.bmp)![missing image](no.png)![x](orange.bmp)\n\nb\n");
+    ASSERT_TRUE(Shows(kGreen) && Shows(kOrange));
+    EXPECT_GT(Area(kOrange).left, left + e.LineHeight() * 2);
+}
+
+TEST_F(RealImage, I09_WebImages) {
+    constexpr wchar_t kWeb[] = L"Load web images";
+    EXPECT_FALSE(npp_->IsChecked(kWeb)) << "on at the start";
+    const Listener plain, off, server, again;
+    const auto image = [](const char* scheme, const Listener& l) { return std::string("![x](") + scheme + "://127.0.0.1:" + std::to_string(l.port) + "/a.png)\n\n"; };
+    Show("a\n\n" + image("https", off) + image("http", plain));
+    EXPECT_FALSE(off.Called(1)) << "requested without being turned on";
+    npp_->Check(kWeb, true);
+    Show("a\n\n" + image("https", server) + image("http", plain));
+    ASSERT_TRUE(server.Called(5)) << "not requested";
+    const SOCKET connection = accept(server.server, nullptr, nullptr);
+    char first = 0;
+    EXPECT_EQ(recv(connection, &first, 1, 0), 1);
+    EXPECT_EQ(first, 0x16) << "not encrypted";
+    closesocket(connection);
+    EXPECT_FALSE(plain.Called(1)) << "http was requested";
+    EXPECT_EQ(e.ExtraRows(2), 0);
+    EXPECT_FALSE(e.IsSource(2));
+    // Files are shown as before.
+    Show("a\n\n![x](green.bmp)\n\nb\n");
+    EXPECT_TRUE(Shows(kGreen));
+    npp_->Check(kWeb, false);
+    EXPECT_FALSE(npp_->IsChecked(kWeb));
+    Show("a\n\n" + image("https", again));
+    EXPECT_FALSE(again.Called(1)) << "requested after being turned off";
 }
 
 TEST(RealSettings, S07_InvalidFileShowsDefaults) {

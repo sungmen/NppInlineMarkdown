@@ -21,7 +21,7 @@
 
 - [x] 굵게, 기울임, 인라인 코드, `\*` 이스케이프. 강조 규칙은 CommonMark와 같음
 - [x] 링크와 그림: 주소를 숨기고 기호로 표시
-- [-] 문서 옆에 있는 그림 파일은 한 줄에 혼자 있으면 그림으로 표시. 글 사이의 그림, 웹 그림, SVG는 기호로 표시
+- [-] 그림만 있는 줄의 그림 표시(SVG 포함). 글 사이의 그림은 기호로 표시. 웹 그림은 켰을 때만 표시
 - [x] 참조 링크 `[글][이름]`, `[이름]`. 정의는 흐리게 표시
 - [x] 한 문단 안에서 여러 줄에 걸친 강조, 코드, 링크
 - [x] 주소: `<https://...>`, `https://...`, `www....`, `me@example.com` 같은 이메일 주소
@@ -138,15 +138,18 @@ Notepad++에는 "Markdown (preinstalled)"이 들어 있고 `.md`와 `.markdown` 
 
 ## 다이어그램과 그림
 
-` ```mermaid ` 코드 블록은 다이어그램으로 보이고, 한 줄에 혼자 있는 그림은 그 자리에 보입니다. 누르면 원문이 나타나고 커서가 떠나면
+` ```mermaid ` 코드 블록은 다이어그램으로 보이고, 그림만 있는 줄의 그림은 그 자리에 보입니다. 누르면 원문이 나타나고 커서가 떠나면
 다시 그림이 됩니다. 그림 파일은 원문이 보일 때도 그 아래에 남습니다. 둘 다 창 너비에 맞게 줄이며, 필요한 빈 행은 화면에만 있고 줄 번호가 없습니다.
 
 - **다이어그램**에는 Windows 11에 들어 있는 Microsoft Edge WebView2가 필요합니다. 없거나 다이어그램 문법이 틀리면 코드가 보입니다.
   [Mermaid](https://mermaid.js.org/)는 DLL에 들어 있고, 다이어그램은 아무것도 불러오거나 스크립트를 실행할 수 없습니다.
-  숨겨진 브라우저는 첫 다이어그램과 함께 시작해 메모리를 약 70~140MB 쓰고, 1분 동안 새로 그린 다이어그램이 없으면 끝납니다.
+  숨겨진 브라우저는 첫 다이어그램이나 SVG 그림과 함께 시작해 메모리를 약 70~140MB 쓰고, 1분 동안 새로 그린 것이 없으면 끝납니다.
   브라우저 파일은 Notepad++가 플러그인에 정해 준 폴더(`plugins\Config`)의 `NppInlineMarkdown\WebView2`에 있습니다.
-- **그림**은 저장된 문서를 기준으로 한 상대 주소의 파일이어야 하고, PNG, JPEG, GIF(첫 장면만), BMP처럼 Windows가 읽을 수 있는 형식이어야 합니다.
-  웹 그림은 불러오지 않으므로 문서를 열어도 어떤 서버에도 접속하지 않습니다.
+- **그림**은 저장된 문서를 기준으로 한 상대 주소의 파일이어야 합니다. PNG, JPEG, GIF(첫 장면만), BMP처럼 Windows가 읽을 수 있는 형식과
+  SVG를 지원하며, SVG에는 WebView2가 필요합니다. GitHub처럼 한 문단의 여러 그림은 나란히 보입니다.
+- **웹 그림**은 **플러그인 > NppInlineMarkdown > Load web images**를 켜지 않으면 불러오지 않으므로, 문서를 열어도 어떤 서버에도 접속하지 않습니다.
+  켜면 그림이 있는 서버가 내 IP 주소와 문서를 연 시각을 알 수 있습니다. `https` 주소만 쿠키 없이 하나에 10MB까지 불러옵니다.
+  Notepad++를 다시 시작하면 꺼집니다.
 
 ## 체크박스와 링크
 
@@ -184,6 +187,7 @@ Notepad++에는 "Markdown (preinstalled)"이 들어 있고 `.md`와 `.markdown` 
 - **Render Markdown inline**: 끄면 플러그인은 아무 일도 하지 않습니다. Notepad++의 원래 언어 강조를 포함해
   플러그인이 없을 때와 똑같이 보입니다.
 - **Show source on caret line**: 커서가 있는 줄을 원문으로 표시합니다(기호가 나타나고 글자 모양은 유지).
+- **Load web images**: [다이어그램과 그림](#다이어그램과-그림) 참고. 시작할 때마다 꺼져 있습니다.
 
 같은 메뉴의 **Custom...** 은 기호와 색을 고르는 창을 엽니다.
 
@@ -271,7 +275,7 @@ ctest --test-dir build -C Release --output-on-failure
 | `markdown_lines.cpp` | `markdown` | 문단의 줄들을 이어 붙이고, 참조 정의를 모음 |
 | `markdown_heading.cpp` | `markdown` | 제목 줄 |
 | `markdown_fence.cpp` | `markdown` | 코드 블록 전체와 그 언어 찾기 |
-| `markdown_image.cpp` | `markdown` | 한 줄에 혼자 있는 그림 찾기 |
+| `markdown_image.cpp` | `markdown` | 그림만 있는 줄 찾기 |
 | `markdown_table.cpp` | `markdown` | 표의 원문 줄 |
 | `markdown_internal.h` | `markdown` | 문법 분석 파일끼리만 쓰는 선언 |
 | `markdown_html.cpp` | `markdown` | HTML 블록의 줄 |
@@ -291,8 +295,9 @@ ctest --test-dir build -C Release --output-on-failure
 | `overlay_checkbox.cpp` | `overlay` | 할 일 목록의 체크박스 그리기 |
 | `overlay_picture.cpp` | `overlay` | 다이어그램과 그림 그리기 |
 | `picture.cpp` | `picture` | 그림 읽기, 다이어그램과 그림을 보관하기 |
-| `mermaid.cpp`, `mermaid.html` | `mermaid` | 숨겨진 브라우저에서 Mermaid 실행 |
-| `image.cpp` | `image` | 그림 파일을 다른 스레드에서 읽기 |
+| `browser.cpp`, `browser.html` | `browser` | 숨겨진 브라우저에서 Mermaid 다이어그램과 SVG 그림 그리기 |
+| `image.cpp` | `image` | 그림을 다른 스레드에서 읽기 |
+| `web.cpp` | `web` | 웹 그림 내려받기 |
 | `theme.cpp` | `theme`, `theme::json` | 색, 기호, 크기 값과 JSON 해석 |
 | `settings.cpp` | `settings`, `settings::file` | `rendercustom.json` 파일 읽기와 쓰기 |
 | `rendercustom.json` | - | DLL에 내장되는 기본값 |
@@ -316,7 +321,7 @@ pwsh test/run_tests.ps1 -NppExe "C:/Program Files/Notepad++/notepad++.exe"
 
 | 파일 | 확인하는 것 |
 |---|---|
-| `test/markdown_test.cpp`, `table_test.cpp`, `theme_test.cpp`, `link_test.cpp` | 문법 분석, 표 구조, 설정, 주소 (Notepad++ 없이 실행) |
+| `test/markdown_test.cpp`, `table_test.cpp`, `theme_test.cpp`, `link_test.cpp`, `web_test.cpp` | 문법 분석, 표 구조, 설정, 주소, 내려받기 (Notepad++ 없이 실행) |
 | `test/notepad_test.cpp` | 임시 폴더에 복사한 실제 Notepad++에서의 동작 |
 | `test/notepad.cpp` | Notepad++를 실행하고 조작하는 도구 |
 | `test/spec_test.cpp` | 규정과 테스트가 빠짐없이 짝을 이루는지, 영어판과 한국어판의 규정 목록이 같은지 |

@@ -59,6 +59,7 @@ void UpdateVisibleSpace(View& v) {
     auto last = std::min<sptr_t>(end, v(SCI_DOCLINEFROMVISIBLE, first + v(SCI_LINESONSCREEN) + 1));
     // The space of a diagram is below its last line, which can be off screen.
     while (last < end && markdown::InCode(static_cast<int>(v(SCI_GETLINESTATE, last)))) ++last;
+    if (v.pictureEnd) last = std::max<sptr_t>(last, v.pictureEnd(last));
     UpdateSpace(v, v(SCI_DOCLINEFROMVISIBLE, first), last);
 }
 

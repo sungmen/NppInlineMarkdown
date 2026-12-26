@@ -98,6 +98,8 @@ Target Parse(const std::wstring& address) {
     return target;
 }
 
+bool IsSecure(const Target& target) { return target.kind == Kind::Web && Lower(target.address.substr(0, 8)) == L"https://"; }
+
 bool IsPicture(const std::wstring& path) {
     const size_t dot = path.find_last_of(L"./\\");
     if (dot == std::wstring::npos || path[dot] != L'.') return false;

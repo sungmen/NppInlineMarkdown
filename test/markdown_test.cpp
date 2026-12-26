@@ -561,29 +561,51 @@ TEST(Block, D01_FindingDiagrams) {
     EXPECT_EQ(find({"- ```mermaid", "  a", "```mermaid", "b", "```"}, 3), "2-4 mermaid:b\n");
 }
 
-TEST(Text, I01_ImageAloneOnALine) {
-    const auto find = [](const std::vector<std::string>& lines, int line = 0) {
-        std::string document;
-        for (const std::string& l : lines) document += l + "\r\n";
-        const References references = FindReferences(document);
-        const auto styled = StyleAll(lines);
-        const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)] + "\r\n"; },
-                            [&](int l) { return styled[static_cast<size_t>(l)].state; }};
-        const ImageLine image = ImageAlone(source, line, references);
-        return std::to_string(image.column) + ":" + image.address;
-    };
-    EXPECT_EQ(find({"![a](b.png)"}), "0:b.png");
-    EXPECT_EQ(find({"  ![a *b*](<b c.png> \"t\")  "}), "2:b c.png");
-    EXPECT_EQ(find({"> - ![a](b.png)"}), "4:b.png");
-    EXPECT_EQ(find({"[![a](b.png)](c)"}), "0:b.png");
-    EXPECT_EQ(find({"![a][x]", "", "[x]: b.png"}), "0:b.png");
-    EXPECT_EQ(find({"text", "![a](b.png)", "text"}, 1), "0:b.png");
-    for (const char* none : {"x ![a](b.png)", "![a](b.png) x", "![a](b.png)![c](d.png)", "[x ![a](b.png)](c)", "# ![a](b.png)", "    ![a](b.png)",
-                             "`![a](b.png)`", "\\![a](b.png)", "![a][x]", "[a](b.png)", "<div>![a](b.png)"})
-        EXPECT_EQ(find({none}), "-1:") << none;
-    EXPECT_EQ(find({"| ![a](b.png) |", "|---|"}), "-1:");
-    EXPECT_EQ(find({"![a](b.png)", "==="}), "-1:");
-    EXPECT_EQ(find({"```", "![a](b.png)", "```"}, 1), "-1:");
+namespace {
+
+// "first-last" of the lines, and the column, address and text of each image. '_' is space before it and '/' a line break.
+std::string Images(const std::vector<std::string>& lines, int line = 0) {
+    std::string document;
+    for (const std::string& l : lines) document += l + "\r\n";
+    const References references = FindReferences(document);
+    const auto styled = StyleAll(lines);
+    const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)] + "\r\n"; },
+                        [&](int l) { return styled[static_cast<size_t>(l)].state; }};
+    const ImageLines found = FindImages(source, line, references);
+    if (found.first < 0) return "";
+    std::string out = std::to_string(found.first) + "-" + std::to_string(found.last);
+    for (const Image& i : found.images)
+        out += std::string(i.newRow ? "/" : i.space ? "_" : " ") + std::to_string(i.line) + ":" + std::to_string(i.column) + "=" + i.address + "(" + i.text + ")";
+    return out;
+}
+
+}  // namespace
+
+TEST(Text, I01_LinesWithOnlyImages) {
+    EXPECT_EQ(Images({"![a](b.png)"}), "0-0_0:0=b.png(a)");
+    EXPECT_EQ(Images({"  ![a *b*](<b c.png> \"t\")  "}), "0-0_0:2=b c.png(a *b*)");
+    EXPECT_EQ(Images({"> - ![](b.png)"}), "0-0_0:4=b.png()");
+    EXPECT_EQ(Images({"[![a](b.png)](c)"}), "0-0_0:1=b.png(a)");
+    EXPECT_EQ(Images({"![a][x]", "", "[x]: b.png"}), "0-0_0:0=b.png(a)");
+    EXPECT_EQ(Images({"text", "![a](b.png)", "text"}, 1), "1-1_1:0=b.png(a)");
+    for (const char* none : {"x ![a](b.png)", "![a](b.png) x", "![a](b.png) [c](d)", "[x ![a](b.png)](c)", "[![a](b.png) x](c)", "# ![a](b.png)", "    ![a](b.png)",
+                             "`![a](b.png)`", "\\![a](b.png)", "![a][x]", "[a](b.png)", "<div>![a](b.png)", "![a](b.png)\\"})
+        EXPECT_EQ(Images({none}), "") << none;
+    EXPECT_EQ(Images({"| ![a](b.png) |", "|---|"}), "");
+    EXPECT_EQ(Images({"![a](b.png)", "==="}), "");
+    EXPECT_EQ(Images({"```", "![a](b.png)", "```"}, 1), "");
+}
+
+TEST(Text, I08_SeveralImages) {
+    EXPECT_EQ(Images({"![a](b)![c](d) ![e](f)"}), "0-0_0:0=b(a) 0:7=d(c)_0:15=f(e)");
+    EXPECT_EQ(Images({"[![a](b)](x) [![c](d) ![\\]e[f]](g)](y)"}), "0-0_0:1=b(a)_0:14=d(c)_0:22=g(]e[f])");
+    // Those on the next lines of the same paragraph
+    const std::vector<std::string> lines{"text", "![a](b)", "  ![c](d)  ", "![e](f)\\", "![g](h)", "text"};
+    for (const int line : {1, 2, 3, 4}) EXPECT_EQ(Images(lines, line), "1-4_1:0=b(a)_2:2=d(c)/3:0=f(e)/4:0=h(g)") << line;
+    EXPECT_EQ(Images({"> ![a](b)", "> ![c](d)", "", "![e](f)"}, 1), "0-1_0:2=b(a)_1:2=d(c)");
+    EXPECT_EQ(Images({"- ![a](b)", "- ![c](d)"}, 1), "1-1_1:2=d(c)") << "another list item";
+    EXPECT_EQ(Images({"![a](b)", "", "![c](d)"}, 2), "2-2_2:0=d(c)") << "another paragraph";
+    EXPECT_EQ(Images({"- [ ] ![a](b)"}), "0-0_0:6=b(a)") << "after a checkbox";
 }
 
 TEST(Text, T16_TextOfHeadings) {

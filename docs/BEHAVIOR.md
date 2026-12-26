@@ -112,18 +112,21 @@ Diagrams are drawn by [Mermaid](https://mermaid.js.org/), which is part of the D
 | D-05 | If the diagram is not valid, the code is shown without empty rows. | Real |
 | D-06 | A diagram wider than the window is made to fit, and follows the size of the window. | Real |
 | D-07 | A diagram cannot load anything from the network or run a script. | Real |
-| D-08 | The browser starts only when a diagram is shown for the first time, and ends with Notepad++. | Real |
+| D-08 | The browser starts only when a diagram or SVG image is shown for the first time, and ends with Notepad++. | Real |
 
 ## Images (I)
 
 | No. | Rule | Check |
 |---|---|---|
-| I-01 | An image that is alone on a line of text is shown there if its address is a file relative to the document. The line can be in a quote or list, and the image can be in a link. An image between other text, in a heading or in a table is shown as a symbol (T-03). | Unit, Real |
+| I-01 | An image on a line of text that has only images is shown there if its address is a file relative to the document. The line can be in a quote or list, and the image can be in a link. An image between other text, in a heading or in a table is shown as a symbol (T-03). | Unit, Real |
 | I-02 | The image takes empty rows below its line, which are only on screen. While the caret is on the line, its source is shown and the image stays below it, so the text after it does not move. | Real |
-| I-03 | An image with a web address is never loaded, so opening a document contacts no server. If the file is missing or cannot be read, the symbol is shown without empty rows. | Real |
+| I-03 | An image with a web address is not loaded unless that was turned on (I-09), so opening a document contacts no server. If the file is missing or cannot be read, the symbol is shown without empty rows. | Real |
 | I-04 | An image wider than the window is made to fit, and follows the size of the window. | Real |
 | I-05 | Clicking an image moves the caret to its line. Double-clicking it opens its address, or that of the link around it (T-14). | Real |
 | I-06 | When the file changes, the new image appears the next time the editor is drawn. | Real |
+| I-07 | An SVG file is shown too, drawn by the hidden browser that draws the diagrams (D-08). Scripts in it do not run, and it cannot load anything. Without the browser, the symbol is shown. | Real |
+| I-08 | Images on one line are shown side by side and continue below when the window is too narrow. As on GitHub, so are those on the next lines of the same paragraph, unless a line ends with two spaces or `\`. If only some of them can be shown, the others are shown as their text. | Unit, Real |
+| I-09 | **Load web images** in the menu shows images with an `https` address too. It is off when Notepad++ starts. No cookies, sign-in or address of the document are sent, a redirect cannot lead to an address without `https`, an image has at most 10 MB, and images are kept only in memory. Addresses with `http` are never loaded. | Unit, Real |
 
 ## Settings (S)
 

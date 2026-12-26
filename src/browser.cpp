@@ -1,27 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Runs Mermaid in a hidden browser (Microsoft Edge WebView2). The browser starts with the first diagram and ends when none has been drawn for a while.
+// Draws in a hidden browser (Microsoft Edge WebView2). It starts with the first picture and ends when none has been drawn for a while.
 // It gets only the page and Mermaid itself, both from the DLL, and cannot load anything else.
-#include "mermaid.h"
+#include "browser.h"
 
 #include <shlwapi.h>
+#include <wincrypt.h>
 #include <wrl.h>
 #include <WebView2.h>
 #include <WebView2EnvironmentOptions.h>
 
 #include <cwchar>
-#include <functional>
+#include <list>
 #include <utility>
 
-#include "mermaid_ids.h"
+#include "browser_ids.h"
 
-namespace mermaid {
+namespace browser {
 namespace {
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
 using picture::Drawing;
 
-constexpr wchar_t kHostClass[] = L"NppInlineMarkdownMermaid", kPage[] = L"https://mermaid.invalid/", kScript[] = L"https://mermaid.invalid/mermaid.js";
+constexpr wchar_t kHostClass[] = L"NppInlineMarkdownBrowser", kPage[] = L"https://page.invalid/", kScript[] = L"https://page.invalid/mermaid.js";
 constexpr UINT_PTR kLimitTimer = 1, kIdleTimer = 2;
 constexpr UINT kStartLimit = 30'000, kDrawLimit = 15'000, kIdle = 60'000;
 constexpr UINT kEnded = WM_APP;             // the browser has ended by itself
@@ -36,10 +37,14 @@ ComPtr<ICoreWebView2> g_web;
 unsigned g_session = 0;                     // answers for an earlier browser are ignored
 bool g_ready = false;
 int g_attempts = 0;                         // how often the browser ended during the same drawing
-std::wstring g_message;
-std::function<void(const Drawing&)> g_done; // null if nothing is being drawn
+struct Job {
+    std::wstring message;                   // as browser.html understands it
+    std::function<void(const Drawing&)> done;
+};
+std::list<Job> g_jobs;                      // the first one is being drawn
 
 void Start();
+void Begin();
 
 void Stop() {
     ++g_session;
@@ -54,24 +59,28 @@ void Stop() {
 }
 
 void Finish(const Drawing& drawing) {
-    const auto done = std::exchange(g_done, nullptr);
-    if (!done) return;
+    if (g_jobs.empty()) return;
+    const auto done = std::move(g_jobs.front().done);
+    g_jobs.pop_front();
     g_attempts = 0;
     KillTimer(g_host, kLimitTimer);
     SetTimer(g_host, kIdleTimer, kIdle, nullptr);
+    if (!g_jobs.empty()) Begin();
     done(drawing);
 }
 
 void Unavailable() {
     Stop();
-    Finish({.unavailable = true});
+    g_attempts = 0;
+    const auto jobs = std::exchange(g_jobs, {});
+    for (const Job& job : jobs) job.done({.unavailable = true});
 }
 
-// The browser does not answer or has ended. Tries once more, because the diagram may not be the reason.
+// The browser does not answer or has ended. Tries once more, because the picture may not be the reason.
 void Restart() {
     const bool starting = !g_ready;
     Stop();
-    if (!g_done) return;
+    if (g_jobs.empty()) return;
     if (++g_attempts < 2) Start();
     else if (starting) Unavailable();
     else Finish({});
@@ -80,7 +89,7 @@ void Restart() {
 LRESULT CALLBACK HostProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     if (msg == kEnded && w == g_session) Restart();
     if (msg == WM_TIMER && w == kLimitTimer) Restart();
-    if (msg == WM_TIMER && w == kIdleTimer) Stop();
+    if (msg == WM_TIMER && w == kIdleTimer && g_jobs.empty()) Stop();
     return DefWindowProcW(h, msg, w, l);
 }
 
@@ -101,7 +110,7 @@ std::wstring Take(LPWSTR text) {
 void Post() {
     KillTimer(g_host, kIdleTimer);
     SetTimer(g_host, kLimitTimer, kDrawLimit, nullptr);
-    g_web->PostWebMessageAsString(g_message.c_str());
+    g_web->PostWebMessageAsString(g_jobs.front().message.c_str());
 }
 
 // The size of the page may still be the old one, so check it.
@@ -124,10 +133,10 @@ void Capture(int width, int height, int natural, int tries) {
 void OnMessage(const std::wstring& message) {
     if (message == L"ready") {
         g_ready = true;
-        if (g_done) Post();
+        if (!g_jobs.empty()) Post();
         return;
     }
-    if (!g_done) return;
+    if (g_jobs.empty()) return;
     int width = 0, height = 0, natural = 0;
     if (swscanf_s(message.c_str(), L"drawn %d %d %d", &width, &height, &natural) != 3 || width <= 0 || height <= 0) {
         Finish({});
@@ -143,10 +152,10 @@ HRESULT OnRequest(ICoreWebView2WebResourceRequestedEventArgs* args) {
     LPWSTR uri = nullptr;
     request->get_Uri(&uri);
     const std::wstring address = Take(uri);
-    const int id = address == kPage ? IDR_MERMAID_PAGE : address == kScript ? IDR_MERMAID_SCRIPT : 0;
+    const int id = address == kPage ? IDR_BROWSER_PAGE : address == kScript ? IDR_MERMAID_SCRIPT : 0;
     ComPtr<ICoreWebView2WebResourceResponse> response;
     g_environment->CreateWebResourceResponse(id ? Resource(id).Get() : nullptr, id ? 200 : 403, id ? L"OK" : L"Forbidden",
-        id == IDR_MERMAID_PAGE ? L"Content-Type: text/html; charset=utf-8" : L"Content-Type: text/javascript; charset=utf-8", &response);
+        id == IDR_BROWSER_PAGE ? L"Content-Type: text/html; charset=utf-8" : L"Content-Type: text/javascript; charset=utf-8", &response);
     return args->put_Response(response.Get());
 }
 
@@ -231,20 +240,38 @@ void Start() {
     if (FAILED(result)) PostMessageW(g_host, kEnded, session, 0);  // such as when WebView2 is not installed
 }
 
-void Draw(const std::wstring& source, const picture::Look& look, std::function<void(const Drawing&)> done) {
-    wchar_t back[8] = {};
-    swprintf_s(back, L"#%02x%02x%02x", GetRValue(look.back), GetGValue(look.back), GetBValue(look.back));
-    // As mermaid.html understands it
-    g_message = std::wstring(look.dark ? L"dark " : L"default ") + back + L' ' + std::to_wstring(look.percent) + L' ' +
-                std::to_wstring(look.width) + L'\n' + source;
-    g_done = std::move(done);
+void Begin() {
     if (g_ready) Post();
     else if (!g_environment) Start();
 }
 
+void Add(const wchar_t* type, const std::wstring& source, const picture::Look& look, std::function<void(const Drawing&)> done) {
+    wchar_t back[8] = {};
+    swprintf_s(back, L"#%02x%02x%02x", GetRValue(look.back), GetGValue(look.back), GetBValue(look.back));
+    g_jobs.push_back({std::wstring(type) + L' ' + back + L' ' + std::to_wstring(look.percent) + L' ' + std::to_wstring(look.width) + L'\n' + source,
+                      std::move(done)});
+    if (g_jobs.size() == 1) Begin();
+}
+
+void DrawDiagram(const std::wstring& source, const picture::Look& look, std::function<void(const Drawing&)> done) {
+    Add(look.dark ? L"dark" : L"default", source, look, std::move(done));
+}
+
 }  // namespace
 
-picture::Store g_diagrams(Draw);
+picture::Store g_diagrams(DrawDiagram);
+
+// The bytes are passed on as they are, because the file itself says how its text is encoded.
+void DrawSvg(const std::string& svg, const picture::Look& look, std::function<void(const Drawing&)> done) {
+    constexpr DWORD kFormat = CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF;
+    const auto* const bytes = reinterpret_cast<const BYTE*>(svg.data());
+    DWORD length = 0;
+    CryptBinaryToStringW(bytes, static_cast<DWORD>(svg.size()), kFormat, nullptr, &length);
+    std::wstring text(length, L'\0');
+    if (!length || !CryptBinaryToStringW(bytes, static_cast<DWORD>(svg.size()), kFormat, text.data(), &length)) text.clear();
+    text.resize(text.empty() ? 0 : length);
+    Add(L"svg", text, look, std::move(done));
+}
 
 void Init(HINSTANCE instance, const std::wstring& folder) {
     g_instance = instance;
@@ -253,11 +280,11 @@ void Init(HINSTANCE instance, const std::wstring& folder) {
 
 void Close() {
     g_diagrams.Close();
-    g_done = nullptr;
+    g_jobs.clear();
     Stop();
     if (g_host) DestroyWindow(g_host);
     g_host = nullptr;
     UnregisterClassW(kHostClass, g_instance);
 }
 
-}  // namespace mermaid
+}  // namespace browser

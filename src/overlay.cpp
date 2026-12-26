@@ -140,7 +140,8 @@ void Overlay::Layout() {
     for (Sci_Position line = from; line <= to; ++line) {
         if (!Sci(SCI_GETLINEVISIBLE, line)) continue;
         if (const Sci_Position last = LayoutPicture(line); last >= line) {
-            line = last;
+            for (; line < last; ++line) LayoutCheckbox(line);  // before an image
+            LayoutCheckbox(line);
             continue;
         }
         if (LayoutHeading(line)) continue;
@@ -154,7 +155,9 @@ void Overlay::Update() {
     if (!active_ || !Prepare()) return;
     Layout();
     std::erase_if(bitmaps_, [&](const auto& bitmap) {
-        return std::none_of(pictures_.begin(), pictures_.end(), [&](const DrawnPicture& p) { return p.picture == bitmap.first; });
+        return std::none_of(pictures_.begin(), pictures_.end(), [&](const DrawnPicture& p) {
+            return std::any_of(p.placed.begin(), p.placed.end(), [&](const Placed& one) { return one.picture == bitmap.first; });
+        });
     });
     if (!IsEmpty()) {
         const RECT rc{0, 0, size_.cx, size_.cy};
@@ -163,8 +166,8 @@ void Overlay::Update() {
         target_->SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
         for (const DrawnRow& row : drawn_) DrawRow(row);
         for (const DrawnHeading& h : headings_) DrawHeading(h);
-        for (const DrawnCheckbox& box : checkboxes_) DrawCheckbox(box);
         for (const DrawnPicture& p : pictures_) DrawPicture(p);
+        for (const DrawnCheckbox& box : checkboxes_) DrawCheckbox(box);
         if (FAILED(target_->EndDraw())) {  // if the graphics device changed, create it again next time
             bitmaps_.clear();
             target_.Reset();

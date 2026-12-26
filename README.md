@@ -21,7 +21,7 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 
 - [x] Bold, italic, inline code, `\*` escapes, with the emphasis rules of CommonMark
 - [x] Links and images: the address is hidden and shown as a symbol
-- [-] Image files next to the document are shown when they are alone on a line; images in the text, web images and SVG stay symbols
+- [-] Images, also SVG, on lines that have only images; images between other text stay symbols. Web images only if turned on
 - [x] Reference links `[text][label]`, `[label]`, with the definitions dimmed
 - [x] Emphasis, code and links that span several lines of a paragraph
 - [x] Addresses: `<https://...>`, `https://...`, `www....`, and email addresses such as `me@example.com`
@@ -141,16 +141,19 @@ Tables longer than 2000 rows are left as source.
 
 ## Diagrams and images
 
-A ` ```mermaid ` code block is shown as its diagram, and an image that is alone on a line is shown there. Click either one to
-get its source; it is shown again when the caret leaves. An image stays visible below its source.
-Both are made to fit the window, and take empty rows that are only on screen, without line numbers.
+A ` ```mermaid ` code block is shown as its diagram, and images on a line that has only images are shown there. Click one to
+get its source; it is shown again when the caret leaves. Images stay visible below their source.
+They are made to fit the window, and take empty rows that are only on screen, without line numbers.
 
 - **Diagrams** need Microsoft Edge WebView2, which is part of Windows 11. Without it, or if the diagram is not valid, the code is shown.
   [Mermaid](https://mermaid.js.org/) is in the DLL, and diagrams cannot load anything or run scripts.
-  The hidden browser starts with the first diagram, uses about 70 to 140 MB, and ends when no diagram has been drawn for a minute.
+  The hidden browser starts with the first diagram or SVG image, uses about 70 to 140 MB, and ends when nothing has been drawn for a minute.
   Its files are in `NppInlineMarkdown\WebView2` in the folder that Notepad++ gives to plugins (`plugins\Config`).
-- **Images** must be files with an address relative to a saved document, in a format that Windows can read, such as PNG, JPEG, GIF (first
-  picture only) and BMP. Images from the web are never loaded, so opening a document contacts no server.
+- **Images** must be files with an address relative to a saved document: SVG, which also needs WebView2, or a format that Windows can read,
+  such as PNG, JPEG, GIF (first picture only) and BMP. As on GitHub, several images in a paragraph are shown side by side.
+- **Web images** are not loaded unless you turn on **Plugins > NppInlineMarkdown > Load web images**, so opening a document contacts no server.
+  When it is on, the servers of the images can see your IP address and when you opened the document. Only `https` addresses are loaded, without
+  cookies, up to 10 MB each. It is off again after Notepad++ is restarted.
 
 ## Checkboxes and links
 
@@ -188,6 +191,7 @@ Toggle these options in the **Plugins > NppInlineMarkdown** menu:
 - **Render Markdown inline**: when off, the plugin does nothing and the file looks as it does without the plugin,
   including Notepad++'s own highlighting for its language
 - **Show source on caret line**: shows the marks on the line containing the caret (the text keeps its look)
+- **Load web images**: see [Diagrams and images](#diagrams-and-images); off at each start
 
 **Custom...** in the same menu opens a window for choosing symbols and colors.
 
@@ -276,7 +280,7 @@ Namespaces have the same names as the groups. To change headings, for example, l
 | `markdown_heading.cpp` | `markdown` | Heading lines |
 | `markdown_table.cpp` | `markdown` | Source lines of tables |
 | `markdown_fence.cpp` | `markdown` | Finds a whole code block and its language |
-| `markdown_image.cpp` | `markdown` | Finds an image that is alone on a line |
+| `markdown_image.cpp` | `markdown` | Finds lines that have only images |
 | `markdown_internal.h` | `markdown` | Declarations used only among the syntax analysis files |
 | `markdown_html.cpp` | `markdown` | Lines of HTML blocks |
 | `markdown_entity.cpp`, `entities.inc` | `markdown` | Character references: names of HTML 5 and the styles that show them |
@@ -295,8 +299,9 @@ Namespaces have the same names as the groups. To change headings, for example, l
 | `overlay_checkbox.cpp` | `overlay` | Drawing the checkboxes of task lists |
 | `overlay_picture.cpp` | `overlay` | Drawing diagrams and images |
 | `picture.cpp` | `picture` | Reading pictures, and keeping those of diagrams and images |
-| `mermaid.cpp`, `mermaid.html` | `mermaid` | Runs Mermaid in the hidden browser |
-| `image.cpp` | `image` | Reads image files in another thread |
+| `browser.cpp`, `browser.html` | `browser` | Draws Mermaid diagrams and SVG images in the hidden browser |
+| `image.cpp` | `image` | Reads images in another thread |
+| `web.cpp` | `web` | Downloads web images |
 | `theme.cpp` | `theme`, `theme::json` | Color, symbol and size values, and JSON parsing |
 | `settings.cpp` | `settings`, `settings::file` | Reading and writing the `rendercustom.json` file |
 | `rendercustom.json` | - | Defaults built into the DLL |
@@ -321,7 +326,7 @@ pwsh test/run_tests.ps1 -NppExe "C:/Program Files/Notepad++/notepad++.exe"
 
 | File | What it checks |
 |---|---|
-| `test/markdown_test.cpp`, `table_test.cpp`, `theme_test.cpp`, `link_test.cpp` | Syntax analysis, table structure, settings, addresses (run without Notepad++) |
+| `test/markdown_test.cpp`, `table_test.cpp`, `theme_test.cpp`, `link_test.cpp`, `web_test.cpp` | Syntax analysis, table structure, settings, addresses, downloads (run without Notepad++) |
 | `test/notepad_test.cpp` | Behavior in a real Notepad++ copied to a temporary folder |
 | `test/notepad.cpp` | Tools for running and controlling Notepad++ |
 | `test/spec_test.cpp` | That rules and tests are fully matched, and that the English and Korean versions list the same rules |

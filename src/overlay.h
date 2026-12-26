@@ -46,8 +46,12 @@ public:
     bool NeedsHeadingSpace(int level);
     // Folder of the document, for the images in it
     void SetFolder(const std::wstring& folder) { folder_ = folder; }
+    // Whether to load images from the web. Call before SetActive.
+    void SetWebImages(bool on) { webImages_ = on; }
     // Rows of space needed below a line for the diagram or image that ends there, or -1 if that is not known yet
     int SpaceBelow(Sci_Position line);
+    // Last line of the diagram or images with this line, or the line itself
+    Sci_Position BlockEnd(Sci_Position line);
     // Call when a diagram or image is ready.
     void Redraw() const {
         if (active_) InvalidateRect(editor_, nullptr, FALSE);
@@ -162,18 +166,32 @@ private:
     bool OnBackspace();
 
     // --- Diagrams and images (overlay_picture.cpp) ---
-    // A fenced code block, or a line with an image
+    struct Item {
+        std::wstring source;               // code of the diagram, or path or web address of the image. Empty if it cannot be shown.
+        std::wstring text;                 // shown if the image is missing
+        Sci_Position line = 0;
+        int column = 0;                    // where it starts in the line
+        bool fromWeb = false, space = false, newRow = false;
+    };
+    // A fenced code block, or lines with images
     struct Block {
         Sci_Position first = 0, last = 0;
-        int column = 0;                    // where its mark starts
         bool image = false;
-        std::wstring source;               // code of the diagram or path of the image, or empty for other code
+        std::vector<int> columns;          // where the text of each line starts. For code, only that of the first.
+        std::vector<Item> items;           // one diagram, or the images. Empty if there is nothing to show, as for other code.
         int asked = -1;                    // rows of space that were already asked for
     };
+    // A picture, or the text of an image that is missing
+    struct Placed {
+        std::shared_ptr<const picture::Picture> picture;
+        ComPtr<IDWriteTextLayout> text;
+        Sci_Position pos = -1;             // of an image, which a double-click opens
+        float left = 0, top = 0, width = 0, height = 0;
+    };
     struct Sized {
-        std::shared_ptr<const picture::Picture> picture;  // null if it is not ready or not valid
+        std::vector<Placed> placed;        // from the left and top of the block. Empty if nothing is ready or valid.
         bool known = false;
-        int room = 0;                      // width there is
+        float height = 0;
         int rows = 0, space = 0;           // rows of the source, and rows needed below them
     };
     struct Cover {
@@ -181,14 +199,15 @@ private:
     };
     struct DrawnPicture {
         Sci_Position first = 0, last = 0;
-        Sci_Position image = -1;           // position of the image, which a double-click opens
-        int left = 0, top = 0, bottom = 0, width = 0, height = 0;
+        int top = 0, bottom = 0;
         std::vector<Cover> covers;         // what it hides of the editor
-        std::shared_ptr<const picture::Picture> picture;
+        std::vector<Placed> placed;        // on the screen
     };
     Block* FindBlock(Sci_Position line);
     int SourceLeft(const Block& block, Sci_Position line) const;  // x coordinate where the marks of its quote or list end
     Sized Measure(const Block& block, bool draw);
+    // Puts the pictures side by side as in a web page, and returns their height.
+    float Arrange(const Block& block, std::vector<Placed>& placed, float room) const;
     Sci_Position LayoutPicture(Sci_Position line);  // last line of the block, or -1 if the line is not in one
     void DrawPicture(const DrawnPicture& p);
     bool HitPicture(POINT pt, Sci_Position& pos, Sci_Position& on) const;
@@ -213,6 +232,7 @@ private:
     sptr_t ptr_ = 0;
     bool active_ = false;
     std::wstring folder_;
+    bool webImages_ = false;
     COLORREF lineColor_ = 0;
 
     HDC dc_ = nullptr;

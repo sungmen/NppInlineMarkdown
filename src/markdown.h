@@ -137,13 +137,21 @@ struct CodeBlock {
 // The code block with this line. The lines above and in it must already be styled. Blocks of more than 2000 lines are not found.
 CodeBlock FindCodeBlock(const Source& source, int line);
 
-// The image that is alone on a line of text, not counting a link around it
-struct ImageLine {
-    int column = -1;            // byte where the text of the line starts, or -1 if there is no such image
-    std::string address;
+// An image on a line that has only images, which can be in links
+struct Image {
+    int line = 0, column = 0;   // where it starts, in bytes
+    std::string address, text;
+    bool space = false;         // whether there is space before it
+    bool newRow = false;        // whether the line before it ends with a line break
 };
-// The lines above must already be styled.
-ImageLine ImageAlone(const Source& source, int line, const References& references);
+// Lines that have only images and follow each other in the same paragraph
+struct ImageLines {
+    int first = -1, last = -1;  // -1 if there are none
+    std::vector<int> columns;   // where the text of each line starts, in bytes
+    std::vector<Image> images;
+};
+// Those with this line. The lines above must already be styled.
+ImageLines FindImages(const Source& source, int line, const References& references);
 
 // Where a link leads
 struct LinkTarget {

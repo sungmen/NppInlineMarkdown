@@ -33,6 +33,12 @@ TEST(Link, T15_NeverOpened) {
         EXPECT_EQ(Parse(address).kind, Kind::None) << address;
 }
 
+TEST(Link, I09_OnlySecureImages) {
+    for (const wchar_t* address : {L"https://a.b/c.png", L"HTTPS://a.b/c", L"//a.b/c"}) EXPECT_TRUE(IsSecure(Parse(address))) << address;
+    for (const wchar_t* address : {L"http://a.b/c.png", L"mailto:a@b.c", L"data:image/png;base64,AA", L"file:///c:/a.png", L"a.png", L"https:a", L"#https://a", L""})
+        EXPECT_FALSE(IsSecure(Parse(address))) << address;
+}
+
 TEST(Link, T16_NamesOfHeadings) {
     EXPECT_EQ(Parse(L"#a%20b").kind, Kind::Heading);
     EXPECT_EQ(Parse(L"#a%20b").heading, L"a b");
