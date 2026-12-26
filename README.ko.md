@@ -139,7 +139,7 @@ Notepad++에는 "Markdown (preinstalled)"이 들어 있고 `.md`와 `.markdown` 
 ## 다이어그램과 그림
 
 ` ```mermaid ` 코드 블록은 다이어그램으로 보이고, 그림만 있는 줄의 그림은 그 자리에 보입니다. 누르면 원문이 나타나고 커서가 떠나면
-다시 그림이 됩니다. 그림 파일은 원문이 보일 때도 그 아래에 남습니다. 둘 다 창 너비에 맞게 줄이며, 필요한 빈 행은 화면에만 있고 줄 번호가 없습니다.
+다시 그림이 됩니다. 그림의 원문이 보이는 동안에는 그림과 빈 행이 사라집니다. 둘 다 창 너비에 맞게 줄이며, 필요한 빈 행은 화면에만 있고 줄 번호가 없습니다.
 
 - **다이어그램**에는 Windows 11에 들어 있는 Microsoft Edge WebView2가 필요합니다. 없거나 다이어그램 문법이 틀리면 코드가 보입니다.
   [Mermaid](https://mermaid.js.org/)는 DLL에 들어 있고, 다이어그램은 아무것도 불러오거나 스크립트를 실행할 수 없습니다.
@@ -324,6 +324,7 @@ pwsh test/run_tests.ps1 -NppExe "C:/Program Files/Notepad++/notepad++.exe"
 | `test/markdown_test.cpp`, `table_test.cpp`, `theme_test.cpp`, `link_test.cpp`, `web_test.cpp` | 문법 분석, 표 구조, 설정, 주소, 내려받기 (Notepad++ 없이 실행) |
 | `test/notepad_test.cpp` | 임시 폴더에 복사한 실제 Notepad++에서의 동작 |
 | `test/notepad.cpp` | Notepad++를 실행하고 조작하는 도구 |
+| `test/testMDFile` | Notepad++에서 눈으로 확인하는 기능별 문서. `sample.ko.md`에는 모든 기능이 조금씩 있음 |
 | `test/spec_test.cpp` | 규정과 테스트가 빠짐없이 짝을 이루는지, 영어판과 한국어판의 규정 목록이 같은지 |
 
 GoogleTest는 처음 구성할 때 내려받으며 플러그인 DLL에는 들어가지 않습니다. `-DBUILD_TESTING=OFF`로 테스트를 뺄 수 있습니다.

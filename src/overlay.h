@@ -48,8 +48,9 @@ public:
     void SetFolder(const std::wstring& folder) { folder_ = folder; }
     // Whether to load images from the web. Call before SetActive.
     void SetWebImages(bool on) { webImages_ = on; }
-    // Rows of space needed below a line for the diagram or image that ends there, or -1 if that is not known yet
-    int SpaceBelow(Sci_Position line);
+    // Rows of space needed below a line for the diagram or image that ends there, or -1 if that is not known yet.
+    // Images need none if one of the lines from..to, which show their source, is theirs.
+    int SpaceBelow(Sci_Position line, Sci_Position from, Sci_Position to);
     // Last line of the diagram or images with this line, or the line itself
     Sci_Position BlockEnd(Sci_Position line);
     // Call when a diagram or image is ready.

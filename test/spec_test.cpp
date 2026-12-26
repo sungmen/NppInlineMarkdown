@@ -81,8 +81,15 @@ TEST(Spec, KoreanVersionHasTheSameRules) {
 
 // Sample documents are Windows files: CRLF line endings, UTF-8 without BOM.
 TEST(Spec, SamplesAreWindowsFiles) {
-    for (const char* name : {"sample.md", "sample.ko.md"}) {
-        const std::string text = Read(fs::path(SOURCE_DIR) / "test" / name);
+    const fs::path folder = fs::path(SOURCE_DIR) / "test" / "testMDFile";
+    int count = 0;
+    for (const auto& file : fs::recursive_directory_iterator(folder)) {
+        const std::string name = file.path().filename().string();
+        if (!name.ends_with(".md") && !name.ends_with(".svg")) continue;
+        ++count;
+        const std::string text = Read(file.path());
+        if (name.ends_with(".md") && !name.ends_with(".ko.md"))
+            EXPECT_TRUE(fs::exists(folder / (file.path().stem().string() + ".ko.md"))) << name << " has no Korean version";
         ASSERT_FALSE(text.empty()) << name;
         EXPECT_FALSE(text.starts_with("\xEF\xBB\xBF")) << name << " has a BOM";
         EXPECT_TRUE(text.ends_with("\r\n")) << name;
@@ -90,4 +97,5 @@ TEST(Spec, SamplesAreWindowsFiles) {
             if (text[i] == '\n' || text[i] == '\r')
                 ASSERT_TRUE(text[i] == '\n' ? i > 0 && text[i - 1] == '\r' : text.substr(i, 2) == "\r\n") << name << " at byte " << i;
     }
+    EXPECT_GT(count, 20);
 }

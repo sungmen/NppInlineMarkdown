@@ -128,16 +128,15 @@ Overlay::Sized Overlay::Measure(const Block& block, bool draw) {
     sized.height = Arrange(block, placed, static_cast<float>(look.width));
     sized.placed = std::move(placed);
     for (Sci_Position l = block.first; l <= block.last; ++l) sized.rows += static_cast<int>(Sci(SCI_WRAPCOUNT, static_cast<uptr_t>(l)));
-    // Images stay below their source while that is shown, so they need all of their height there.
     const int height = static_cast<int>(sized.height) + 2 * pad_;
-    sized.space = std::max(0, (height + lineHeight_ - 1) / lineHeight_ - (block.image ? 0 : sized.rows));
+    sized.space = std::max(0, (height + lineHeight_ - 1) / lineHeight_ - sized.rows);
     return sized;
 }
 
-int Overlay::SpaceBelow(Sci_Position line) {
+int Overlay::SpaceBelow(Sci_Position line, Sci_Position from, Sci_Position to) {
     if (!active_ || !size_.cx) return -1;
     const Block* block = FindBlock(line);
-    if (!block || line != block->last || block->items.empty()) return 0;
+    if (!block || line != block->last || block->items.empty() || (block->image && from <= block->last && to >= block->first)) return 0;
     const Sized sized = Measure(*block, false);
     return sized.known ? sized.space : -1;
 }
@@ -152,7 +151,8 @@ Sci_Position Overlay::LayoutPicture(Sci_Position line) {
     if (!block || (block->image && block->items.empty())) return -1;
     // While the caret is in the block, its source is shown.
     const bool shown = IsSource(block->first, block->last);
-    if (block->items.empty() || (shown && !block->image)) return block->last;
+    if (shown && block->image) block->asked = -1;  // its space is taken away meanwhile
+    if (block->items.empty() || shown) return block->last;
     for (Sci_Position l = block->first; l <= block->last; ++l)
         if (!Sci(SCI_GETLINEVISIBLE, static_cast<uptr_t>(l))) return block->last;
     const Sized sized = Measure(*block, true);
@@ -164,14 +164,13 @@ Sci_Position Overlay::LayoutPicture(Sci_Position line) {
         if (!IsMouseBusy()) settling_ = SetTimer(editor_, kSettleTimer, USER_TIMER_MINIMUM, nullptr) != 0;
         return block->last;
     }
+    if (block->image && !space && sized.space) return block->last;  // the caret is there in the other view
     DrawnPicture drawn;
     drawn.first = block->first;
     drawn.last = block->last;
     const Sci_Position start = Sci(SCI_POSITIONFROMLINE, static_cast<uptr_t>(block->first));
     drawn.top = static_cast<int>(Sci(SCI_POINTYFROMPOSITION, 0, start));
     drawn.bottom = drawn.top + (sized.rows + std::max(0, space)) * lineHeight_;
-    if (shown) drawn.top += sized.rows * lineHeight_;
-    if (drawn.bottom <= drawn.top) return block->last;
     const float scale = std::min(1.f, static_cast<float>(drawn.bottom - drawn.top) / sized.height);
     const auto left = static_cast<float>(Sci(SCI_POINTXFROMPOSITION, 0, start + block->columns[0]));
     const int free = drawn.bottom - drawn.top - static_cast<int>(sized.height * scale);
@@ -185,7 +184,7 @@ Sci_Position Overlay::LayoutPicture(Sci_Position line) {
     }
     // The marks of a quote or list to the left stay visible.
     int y = drawn.top;
-    for (Sci_Position l = block->first; l <= block->last && !shown; ++l) {
+    for (Sci_Position l = block->first; l <= block->last; ++l) {
         drawn.covers.push_back({y, y + lineHeight_, SourceLeft(*block, l)});
         const int next = y + lineHeight_ * static_cast<int>(Sci(SCI_WRAPCOUNT, static_cast<uptr_t>(l)));
         drawn.covers.push_back({y + lineHeight_, next, clipLeft_});

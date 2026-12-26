@@ -15,7 +15,7 @@ static sptr_t CaretRow(const View& v) {
 }
 
 // Makes the empty rows with annotations. The document text does not change.
-// A heading with the caret or selected text shows its source at normal size, so let it take only one line.
+// A heading or image with the caret or selected text shows only its source, so let it take no more space than that.
 void UpdateSpace(const View& v, Sci_Position first, Sci_Position last) {
     const auto top = v(SCI_GETFIRSTVISIBLELINE);
     const auto topLine = v(SCI_DOCLINEFROMVISIBLE, top);
@@ -28,7 +28,7 @@ void UpdateSpace(const View& v, Sci_Position first, Sci_Position last) {
         const int level = markdown::HeadingLevel(static_cast<int>(v(SCI_GETLINESTATE, line)));
         int want = 0;
         if (v.active && level) want = (line < compactFirst || line > compactLast) && v.headingSpace[static_cast<size_t>(level - 1)];
-        else if (v.active && v.pictureSpace) want = v.pictureSpace(line);
+        else if (v.active && v.pictureSpace) want = v.pictureSpace(line, compactFirst, compactLast);
         const int now = space::Rows(v.fn, v.ptr, line);
         // Do not touch annotations made by other plugins, nor the space of a picture whose size is not known yet.
         if (want == now || want < 0 || now < 0) continue;
@@ -46,12 +46,14 @@ void UpdateSpace(const View& v, Sci_Position first, Sci_Position last) {
 }
 
 void UpdateVisibleSpace(View& v) {
-    // Update headings that the caret or the selection has entered or left, even if they are off screen.
+    // Update headings and images that the caret or the selection has entered or left, even if they are off screen.
     const auto [from, to] = CompactLines(v);
     if (from != v.compactFirst || to != v.compactLast) {
         const auto lastLine = v(SCI_GETLINECOUNT) - 1;
-        UpdateSpace(v, std::max<Sci_Position>(v.compactFirst, 0), std::min<Sci_Position>(v.compactLast, lastLine));
-        UpdateSpace(v, std::max<Sci_Position>(from, 0), std::min<Sci_Position>(to, lastLine));
+        for (const auto& [first, last] : {std::pair(v.compactFirst, v.compactLast), std::pair(from, to)}) {
+            const auto end = std::min<Sci_Position>(last, lastLine);
+            if (end >= 0) UpdateSpace(v, std::max<Sci_Position>(first, 0), v.pictureEnd ? std::max(end, v.pictureEnd(end)) : end);
+        }
         v.compactFirst = from;
         v.compactLast = to;
     }

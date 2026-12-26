@@ -35,7 +35,7 @@ int main() { return 0; }  // **그대로**
 | alpha | 1     | `x`  |
 | beta  | 2
 
-![그림](a.png) 끝
+![그림](images/photo.png) 끝
 
 각주가 있는 문장[^note]
 

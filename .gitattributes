@@ -1,6 +1,7 @@
 * text=auto eol=lf
 # Sample documents are Windows files (CRLF, UTF-8 without BOM).
-test/sample*.md text eol=crlf
+test/testMDFile/**/*.md text eol=crlf
+test/testMDFile/**/*.svg text eol=crlf
 *.png binary
 *.dll binary
 third_party/mermaid/* -text

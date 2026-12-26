@@ -35,7 +35,7 @@ int main() { return 0; }  // **unchanged**
 | alpha | 1     | `x`  |
 | beta  | 2
 
-![Image](a.png) end
+![Image](images/photo.png) end
 
 A sentence with a footnote[^note]
 

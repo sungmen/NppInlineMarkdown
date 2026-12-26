@@ -307,7 +307,7 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
             browser::Init(g_instance, DataFolder());
             browser::g_diagrams.Open(OnPicture);
             image::Init(g_instance, OnPicture);
-            for (int i = 0; i < 2; ++i) g_views[i].pictureSpace = [i](Sci_Position line) { return g_overlays[i].SpaceBelow(line); };
+            for (int i = 0; i < 2; ++i) g_views[i].pictureSpace = [i](Sci_Position line, Sci_Position from, Sci_Position to) { return g_overlays[i].SpaceBelow(line, from, to); };
             for (int i = 0; i < 2; ++i) g_views[i].pictureEnd = [i](Sci_Position line) { return g_overlays[i].BlockEnd(line); };
             for (int i = 0; i < 2; ++i) g_overlays[i].Attach(g_views[i].hwnd, g_views[i].fn, g_views[i].ptr, OnMouseSettled, OnPainted, OnLinkClicked);
             Refresh();

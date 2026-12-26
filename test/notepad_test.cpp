@@ -1325,22 +1325,41 @@ TEST_F(RealImage, I01_AfterACheckbox) {
     EXPECT_TRUE(Shows(kGreen));
 }
 
-TEST_F(RealImage, I02_SourceAboveTheImage) {
-    const std::string text = "a\n\n![x](green.bmp)\nb\n";
+TEST_F(RealImage, I02_OnlySourceOnTheCaretLine) {
+    const std::string text = "a\n\n![x](green.bmp)\nb\n\nc\n";
     Show(text);
     ASSERT_TRUE(Shows(kGreen));
-    const int rows = e.ExtraRows(2), after = e.LineTop(3);
+    const int rows = e.ExtraRows(2);
     EXPECT_GT(rows, 2);
     const RECT before = Area(kGreen);
+    const auto onlySource = [&] {
+        return Eventually([&] { return Area(kGreen).right == 0 && e.ExtraRows(2) == 0 && e.IsSource(2) && e.LineTop(3) == e.LineTop(2) + e.LineHeight(); });
+    };
+    const auto image = [&] {
+        return Eventually([&] {
+            const RECT area = Area(kGreen);
+            return e.ExtraRows(2) == rows && EqualRect(&area, &before);
+        });
+    };
     e.GoTo(2);
-    ASSERT_TRUE(Eventually([&] { return Area(kGreen).top > before.top; }));
-    const RECT area = Area(kGreen);
-    EXPECT_EQ(area.bottom - area.top, before.bottom - before.top);
-    EXPECT_GE(area.top, e.LineTop(2) + e.LineHeight()) << "over the source";
-    EXPECT_LE(area.bottom, after);
-    EXPECT_TRUE(e.IsSource(2));
-    EXPECT_EQ(e.ExtraRows(2), rows);
-    EXPECT_EQ(e.LineTop(3), after);
+    EXPECT_TRUE(onlySource());
+    e.GoTo(3);
+    EXPECT_TRUE(image()) << "the caret has left";
+    // From above and below with the keyboard, and with the mouse
+    e.Key(VK_UP);
+    EXPECT_TRUE(onlySource()) << "up";
+    e.Key(VK_UP);
+    EXPECT_TRUE(image()) << "up again";
+    Sleep(DoubleClickTime() + 100);
+    e.Click(before.left + 20, before.bottom - 20);
+    EXPECT_TRUE(onlySource()) << "click";
+    e.GoTo(0);
+    EXPECT_TRUE(image());
+    // The same when it is selected
+    e(SCI_SETSEL, 0, e(SCI_POSITIONFROMLINE, 5));
+    EXPECT_TRUE(onlySource()) << "selected";
+    e.GoTo(0);
+    EXPECT_TRUE(image());
     EXPECT_EQ(e.Text(), text);
     // Nothing stays when rendering is turned off.
     npp_->Check(kRender, false);
@@ -1461,13 +1480,13 @@ TEST_F(RealImage, I08_SideBySide) {
         EXPECT_LT(orange.left, green.right + e.LineHeight()) << text;
         EXPECT_EQ(orange.bottom, green.bottom) << text;
         EXPECT_LE(green.bottom, e.LineTop(last + 1)) << text;
-        // The source of all lines is shown above the images, and the text below does not move.
-        const int after = e.LineTop(last + 1);
-        e.GoTo(2);
-        ASSERT_TRUE(Eventually([&] { return Area(kGreen).top > green.top; })) << text;
-        EXPECT_GE(Area(kGreen).top, e.LineTop(last) + e.LineHeight()) << text;
-        EXPECT_EQ(e.LineTop(last + 1), after) << text;
-        EXPECT_LE(Area(kGreen).bottom, after) << text;
+        // The caret on any of the lines shows the source of all.
+        for (sptr_t line = 2; line <= last; ++line) {
+            e.GoTo(line);
+            EXPECT_TRUE(Eventually([&] { return Area(kGreen).right == 0 && Area(kOrange).right == 0 && e.ExtraRows(last) == 0; })) << text;
+            e.GoTo(0);
+            EXPECT_TRUE(Eventually([&] { return Area(kGreen).bottom == green.bottom; })) << text;
+        }
     }
     // Each image has its own link.
     e.GoTo(0);

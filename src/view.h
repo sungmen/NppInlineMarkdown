@@ -24,7 +24,8 @@ struct View {
     bool active = false;       // Markdown redering active for this view 
     sptr_t annotations = ANNOTATION_HIDDEN;  // how annotations were shown before the plugin changed it
     std::array<bool, 6> headingSpace{};      // whether each heading level needs space below
-    std::function<int(Sci_Position)> pictureSpace;  // rows needed below a line for a diagram or image, or -1 if not known yet
+    // Rows needed below a line for a diagram or image while the lines from the second to the third show their source, or -1 if not known yet
+    std::function<int(Sci_Position, Sci_Position, Sci_Position)> pictureSpace;
     std::function<Sci_Position(Sci_Position)> pictureEnd;  // last line of the diagram or images with a line
     Sci_Position caretLine = -1;
     // Lines whose space below the headings was removed because they have the caret or are selected

@@ -142,7 +142,8 @@ Tables longer than 2000 rows are left as source.
 ## Diagrams and images
 
 A ` ```mermaid ` code block is shown as its diagram, and images on a line that has only images are shown there. Click one to
-get its source; it is shown again when the caret leaves. Images stay visible below their source.
+get its source; it is shown again when the caret leaves. While the source of an image is shown,
+the image and its empty rows are gone.
 They are made to fit the window, and take empty rows that are only on screen, without line numbers.
 
 - **Diagrams** need Microsoft Edge WebView2, which is part of Windows 11. Without it, or if the diagram is not valid, the code is shown.
@@ -329,6 +330,7 @@ pwsh test/run_tests.ps1 -NppExe "C:/Program Files/Notepad++/notepad++.exe"
 | `test/markdown_test.cpp`, `table_test.cpp`, `theme_test.cpp`, `link_test.cpp`, `web_test.cpp` | Syntax analysis, table structure, settings, addresses, downloads (run without Notepad++) |
 | `test/notepad_test.cpp` | Behavior in a real Notepad++ copied to a temporary folder |
 | `test/notepad.cpp` | Tools for running and controlling Notepad++ |
+| `test/testMDFile` | Documents to look at in Notepad++, one for each feature; `sample.md` has a little of everything |
 | `test/spec_test.cpp` | That rules and tests are fully matched, and that the English and Korean versions list the same rules |
 
 GoogleTest is downloaded the first time the build is configured and is not part of the plugin DLL. Use
