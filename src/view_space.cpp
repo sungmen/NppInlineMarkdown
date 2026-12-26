@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Space below large headings, diagrams and images. They are drawn in overlay_heading.cpp and overlay_picture.cpp.
+// Space below large headings, diagrams, formulas and images. They are drawn in overlay_heading.cpp and overlay_picture.cpp.
 #include <algorithm>
 
 #include "markdown.h"
@@ -15,7 +15,7 @@ static sptr_t CaretRow(const View& v) {
 }
 
 // Makes the empty rows with annotations. The document text does not change.
-// A heading or image with the caret or selected text shows only its source, so let it take no more space than that.
+// A heading, formula or image with the caret or selected text shows only its source, so let it take no more space than that.
 void UpdateSpace(const View& v, Sci_Position first, Sci_Position last) {
     const auto top = v(SCI_GETFIRSTVISIBLELINE);
     const auto topLine = v(SCI_DOCLINEFROMVISIBLE, top);
@@ -46,7 +46,7 @@ void UpdateSpace(const View& v, Sci_Position first, Sci_Position last) {
 }
 
 void UpdateVisibleSpace(View& v) {
-    // Update headings and images that the caret or the selection has entered or left, even if they are off screen.
+    // Update headings, formulas and images that the caret or the selection has entered or left, even if they are off screen.
     const auto [from, to] = CompactLines(v);
     if (from != v.compactFirst || to != v.compactLast) {
         const auto lastLine = v(SCI_GETLINECOUNT) - 1;

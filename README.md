@@ -26,7 +26,7 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 - [x] Emphasis, code and links that span several lines of a paragraph
 - [x] Addresses: `<https://...>`, `https://...`, `www....`, and email addresses such as `me@example.com`
 - [x] Character references such as `&copy;` and `&#169;`, shown as their character
-- [x] Math stays as written where GitHub sees it as math: `$$ ... $$` paragraphs, `` $`...`$ `` and `math` code blocks
+- [-] Math (LaTeX) drawn as formulas: `$$ ... $$` paragraphs and `math` code blocks, also in quotes and lists. In a sentence, `` $`...`$ `` stays as written
 - [x] Footnotes `[^1]`, numbered as on GitHub; double-click a number to go to its text and back
 - [-] Strikethrough: a line is drawn in tables and enlarged headings; body text is only dimmed
 - [-] HTML tags and comments: dimmed, not hidden
@@ -71,7 +71,7 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 **3. Hard** (line height or external library problems must be solved first)
 
 - [ ] Syntax highlighting inside code blocks
-- [ ] Math (LaTeX) drawn as formulas
+- [ ] Formulas and images drawn inside a sentence
 
 **4. Distribution**
 
@@ -88,7 +88,7 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 ## Features
 
 - Headings, bold, italic, strikethrough (shown dimmed), inline code
-- Links, reference links, images, Mermaid diagrams, nested lists, task lists
+- Links, reference links, images, Mermaid diagrams, LaTeX formulas, nested lists, task lists
 - Block quotes and callouts such as `> [!NOTE]`
 - Tables drawn as a grid with aligned columns
 - Code blocks, horizontal rules, front matter
@@ -139,17 +139,20 @@ Tables follow the [GitHub Flavored Markdown spec](https://github.github.com/gfm/
 
 Tables longer than 2000 rows are left as source.
 
-## Diagrams and images
+## Diagrams, formulas and images
 
-A ` ```mermaid ` code block is shown as its diagram, and images on a line that has only images are shown there. Click one to
-get its source; it is shown again when the caret leaves. While the source of an image is shown,
-the image and its empty rows are gone.
+A ` ```mermaid ` code block is shown as its diagram, a ` ```math ` code block or a paragraph between `$$` as its formula, and images on
+a line that has only images are shown there. Click one to get its source; it is shown again when the caret leaves.
+While the source of a formula or image is shown, the formula or image and its empty rows are gone.
 They are made to fit the window, and take empty rows that are only on screen, without line numbers.
 
 - **Diagrams** need Microsoft Edge WebView2, which is part of Windows 11. Without it, or if the diagram is not valid, the code is shown.
   [Mermaid](https://mermaid.js.org/) is in the DLL, and diagrams cannot load anything or run scripts.
-  The hidden browser starts with the first diagram or SVG image, uses about 70 to 140 MB, and ends when nothing has been drawn for a minute.
+  The hidden browser starts with the first diagram, formula or SVG image, uses about 70 to 140 MB, and ends when nothing has been drawn for a minute.
   Its files are in `NppInlineMarkdown\WebView2` in the folder that Notepad++ gives to plugins (`plugins\Config`).
+- **Formulas** need WebView2 too. They are drawn by [MathJax](https://www.mathjax.org/), which is in the DLL and which GitHub uses too.
+  They are drawn as written. GitHub changes some of the text between `$$` first, such as `\{` or `\\` within a line, so for GitHub a ` ```math ` code block is safer.
+  Commands for links and HTML do not work, and `\newcommand` counts only in its own formula. A formula that is not valid stays as written.
 - **Images** must be files with an address relative to a saved document: SVG, which also needs WebView2, or a format that Windows can read,
   such as PNG, JPEG, GIF (first picture only) and BMP. As on GitHub, several images in a paragraph are shown side by side.
 - **Web images** are not loaded unless you turn on **Plugins > NppInlineMarkdown > Load web images**, so opening a document contacts no server.
@@ -192,7 +195,7 @@ Toggle these options in the **Plugins > NppInlineMarkdown** menu:
 - **Render Markdown inline**: when off, the plugin does nothing and the file looks as it does without the plugin,
   including Notepad++'s own highlighting for its language
 - **Show source on caret line**: shows the marks on the line containing the caret (the text keeps its look)
-- **Load web images**: see [Diagrams and images](#diagrams-and-images); off at each start
+- **Load web images**: see [Diagrams, formulas and images](#diagrams-formulas-and-images); off at each start
 
 **Custom...** in the same menu opens a window for choosing symbols and colors.
 
@@ -267,7 +270,7 @@ Namespaces have the same names as the groups. To change headings, for example, l
 | Body text | `markdown_text.cpp` | `view_text.cpp` | `overlay_text.cpp` |
 | Headings | `markdown_heading.cpp` | `view_space.cpp` | `overlay_heading.cpp` |
 | Tables | `markdown_table.cpp` | - | `overlay_table.cpp` |
-| Diagrams, images | `markdown_fence.cpp`, `markdown_image.cpp` | `view_space.cpp` | `overlay_picture.cpp` |
+| Diagrams, formulas, images | `markdown_fence.cpp`, `markdown_lines.cpp`, `markdown_image.cpp` | `view_space.cpp` | `overlay_picture.cpp` |
 | Checkboxes | `markdown.cpp` | `view_text.cpp` | `overlay_checkbox.cpp` |
 | Folding | `markdown_heading.cpp` | `view_fold.cpp` | - |
 | Horizontal rules | `markdown.cpp` | `view_rule.cpp` | - |
@@ -277,7 +280,7 @@ Namespaces have the same names as the groups. To change headings, for example, l
 | `markdown.cpp` | `markdown`, `markdown::block` | Block syntax: front matter, code blocks, quotes, callouts, horizontal rules, lists |
 | `markdown_text.cpp` | `markdown`, `markdown::text` | Bold, italic, strikethrough, inline code, links, images, addresses |
 | `markdown_link.cpp` | `markdown` | Parts of links: addresses, titles, labels, reference definitions |
-| `markdown_lines.cpp` | `markdown` | Puts the lines of a paragraph together; collects reference definitions |
+| `markdown_lines.cpp` | `markdown` | Puts the lines of a paragraph together; finds formulas; collects reference definitions |
 | `markdown_heading.cpp` | `markdown` | Heading lines |
 | `markdown_table.cpp` | `markdown` | Source lines of tables |
 | `markdown_fence.cpp` | `markdown` | Finds a whole code block and its language |
@@ -289,7 +292,7 @@ Namespaces have the same names as the groups. To change headings, for example, l
 | `table.cpp` | `table`, `table::row` | Analysis of table cells and alignment |
 | `view.cpp` | `view` | Caret and selection state, common options |
 | `view_text.cpp` | `view` | Colors, font styles, symbol styles |
-| `view_space.cpp` | `view` | Empty rows for enlarged headings, diagrams and images |
+| `view_space.cpp` | `view` | Empty rows for enlarged headings, diagrams, formulas and images |
 | `space.h` | `space` | The annotations that make these rows |
 | `view_fold.cpp` | `view` | Folding by heading |
 | `view_rule.cpp` | `view` | Horizontal rules |
@@ -298,9 +301,9 @@ Namespaces have the same names as the groups. To change headings, for example, l
 | `overlay_heading.cpp` | `overlay` | Drawing enlarged headings |
 | `overlay_table.cpp` | `overlay`, `overlay::grid` | Drawing the table grid, column widths |
 | `overlay_checkbox.cpp` | `overlay` | Drawing the checkboxes of task lists |
-| `overlay_picture.cpp` | `overlay` | Drawing diagrams and images |
-| `picture.cpp` | `picture` | Reading pictures, and keeping those of diagrams and images |
-| `browser.cpp`, `browser.html` | `browser` | Draws Mermaid diagrams and SVG images in the hidden browser |
+| `overlay_picture.cpp` | `overlay` | Drawing diagrams, formulas and images |
+| `picture.cpp` | `picture` | Reading pictures, and keeping those of diagrams, formulas and images |
+| `browser.cpp`, `browser.html` | `browser` | Draws Mermaid diagrams, formulas and SVG images in the hidden browser |
 | `image.cpp` | `image` | Reads images in another thread |
 | `web.cpp` | `web` | Downloads web images |
 | `theme.cpp` | `theme`, `theme::json` | Color, symbol and size values, and JSON parsing |

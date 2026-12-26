@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Draws in a hidden browser (Microsoft Edge WebView2). It starts with the first picture and ends when none has been drawn for a while.
-// It gets only the page and Mermaid itself, both from the DLL, and cannot load anything else.
+// It gets only the page, Mermaid and MathJax, all from the DLL, and cannot load anything else.
 #include "browser.h"
 
 #include <shlwapi.h>
@@ -22,7 +22,7 @@ using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
 using picture::Drawing;
 
-constexpr wchar_t kHostClass[] = L"NppInlineMarkdownBrowser", kPage[] = L"https://page.invalid/", kScript[] = L"https://page.invalid/mermaid.js";
+constexpr wchar_t kHostClass[] = L"NppInlineMarkdownBrowser", kPage[] = L"https://page.invalid/";
 constexpr UINT_PTR kLimitTimer = 1, kIdleTimer = 2;
 constexpr UINT kStartLimit = 30'000, kDrawLimit = 15'000, kIdle = 60'000;
 constexpr UINT kEnded = WM_APP;             // the browser has ended by itself
@@ -152,7 +152,10 @@ HRESULT OnRequest(ICoreWebView2WebResourceRequestedEventArgs* args) {
     LPWSTR uri = nullptr;
     request->get_Uri(&uri);
     const std::wstring address = Take(uri);
-    const int id = address == kPage ? IDR_BROWSER_PAGE : address == kScript ? IDR_MERMAID_SCRIPT : 0;
+    const int id = address == kPage                                  ? IDR_BROWSER_PAGE
+                   : address == std::wstring(kPage) + L"mermaid.js" ? IDR_MERMAID_SCRIPT
+                   : address == std::wstring(kPage) + L"mathjax.js" ? IDR_MATHJAX_SCRIPT
+                                                                    : 0;
     ComPtr<ICoreWebView2WebResourceResponse> response;
     g_environment->CreateWebResourceResponse(id ? Resource(id).Get() : nullptr, id ? 200 : 403, id ? L"OK" : L"Forbidden",
         id == IDR_BROWSER_PAGE ? L"Content-Type: text/html; charset=utf-8" : L"Content-Type: text/javascript; charset=utf-8", &response);
@@ -246,9 +249,13 @@ void Begin() {
 }
 
 void Add(const wchar_t* type, const std::wstring& source, const picture::Look& look, std::function<void(const Drawing&)> done) {
-    wchar_t back[8] = {};
-    swprintf_s(back, L"#%02x%02x%02x", GetRValue(look.back), GetGValue(look.back), GetBValue(look.back));
-    g_jobs.push_back({std::wstring(type) + L' ' + back + L' ' + std::to_wstring(look.percent) + L' ' + std::to_wstring(look.width) + L'\n' + source,
+    const auto name = [](COLORREF color) {
+        wchar_t text[8] = {};
+        swprintf_s(text, L"#%02x%02x%02x", GetRValue(color), GetGValue(color), GetBValue(color));
+        return std::wstring(text);
+    };
+    g_jobs.push_back({std::wstring(type) + L' ' + name(look.back) + L' ' + name(look.fore) + L' ' + std::to_wstring(look.percent) + L' ' +
+                          std::to_wstring(look.width) + L'\n' + source,
                       std::move(done)});
     if (g_jobs.size() == 1) Begin();
 }
@@ -257,9 +264,13 @@ void DrawDiagram(const std::wstring& source, const picture::Look& look, std::fun
     Add(look.dark ? L"dark" : L"default", source, look, std::move(done));
 }
 
+void DrawFormula(const std::wstring& source, const picture::Look& look, std::function<void(const Drawing&)> done) {
+    Add(L"math", source, look, std::move(done));
+}
+
 }  // namespace
 
-picture::Store g_diagrams(DrawDiagram);
+picture::Store g_diagrams(DrawDiagram), g_formulas(DrawFormula);
 
 // The bytes are passed on as they are, because the file itself says how its text is encoded.
 void DrawSvg(const std::string& svg, const picture::Look& look, std::function<void(const Drawing&)> done) {
@@ -280,6 +291,7 @@ void Init(HINSTANCE instance, const std::wstring& folder) {
 
 void Close() {
     g_diagrams.Close();
+    g_formulas.Close();
     g_jobs.clear();
     Stop();
     if (g_host) DestroyWindow(g_host);

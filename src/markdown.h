@@ -89,6 +89,8 @@ inline int SectionLevel(int state) {
     return (state & HeadingMask) >> HeadingShift;
 }
 
+// Whether a paragraph or code block whose first line has this state is in a list. Later paragraphs of a list in a quote are not known.
+inline bool InList(int state) { return (state >> ListShift & ListMax) || ((state & ModeMask) == None && (state & InListItem)); }
 // Whether the line is in a table
 inline bool InCode(int state) { return (state & ModeMask) == InFence; }
 inline bool IsTable(int state) { return (state & ModeMask) == None && (state & InTable); }
@@ -152,6 +154,15 @@ struct ImageLines {
 };
 // Those with this line. The lines above must already be styled.
 ImageLines FindImages(const Source& source, int line, const References& references);
+
+// A paragraph of formulas between $$
+struct MathLines {
+    int first = -1, last = -1;  // -1 if there is none
+    std::vector<int> columns;   // where the text of each line starts, in bytes
+    std::vector<std::string> formulas;  // without the $$ and the marks of the quote or list they are in
+};
+// The one with this line. The lines above and in it must already be styled.
+MathLines FindMath(const Source& source, int line, const References& references);
 
 // Where a link leads
 struct LinkTarget {

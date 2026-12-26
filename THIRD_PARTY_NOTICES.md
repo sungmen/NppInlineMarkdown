@@ -68,6 +68,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## MathJax
+
+Files: `mathjax/tex-svg-full.js` (`es5/tex-svg-full.js` of version 3.2.2, unchanged), which is also part of the plugin DLL
+Copyright (c) The MathJax Consortium
+License: Apache License, version 2.0 (see `third_party/mathjax/LICENSE`)
+Source: https://github.com/mathjax/MathJax
+The file contains other libraries that MathJax uses, such as mhchemParser and Speech Rule Engine, also under the Apache License, version 2.0.
+
 ## Microsoft Edge WebView2 SDK
 
 Not in this folder. The build downloads it (version 1.0.4443.33), and its loader becomes part of the plugin DLL.

@@ -26,7 +26,7 @@
 - [x] 한 문단 안에서 여러 줄에 걸친 강조, 코드, 링크
 - [x] 주소: `<https://...>`, `https://...`, `www....`, `me@example.com` 같은 이메일 주소
 - [x] `&copy;`, `&#169;` 같은 문자 참조를 해당 문자로 표시
-- [x] GitHub가 수식으로 보는 것은 쓴 그대로 표시: `$$ ... $$` 문단, `` $`...`$ ``, `math` 코드 블록
+- [-] 수식(LaTeX)을 식 모양으로 그리기: `$$ ... $$` 문단과 `math` 코드 블록, 인용과 목록 안에서도. 문장 속의 `` $`...`$ ``는 쓴 그대로 표시
 - [x] GitHub와 같은 번호로 보이는 각주 `[^1]`. 번호를 더블클릭하면 내용으로 갔다가 돌아옴
 - [-] 취소선: 표와 큰 제목에서는 선을 긋고, 본문에서는 흐린 색으로만 표시
 - [-] HTML 태그와 주석: 숨기지 않고 흐리게 표시
@@ -71,7 +71,7 @@
 **3. 난도가 높은 것** (줄 높이나 외부 라이브러리 문제를 먼저 풀어야 함)
 
 - [ ] 코드 블록의 언어별 구문 강조
-- [ ] 수식(LaTeX)을 식 모양으로 그리기
+- [ ] 문장 속의 수식과 그림을 그 자리에 그리기
 
 **4. 배포**
 
@@ -88,7 +88,7 @@
 ## 기능
 
 - 제목, 굵게, 기울임, 취소선(흐리게 표시), 인라인 코드
-- 링크, 참조 링크, 그림, Mermaid 다이어그램, 중첩 목록, 할 일 목록
+- 링크, 참조 링크, 그림, Mermaid 다이어그램, LaTeX 수식, 중첩 목록, 할 일 목록
 - 인용과 `> [!NOTE]` 같은 콜아웃
 - 열을 맞춰 격자로 그리는 표
 - 코드 블록, 수평선, 머리말(front matter)
@@ -136,15 +136,18 @@ Notepad++에는 "Markdown (preinstalled)"이 들어 있고 `.md`와 `.markdown` 
 
 2000행이 넘는 표는 원문으로 둡니다.
 
-## 다이어그램과 그림
+## 다이어그램, 수식, 그림
 
-` ```mermaid ` 코드 블록은 다이어그램으로 보이고, 그림만 있는 줄의 그림은 그 자리에 보입니다. 누르면 원문이 나타나고 커서가 떠나면
-다시 그림이 됩니다. 그림의 원문이 보이는 동안에는 그림과 빈 행이 사라집니다. 둘 다 창 너비에 맞게 줄이며, 필요한 빈 행은 화면에만 있고 줄 번호가 없습니다.
+` ```mermaid ` 코드 블록은 다이어그램으로, ` ```math ` 코드 블록과 `$$` 사이의 문단은 수식으로 보이고, 그림만 있는 줄의 그림은 그 자리에 보입니다.
+누르면 원문이 나타나고 커서가 떠나면 다시 돌아옵니다. 수식과 그림은 원문이 보이는 동안 빈 행까지 함께 사라집니다. 모두 창 너비에 맞게 줄이며, 필요한 빈 행은 화면에만 있고 줄 번호가 없습니다.
 
 - **다이어그램**에는 Windows 11에 들어 있는 Microsoft Edge WebView2가 필요합니다. 없거나 다이어그램 문법이 틀리면 코드가 보입니다.
   [Mermaid](https://mermaid.js.org/)는 DLL에 들어 있고, 다이어그램은 아무것도 불러오거나 스크립트를 실행할 수 없습니다.
-  숨겨진 브라우저는 첫 다이어그램이나 SVG 그림과 함께 시작해 메모리를 약 70~140MB 쓰고, 1분 동안 새로 그린 것이 없으면 끝납니다.
+  숨겨진 브라우저는 첫 다이어그램, 수식, SVG 그림과 함께 시작해 메모리를 약 70~140MB 쓰고, 1분 동안 새로 그린 것이 없으면 끝납니다.
   브라우저 파일은 Notepad++가 플러그인에 정해 준 폴더(`plugins\Config`)의 `NppInlineMarkdown\WebView2`에 있습니다.
+- **수식**에도 WebView2가 필요합니다. GitHub도 쓰는 [MathJax](https://www.mathjax.org/)가 그리며, DLL에 들어 있습니다.
+  수식은 쓴 그대로 그립니다. GitHub는 `$$` 사이의 `\{`나 줄 중간의 `\\` 같은 글을 먼저 바꾸므로, GitHub에 올릴 수식은 ` ```math ` 코드 블록이 안전합니다.
+  링크와 HTML을 넣는 명령은 쓸 수 없고, `\newcommand`는 그 수식 안에서만 통합니다. 문법이 틀린 수식은 쓴 그대로 보입니다.
 - **그림**은 저장된 문서를 기준으로 한 상대 주소의 파일이어야 합니다. PNG, JPEG, GIF(첫 장면만), BMP처럼 Windows가 읽을 수 있는 형식과
   SVG를 지원하며, SVG에는 WebView2가 필요합니다. GitHub처럼 한 문단의 여러 그림은 나란히 보입니다.
 - **웹 그림**은 **플러그인 > NppInlineMarkdown > Load web images**를 켜지 않으면 불러오지 않으므로, 문서를 열어도 어떤 서버에도 접속하지 않습니다.
@@ -187,7 +190,7 @@ Notepad++에는 "Markdown (preinstalled)"이 들어 있고 `.md`와 `.markdown` 
 - **Render Markdown inline**: 끄면 플러그인은 아무 일도 하지 않습니다. Notepad++의 원래 언어 강조를 포함해
   플러그인이 없을 때와 똑같이 보입니다.
 - **Show source on caret line**: 커서가 있는 줄을 원문으로 표시합니다(기호가 나타나고 글자 모양은 유지).
-- **Load web images**: [다이어그램과 그림](#다이어그램과-그림) 참고. 시작할 때마다 꺼져 있습니다.
+- **Load web images**: [다이어그램, 수식, 그림](#다이어그램-수식-그림) 참고. 시작할 때마다 꺼져 있습니다.
 
 같은 메뉴의 **Custom...** 은 기호와 색을 고르는 창을 엽니다.
 
@@ -263,7 +266,7 @@ ctest --test-dir build -C Release --output-on-failure
 | 제목 | `markdown_heading.cpp` | `view_space.cpp` | `overlay_heading.cpp` |
 | 표 | `markdown_table.cpp` | - | `overlay_table.cpp` |
 | 체크박스 | `markdown.cpp` | `view_text.cpp` | `overlay_checkbox.cpp` |
-| 다이어그램, 그림 | `markdown_fence.cpp`, `markdown_image.cpp` | `view_space.cpp` | `overlay_picture.cpp` |
+| 다이어그램, 수식, 그림 | `markdown_fence.cpp`, `markdown_lines.cpp`, `markdown_image.cpp` | `view_space.cpp` | `overlay_picture.cpp` |
 | 접기 | `markdown_heading.cpp` | `view_fold.cpp` | - |
 | 수평선 | `markdown.cpp` | `view_rule.cpp` | - |
 
@@ -272,7 +275,7 @@ ctest --test-dir build -C Release --output-on-failure
 | `markdown.cpp` | `markdown`, `markdown::block` | 블록 문법: 머리말, 코드 블록, 인용, 콜아웃, 수평선, 목록 |
 | `markdown_text.cpp` | `markdown`, `markdown::text` | 굵게, 기울임, 취소선, 인라인 코드, 링크, 그림, 주소 |
 | `markdown_link.cpp` | `markdown` | 링크를 이루는 주소, 제목, 이름, 참조 정의 |
-| `markdown_lines.cpp` | `markdown` | 문단의 줄들을 이어 붙이고, 참조 정의를 모음 |
+| `markdown_lines.cpp` | `markdown` | 문단의 줄들을 이어 붙이고, 수식을 찾고, 참조 정의를 모음 |
 | `markdown_heading.cpp` | `markdown` | 제목 줄 |
 | `markdown_fence.cpp` | `markdown` | 코드 블록 전체와 그 언어 찾기 |
 | `markdown_image.cpp` | `markdown` | 그림만 있는 줄 찾기 |
@@ -284,7 +287,7 @@ ctest --test-dir build -C Release --output-on-failure
 | `table.cpp` | `table`, `table::row` | 표의 셀과 정렬 구조 분석 |
 | `view.cpp` | `view` | 커서와 선택 상태, 공통 옵션 |
 | `view_text.cpp` | `view` | 색, 글꼴 모양, 기호 스타일 |
-| `view_space.cpp` | `view` | 큰 제목, 다이어그램, 그림이 들어갈 빈 행 |
+| `view_space.cpp` | `view` | 큰 제목, 다이어그램, 수식, 그림이 들어갈 빈 행 |
 | `space.h` | `space` | 그 빈 행을 만드는 주석(annotation) |
 | `view_fold.cpp` | `view` | 제목 단위 접기 |
 | `view_rule.cpp` | `view` | 수평선 |
@@ -293,9 +296,9 @@ ctest --test-dir build -C Release --output-on-failure
 | `overlay_heading.cpp` | `overlay` | 큰 제목 그리기 |
 | `overlay_table.cpp` | `overlay`, `overlay::grid` | 표 격자 그리기, 열 너비 |
 | `overlay_checkbox.cpp` | `overlay` | 할 일 목록의 체크박스 그리기 |
-| `overlay_picture.cpp` | `overlay` | 다이어그램과 그림 그리기 |
-| `picture.cpp` | `picture` | 그림 읽기, 다이어그램과 그림을 보관하기 |
-| `browser.cpp`, `browser.html` | `browser` | 숨겨진 브라우저에서 Mermaid 다이어그램과 SVG 그림 그리기 |
+| `overlay_picture.cpp` | `overlay` | 다이어그램, 수식, 그림 그리기 |
+| `picture.cpp` | `picture` | 그림 읽기, 다이어그램, 수식, 그림을 보관하기 |
+| `browser.cpp`, `browser.html` | `browser` | 숨겨진 브라우저에서 Mermaid 다이어그램, 수식, SVG 그림 그리기 |
 | `image.cpp` | `image` | 그림을 다른 스레드에서 읽기 |
 | `web.cpp` | `web` | 웹 그림 내려받기 |
 | `theme.cpp` | `theme`, `theme::json` | 색, 기호, 크기 값과 JSON 해석 |

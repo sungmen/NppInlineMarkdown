@@ -29,19 +29,19 @@ std::string Join(const std::vector<Pending>& lines) {
 bool OnlyDefinitions(const std::string& paragraph) { return !paragraph.empty() && SkipDefinitions(paragraph) == paragraph.size(); }
 
 // Whether GitHub shows the text of a paragraph as math if it has no link, inline code or closing HTML tag.
-// state: that of its first line
-bool IsMath(std::string_view text, int state) {
+bool IsMath(std::string_view text) {
     const Pos end = text.find_last_not_of(" \t\n");
-    if (end == npos || (state & InListItem) || (state >> ListShift & ListMax)) return false;
+    if (end == npos) return false;
     text = text.substr(0, end + 1);
     return text.size() > 4 && text.starts_with("$$") && text.ends_with("$$");
 }
 
-// The place whose link is looked for
+// The place whose link and formula are looked for
 struct Place {
     int line = 0;
     Pos column = 0;
     LinkSpan link;
+    MathLines math;
 };
 
 // Of a link and the image in it, the outer one counts, as on GitHub. A footnote counts also in a link.
@@ -55,20 +55,21 @@ void FindIn(const Links& links, Pos at, Place& place) {
     }
 }
 
-// Styles the inline syntax of a whole paragraph. level: 1 or 2 if it is an underlined heading.
-void StyleParagraph(std::vector<Pending>& lines, int level, const References& references, Links* links) {
+// Styles the inline syntax of a whole paragraph and returns whether it is math. level: 1 or 2 if it is an underlined heading.
+bool StyleParagraph(std::vector<Pending>& lines, int level, const References& references, Links* links) {
     const std::string joined = Join(lines);
     // The mark of a callout is above the first line of its paragraph, so there are no definitions then.
     const Pos rest = LineInParagraph(lines.front().state) ? 0 : SkipDefinitions(joined);
     const bool large = level && std::all_of(lines.begin(), lines.end(), [](const Pending& l) { return l.body.plain; });
-    const bool math = !level && IsMath(std::string_view(joined).substr(rest), lines.front().state);
+    bool math = !level && IsMath(std::string_view(joined).substr(rest));
     std::string styles[2];  // rendered, source
     for (const bool raw : {false, true}) {
         if (std::none_of(lines.begin(), lines.end(), [&](const Pending& l) { return l.raw == raw; })) continue;
         styles[raw].assign(joined.size(), static_cast<char>(Dim));
         Line line(joined, raw, styles[raw], references, links);
         const bool other = line.Inline(rest, joined.size(), level ? Heading1 + level - 1 : -1);
-        if (math && !other) line.Fill(rest, joined.size(), Text);
+        math = math && !other;
+        if (math) line.Fill(rest, joined.size(), Text);
     }
     Pos at = 0;
     for (Pending& line : lines) {
@@ -80,9 +81,27 @@ void StyleParagraph(std::vector<Pending>& lines, int level, const References& re
         line.styles.replace(line.body.begin, length, styles[line.raw], at, length);
         at += length + 1;
     }
+    return math;
 }
 
-// place: if given, receives the address of the link there
+// The formulas of a paragraph that is math, if there is no other text between them
+void TakeMath(const std::vector<Pending>& lines, int first, MathLines& math) {
+    const std::string joined = Join(lines);
+    std::vector<std::string> formulas;
+    for (Pos at = 0; at != npos; at = joined.find_first_not_of(" \t\n", at)) {
+        const Pos end = joined.compare(at, 2, "$$") ? npos : joined.find("$$", at + 2);
+        if (end == npos) return;
+        formulas.push_back(joined.substr(at + 2, end - at - 2));
+        if (formulas.back().find_first_not_of(" \t\n") == npos) return;
+        at = end + 2;
+    }
+    math.formulas = std::move(formulas);
+    math.first = first;
+    math.last = first + static_cast<int>(lines.size()) - 1;
+    for (const Pending& line : lines) math.columns.push_back(static_cast<int>(line.body.begin));
+}
+
+// place: if given, receives the address of the link there and the formula that the line is in
 void StyleAndFind(const Source& source, int first, int last, const std::function<bool(int)>& isRaw, const References& references,
                   const std::function<void(int, const std::string&, int)>& write, Place* place) {
     // A line can turn the line above it into a table header, and it can change the whole paragraph it belongs to.
@@ -97,12 +116,13 @@ void StyleAndFind(const Source& source, int first, int last, const std::function
     const auto finish = [&](int level) {
         if (paragraph.empty()) return;
         links.clear();
-        StyleParagraph(paragraph, level, references, wanted);
+        const bool math = StyleParagraph(paragraph, level, references, wanted);
         if (const int index = place ? place->line - start : -1; index >= 0 && index < static_cast<int>(paragraph.size())) {
             Pos at = 0;  // in the joined text
             for (int i = 0; i < index; ++i) at += paragraph[static_cast<size_t>(i)].body.end - paragraph[static_cast<size_t>(i)].body.begin + 1;
             const Body& body = paragraph[static_cast<size_t>(index)].body;
             if (place->column >= body.begin && place->column < body.end) FindIn(links, at + place->column - body.begin, *place);
+            if (math) TakeMath(paragraph, start, place->math);
         }
         for (const Pending& line : paragraph) write(start++, line.styles, line.state);
         paragraph.clear();
@@ -143,7 +163,7 @@ void StyleLines(const Source& source, int first, int last, const std::function<b
 }
 
 LinkTarget LinkAt(const Source& source, int line, size_t column, const References& references) {
-    Place place{line, column, {}};
+    Place place{line, column, {}, {}};
     StyleAndFind(source, line, line, [](int) { return false; }, references, [](int, const std::string&, int) {}, &place);
     if (place.link.kind == LinkSpan::Address) return {PlainAddress(place.link.address, references.unicode)};
     const auto found = references.footnotes.find(NormalizeLabel(place.link.address));
@@ -151,6 +171,14 @@ LinkTarget LinkAt(const Source& source, int line, size_t column, const Reference
     const Footnote& note = found->second;
     if (place.link.kind == LinkSpan::FootnoteReference) return {{}, note.line, note.column};
     return {{}, note.usedLine, note.usedColumn};
+}
+
+MathLines FindMath(const Source& source, int line, const References& references) {
+    const int state = source.state(line);
+    if (!(state & Paragraph) || (state & ModeMask) != None || source.line(std::max(0, line - LineInParagraph(state))).find("$$") == npos) return {};
+    Place place{line, npos, {}, {}};
+    StyleAndFind(source, line, line, [](int) { return false; }, references, [](int, const std::string&, int) {}, &place);
+    return place.math;
 }
 
 bool References::LooksLike(const References& other) const {

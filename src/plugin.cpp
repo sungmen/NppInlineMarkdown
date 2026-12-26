@@ -306,6 +306,7 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
         case NPPN_READY:
             browser::Init(g_instance, DataFolder());
             browser::g_diagrams.Open(OnPicture);
+            browser::g_formulas.Open(OnPicture);
             image::Init(g_instance, OnPicture);
             for (int i = 0; i < 2; ++i) g_views[i].pictureSpace = [i](Sci_Position line, Sci_Position from, Sci_Position to) { return g_overlays[i].SpaceBelow(line, from, to); };
             for (int i = 0; i < 2; ++i) g_views[i].pictureEnd = [i](Sci_Position line) { return g_overlays[i].BlockEnd(line); };

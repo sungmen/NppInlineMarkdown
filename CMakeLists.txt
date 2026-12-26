@@ -17,7 +17,7 @@ file(READ src/rendercustom.json DEFAULT_THEME_JSON)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/rendercustom.json)
 configure_file(src/default_theme.h.in default_theme.h @ONLY)
 
-# Used to draw Mermaid diagrams and SVG images. The browser itself is part of Windows 11.
+# Used to draw Mermaid diagrams, formulas and SVG images. The browser itself is part of Windows 11.
 include(FetchContent)
 FetchContent_Declare(webview2
   URL https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4443.33/microsoft.web.webview2.1.0.4443.33.nupkg
@@ -41,7 +41,7 @@ target_link_libraries(NppInlineMarkdown PRIVATE comctl32 comdlg32 d2d1 dwrite wi
   ${webview2_SOURCE_DIR}/build/native/x64/WebView2LoaderStatic.lib)
 target_include_directories(NppInlineMarkdown SYSTEM PRIVATE third_party ${webview2_SOURCE_DIR}/build/native/include)
 set_property(SOURCE src/browser.rc PROPERTY OBJECT_DEPENDS
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/browser.html;${CMAKE_CURRENT_SOURCE_DIR}/third_party/mermaid/mermaid.min.js")
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/browser.html;${CMAKE_CURRENT_SOURCE_DIR}/third_party/mermaid/mermaid.min.js;${CMAKE_CURRENT_SOURCE_DIR}/third_party/mathjax/tex-svg-full.js")
 target_include_directories(NppInlineMarkdown PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 set_target_properties(NppInlineMarkdown PROPERTIES PREFIX "")
 
@@ -83,7 +83,7 @@ if(BUILD_TESTING)
       PLUGIN_DLL=L"$<TARGET_FILE:NppInlineMarkdown>" TEST_OUTPUT="${CMAKE_CURRENT_BINARY_DIR}/test-output")
     add_dependencies(notepad_test NppInlineMarkdown)
     # Each group runs its own Notepad++, so they can run at the same time with ctest -j.
-    foreach(suite Heading Fold Text Table Diagram Image Settings Plugin)
+    foreach(suite Heading Fold Text Table Diagram Image Math Settings Plugin)
       add_test(NAME notepad.${suite} COMMAND notepad_test --gtest_filter=Real${suite}*)
       set_tests_properties(notepad.${suite} PROPERTIES TIMEOUT 180)
     endforeach()

@@ -5,3 +5,4 @@ test/testMDFile/**/*.svg text eol=crlf
 *.png binary
 *.dll binary
 third_party/mermaid/* -text
+third_party/mathjax/* -text

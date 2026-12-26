@@ -60,7 +60,7 @@ Neither CommonMark nor GFM defines folding. What a heading is follows them; the 
 | T-10 | A definition `[label]: address "title"` is dimmed, not hidden. It cannot be in a code block or in the middle of a paragraph. | Unit |
 | T-11 | A character reference such as `&copy;`, `&#169;` or `&#xA9;` is shown as its character, with the look of the text around it. All names of HTML 5 are known. It stays as written in code, addresses and HTML, if the name is unknown, and if it stands for a control character or for two characters. In an ANSI document only ASCII characters are replaced. One Notepad++ session has room for about 160 different combinations of character and style; further ones stay as written. | Unit, Real |
 | T-12 | An email address such as `me@example.com` is a link, also with `mailto:` or `xmpp:` before it. | Unit |
-| T-13 | Math stays as written where GitHub sees it as math: a paragraph that starts and ends with `$$`, the code in `` $`...`$ `` and a `math` code block. As on GitHub, the paragraph is ordinary text if it is in a list or heading or contains a link, inline code or a closing HTML tag, and a mark such as the `*` in `$a*b*c$` is still a mark. | Unit |
+| T-13 | Marks such as `*` and `_` are not interpreted where GitHub sees math: a paragraph that starts and ends with `$$`, the code in `` $`...`$ `` and a `math` code block. The paragraph can also be in a quote or list. As on GitHub, it is ordinary text if it contains a link, inline code or a closing HTML tag, and a mark such as the `*` in `$a*b*c$` is still a mark. Formulas are drawn as described under [Math](#math-m). | Unit |
 | T-14 | Double-clicking a link or image opens its address, wherever it is written: in the text, a heading, a table or a definition used by `[text][label]`. In an image inside a link, the link counts. An address is opened only once, also where Notepad++ opens it by itself. Double-clicking beside the text or dragging opens nothing. | Unit, Real |
 | T-15 | `http`, `https` and `mailto` addresses open in the program Windows uses for them. An address relative to the document opens that file in Notepad++, a folder in Explorer, and a picture or PDF in its own program. Nothing is ever run: other schemes, drives, absolute and network paths are not opened, and the status bar says so. | Unit, Real |
 | T-16 | An address with `#name` goes to the heading that GitHub gives this name, in this document or in the file that is opened: small letters, no punctuation, `-` for each space, and `-1`, `-2` for repeated headings. | Unit, Real |
@@ -112,7 +112,21 @@ Diagrams are drawn by [Mermaid](https://mermaid.js.org/), which is part of the D
 | D-05 | If the diagram is not valid, the code is shown without empty rows. | Real |
 | D-06 | A diagram wider than the window is made to fit, and follows the size of the window. | Real |
 | D-07 | A diagram cannot load anything from the network or run a script. | Real |
-| D-08 | The browser starts only when a diagram or SVG image is shown for the first time, and ends with Notepad++. | Real |
+| D-08 | The browser starts only when a diagram, formula or SVG image is shown for the first time, and ends with Notepad++. | Real |
+
+## Math (M)
+
+Formulas are drawn by [MathJax](https://www.mathjax.org/), which GitHub uses too. It is in the DLL and runs in the hidden browser that draws the diagrams (D-08).
+
+| No. | Rule | Checked by |
+|---|---|---|
+| M-01 | A paragraph that is math (T-13) and a code block whose language is `math` are shown as their formula, also in a quote or list. A paragraph of several `$$` formulas with nothing but spaces or line breaks between them is shown as these formulas, one below the other. A formula in a sentence, heading or table stays as written, and so does a paragraph with other text between its formulas or a code block without a closing mark. | Unit, Real |
+| M-02 | The formula is centered, or in a list starts where the text of the item starts, and has the size and color of the text. One wider than the window is made to fit, and follows the size of the window. | Real |
+| M-03 | While the caret or selected text is on one of its lines, or on another line of the same paragraph, only the source is shown, without the formulas and their empty rows, as for an image (I-02). | Real |
+| M-04 | Clicking a formula moves the caret into its source. | Real |
+| M-05 | If the formula is not valid or has an unknown command, the source is shown without empty rows. If one of several formulas in a paragraph is not valid, the source of all of them is shown. | Real |
+| M-06 | A formula cannot load anything or contain links or HTML (`\href`, `\style`). A command defined in a formula exists only in that formula. | Real |
+| M-07 | A formula between `$$` is drawn from its text as written. GitHub first handles the text as Markdown, so there `\\` within a line, `\{` or `\,` loses a backslash and `*` can be changed. In a list without blank lines, GitHub shows a formula of several lines, or one with `*` marks, as text. A `math` code block is the same in both. | Unit |
 
 ## Images (I)
 

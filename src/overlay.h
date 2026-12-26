@@ -48,12 +48,12 @@ public:
     void SetFolder(const std::wstring& folder) { folder_ = folder; }
     // Whether to load images from the web. Call before SetActive.
     void SetWebImages(bool on) { webImages_ = on; }
-    // Rows of space needed below a line for the diagram or image that ends there, or -1 if that is not known yet.
-    // Images need none if one of the lines from..to, which show their source, is theirs.
+    // Rows of space needed below a line for the diagram, formula or image that ends there, or -1 if that is not known yet.
+    // Formulas and images need none if one of the lines from..to, which show their source, is theirs.
     int SpaceBelow(Sci_Position line, Sci_Position from, Sci_Position to);
-    // Last line of the diagram or images with this line, or the line itself
+    // Last line of the diagram, formula or images with this line, or the line itself
     Sci_Position BlockEnd(Sci_Position line);
-    // Call when a diagram or image is ready.
+    // Call when a diagram, formula or image is ready.
     void Redraw() const {
         if (active_) InvalidateRect(editor_, nullptr, FALSE);
     }
@@ -166,21 +166,24 @@ private:
     bool HitTable(POINT pt, Sci_Position& pos, Sci_Position& on);
     bool OnBackspace();
 
-    // --- Diagrams and images (overlay_picture.cpp) ---
+    // --- Diagrams, formulas and images (overlay_picture.cpp) ---
     struct Item {
-        std::wstring source;               // code of the diagram, or path or web address of the image. Empty if it cannot be shown.
+        std::wstring source;               // code of the diagram or formula, or path or web address of the image. Empty if it cannot be shown.
         std::wstring text;                 // shown if the image is missing
         Sci_Position line = 0;
         int column = 0;                    // where it starts in the line
         bool fromWeb = false, space = false, newRow = false;
     };
-    // A fenced code block, or lines with images
+    // A fenced code block, a paragraph of formulas, or lines with images
     struct Block {
+        enum Kind { Diagram, Math, Image };
         Sci_Position first = 0, last = 0;
-        bool image = false;
+        Kind kind = Diagram;
+        bool code = false;                 // whether it is a fenced code block
         std::vector<int> columns;          // where the text of each line starts. For code, only that of the first.
-        std::vector<Item> items;           // one diagram, or the images. Empty if there is nothing to show, as for other code.
+        std::vector<Item> items;           // one diagram, or the formulas or images. Empty if there is nothing to show, as for other code.
         int asked = -1;                    // rows of space that were already asked for
+        bool Compact() const { return kind != Diagram; }  // whether its space goes while its source is shown
     };
     // A picture, or the text of an image that is missing
     struct Placed {
@@ -192,7 +195,7 @@ private:
     struct Sized {
         std::vector<Placed> placed;        // from the left and top of the block. Empty if nothing is ready or valid.
         bool known = false;
-        float height = 0;
+        float height = 0, room = 0;        // room: the width there is
         int rows = 0, space = 0;           // rows of the source, and rows needed below them
     };
     struct Cover {

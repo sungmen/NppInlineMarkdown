@@ -20,7 +20,7 @@ struct Picture {
 
 struct Look {
     bool dark = false;
-    COLORREF back = 0;
+    COLORREF back = 0, fore = 0;  // fore only for formulas
     int percent = 100;          // size
     int width = 0;              // the space there is. A wider picture is made to fit.
 };

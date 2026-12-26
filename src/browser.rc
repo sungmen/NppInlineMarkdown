@@ -4,3 +4,4 @@
 
 IDR_BROWSER_PAGE RCDATA "browser.html"
 IDR_MERMAID_SCRIPT RCDATA "../third_party/mermaid/mermaid.min.js"
+IDR_MATHJAX_SCRIPT RCDATA "../third_party/mathjax/tex-svg-full.js"

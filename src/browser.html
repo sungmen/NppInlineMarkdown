@@ -36,13 +36,53 @@
     await painted();
     return answer(box, scale, percent, width, box.width < room - 1);
   }
-  // Message: "theme background percent width\nsource", or "svg" as the theme and the file in Base64. Answer: "drawn width height natural-width" in pixels, or "failed".
+  let math;
+  const loadMath = () => math ??= new Promise((loaded, failed) => {
+    window.MathJax = { startup: { typeset: false, ready() {} } };
+    const script = document.createElement('script');
+    script.onload = () => {
+      const { browserAdaptor } = MathJax._.adaptors.browserAdaptor, { RegisterHTMLHandler } = MathJax._.handlers.html_ts;
+      RegisterHTMLHandler(browserAdaptor());
+      loaded();
+    };
+    script.onerror = failed;
+    script.src = 'mathjax.js';
+    document.head.append(script);
+  });
+  // Those that MathJax reads when they are used, except the ones for links, HTML and actions
+  const packages = ['base', 'ams', 'amscd', 'bbox', 'boldsymbol', 'braket', 'bussproofs', 'cancel', 'cases', 'centernot', 'color', 'enclose',
+    'extpfeil', 'gensymb', 'mathtools', 'mhchem', 'newcommand', 'textmacros', 'unicode', 'upgreek', 'verb'];
+  async function drawMath(source, percent, width, color) {
+    await loadMath();
+    const { input: { tex_ts: { TeX } }, output: { svg_ts: { SVG } }, mathjax: { mathjax } } = MathJax._;
+    const room = width * 100 / percent, em = 16, padding = 2;
+    work.style.cssText = `width: ${room - 2 * padding}px; padding: ${padding}px; color: ${color}; font: ${em}px serif`;
+    // MathJax gives sizes in ex, so make one as high as in its own font.
+    work.innerHTML = '<div style="height: 100ex"></div>';
+    const ex = em * .442;
+    work.style.fontSize = em * ex / (work.firstChild.getBoundingClientRect().height / 100) + 'px';
+    // A new one for each formula, so that nothing defined in one is there in another
+    const input = new TeX({ packages, formatError(jax, error) { throw error; } }), output = new SVG({ fontCache: 'none' });
+    work.replaceChildren(mathjax.document(document, { InputJax: input, OutputJax: output })
+      .convert(source, { display: true, em, ex, containerWidth: room - 2 * padding }));
+    const picture = work.querySelector('svg'), size = picture.getBoundingClientRect();
+    if (!size.width || !size.height) return 'failed';
+    picture.style.overflow = 'visible';  // as MathJax does, since some signs go slightly over their box
+    const box = { width: size.width + 2 * padding, height: size.height + 2 * padding };
+    const scale = Math.min(percent / 100, width / box.width, maxHeight / box.height);
+    work.style.zoom = scale;
+    await painted();
+    return answer(box, scale, percent, width, picture.getAttribute('width') !== '100%');  // with a number at the right end
+  }
+  // Message: "theme background color percent width\nsource". The theme is "math" for a formula, or "svg" for a file in Base64.
+  // Answer: "drawn width height natural-width" in pixels, or "failed".
   async function draw(message) {
     const end = message.indexOf('\n');
-    const [theme, background, ...sizes] = message.slice(0, end).split(' '), [percent, width] = sizes.map(Number);
+    const [theme, background, color, ...sizes] = message.slice(0, end).split(' '), [percent, width] = sizes.map(Number);
     document.body.style.background = background;
+    work.style.cssText = '';
+    if (theme === 'math') return drawMath(message.slice(end + 1), percent, width, color);
     if (theme === 'svg') return drawSvg(message.slice(end + 1), percent, width);
-    work.style.width = '';
     mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, theme });
     const { svg } = await mermaid.render('diagram' + ++count, message.slice(end + 1), work);
     work.innerHTML = svg;

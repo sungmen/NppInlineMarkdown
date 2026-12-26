@@ -78,7 +78,7 @@ Drawing Decode(IStream* file, const Look& look) {
 
 // The two views can have different widths, so a picture that is too wide for them is kept for each width.
 std::wstring Store::Key(const std::wstring& source, const Look& look, int width) {
-    return std::to_wstring(look.dark) + L' ' + std::to_wstring(look.back) + L' ' + std::to_wstring(look.percent) + L' ' +
+    return std::to_wstring(look.dark) + L' ' + std::to_wstring(look.back) + L' ' + std::to_wstring(look.fore) + L' ' + std::to_wstring(look.percent) + L' ' +
            std::to_wstring(width) + L'\n' + source;
 }
 

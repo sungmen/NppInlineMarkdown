@@ -579,7 +579,52 @@ std::string Images(const std::vector<std::string>& lines, int line = 0) {
     return out;
 }
 
+// The lines of the formulas with this line, where their text starts, and the formulas
+std::string Formulas(const std::vector<std::string>& lines, int line) {
+    const auto styled = StyleAll(lines);
+    const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)] + "\r\n"; },
+                        [&](int l) { return styled[static_cast<size_t>(l)].state; }};
+    const MathLines math = FindMath(source, line, {});
+    std::string out = std::to_string(math.first) + "-" + std::to_string(math.last);
+    for (const int column : math.columns) out += "_" + std::to_string(column);
+    for (size_t i = 0; i < math.formulas.size(); ++i) out += (i ? "|" : ":") + math.formulas[i];
+    return math.first < 0 ? "" : out;
+}
+
 }  // namespace
+
+TEST(Text, M01_FindingFormulas) {
+    EXPECT_EQ(Formulas({"$$a *b*$$"}, 0), "0-0_0:a *b*");
+    EXPECT_EQ(Formulas({"  $$a$$  "}, 0), "0-0_2:a");
+    const std::vector<std::string> lines = {"x", "", "$$", "a \\\\", "  b", "$$", "", "y"};
+    for (const int line : {2, 3, 4, 5}) EXPECT_EQ(Formulas(lines, line), "2-5_0_0_2_0:\na \\\\\nb\n") << line;
+    for (const int line : {0, 1, 6, 7}) EXPECT_EQ(Formulas(lines, line), "") << line;
+    for (const int line : {0, 1}) EXPECT_EQ(Formulas({"> $$a", "> b$$"}, line), "0-1_2_2:a\nb") << line;
+    EXPECT_EQ(Formulas({"- x", "", "$$a$$"}, 2), "2-2_0:a");
+    // In a list
+    EXPECT_EQ(Formulas({"- $$a$$"}, 0), "0-0_2:a");
+    EXPECT_EQ(Formulas({"- [ ] $$a$$"}, 0), "0-0_6:a");
+    for (const int line : {0, 1, 2}) EXPECT_EQ(Formulas({"1. $$", "   a", "   $$"}, line), "0-2_3_3_3:\na\n") << line;
+    for (const int line : {2, 3, 4}) EXPECT_EQ(Formulas({"- x", "", "  $$", "  a", "  $$"}, line), "2-4_2_2_2:\na\n") << line;
+    EXPECT_EQ(Formulas({"> - $$a$$"}, 0), "0-0_4:a");
+    EXPECT_EQ(Formulas({"> - x", ">", ">   $$a$$"}, 2), "2-2_4:a");
+    EXPECT_EQ(Formulas({"- x", "  $$a$$"}, 1), "") << "after other text";
+    // Several
+    EXPECT_EQ(Formulas({"$$a$$ $$b$$"}, 0), "0-0_0:a|b");
+    for (const int line : {0, 1, 2, 3}) EXPECT_EQ(Formulas({"$$a$$", "$$", "b", "$$ $$c$$"}, line), "0-3_0_0_0_0:a|\nb\n|c") << line;
+    EXPECT_EQ(Formulas({"- $$a$$", "  $$b$$"}, 1), "0-1_2_2:a|b");
+    for (const char* none : {"x $$a$$", "$$a$$ x", "$$a$$ x $$b$$", "$$a$$, $$b$$", "$$a$$ $$ $$", "$$a$$ $$", "$$ $$", "$$$$", "$a$", "$`a`$", "$$a `c`$$", "$$[c](u)$$", "# $$a$$", "    $$a$$", "| $$a$$ |"})
+        EXPECT_EQ(Formulas({none}, 0), "") << none;
+    EXPECT_EQ(Formulas({"$$a$$", "==="}, 0), "");
+    EXPECT_EQ(Formulas({"$$", "a", "", "$$"}, 0), "");
+    EXPECT_EQ(Formulas({"```", "$$a$$", "```"}, 1), "");
+    EXPECT_EQ(Formulas({"| $$a$$ |", "|---|"}, 0), "");
+}
+
+TEST(Text, M07_FormulasAreAsWritten) {
+    const std::string text = "a \\\\ \\{ b \\, *c* &lt; \\} ~~d~~";
+    EXPECT_EQ(Formulas({"$$" + text + "$$"}, 0), "0-0_0:" + text);
+}
 
 TEST(Text, I01_LinesWithOnlyImages) {
     EXPECT_EQ(Images({"![a](b.png)"}), "0-0_0:0=b.png(a)");
@@ -679,6 +724,10 @@ TEST(Text, T13_Math) {
     EXPECT_EQ(RenderAll({"$$", "a *b* \\\\", "**c**", "$$", "", "*d*"}), "$$\na *b* \\\\\n**c**\n$$\n\nd\n");
     EXPECT_EQ(RenderAll({"> $$a", "> *b*$$"}), "@ $$a\n@ *b*$$\n");
     EXPECT_EQ(RenderAll({"- x", "", "$$*a*$$"}), "@ x\n\n$$*a*$$\n");
+    EXPECT_EQ(Render("- $$*a*$$"), "@ $$*a*$$");
+    EXPECT_EQ(Render("- > $$*a*$$"), "@ @ $$*a*$$");
+    EXPECT_EQ(Render("> - $$*a*$$"), "@ @ $$*a*$$");
+    EXPECT_EQ(RenderAll({"- x", "", "  $$*a*$$"}), "@ x\n\n  $$*a*$$\n");
     EXPECT_EQ(Render("$`a *b* \\{`$"), "$a *b* \\{$");
     EXPECT_EQ(RenderAll({"```math", "a *b*", "```"}), "math\na *b*\n\n");
     // Not math on GitHub
@@ -690,10 +739,7 @@ TEST(Text, T13_Math) {
     EXPECT_EQ(Render("$$*a* https://a.b $$"), "$$a https://a.b $$");
     EXPECT_EQ(Render("$$*a* m@a.bc $$"), "$$a m@a.bc $$");
     EXPECT_EQ(Render("$$*a* <b>c</b>$$"), "$$a <b>c</b>$$");
-    EXPECT_EQ(Render("- $$*a*$$"), "@ $$a$$");
-    EXPECT_EQ(Render("- > $$*a*$$"), "@ @ $$a$$");
-    EXPECT_EQ(Render("> - $$*a*$$"), "@ @ $$a$$");
-    EXPECT_EQ(RenderAll({"- x", "", "  $$*a*$$"}), "@ x\n\n  $$a$$\n");
+    EXPECT_EQ(Render("# $$*a*$$"), "@ $$a$$");
     EXPECT_EQ(RenderAll({"$$*a*$$", "==="}), "$$a$$\n\n");
     EXPECT_EQ(RenderAll({"$$", "*a*", "", "$$"}), "$$\na\n\n$$\n");
 }
