@@ -22,7 +22,8 @@ namespace overlay {
 class Overlay {
 public:
     // settled is called when the mouse action is over and the line layout may change.
-    void Attach(HWND editor, SciFnDirect fn, sptr_t ptr, void (*settled)(HWND));
+    // painted is called after the editor has painted.
+    void Attach(HWND editor, SciFnDirect fn, sptr_t ptr, void (*settled)(HWND), void (*painted)());
     // While a button is down. If lines moved now, the range being selected by dragging would be wrong.
     bool IsMouseBusy() const { return mouseDown_ || settling_; }
     void SetActive(bool active, COLORREF line);
@@ -46,13 +47,13 @@ public:
     // Call when the document text has changed.
     void Invalidate() {
         tables_.clear();
-        plain_.clear();
         clicks_.count = 0;
     }
 
 private:
     void TrackMouse(UINT msg, WPARAM w);
     void (*settled_)(HWND) = nullptr;
+    void (*painted_)() = nullptr;
     std::shared_ptr<const markdown::References> references_ = std::make_shared<markdown::References>();
     bool mouseDown_ = false, settling_ = false;
 
@@ -73,7 +74,7 @@ private:
     using Row = std::vector<CellText>;
     struct Table {
         Sci_Position first = 0, last = 0;  // first=header, first+1=delimiter row
-        size_t indent = 0;                 // number of bytes of space before the header
+        size_t begin = 0;                  // position in the header line where its cells start
         std::vector<table::Align> aligns;
         std::vector<Row> rows;             // the delimiter row is an empty row
         std::vector<int> widths;           // column widths including padding
@@ -82,6 +83,7 @@ private:
         Sci_Position line = 0;
         const Table* table = nullptr;
         int left = 0, top = 0, bottom = 0;
+        int cover = 0;                     // x coordinate where the source starts. Quote and list marks before it stay visible.
         bool topBorder = false, bottomBorder = false;
         std::vector<int> bars;             // x coordinates of the vertical lines (number of columns + 1)
     };
@@ -133,7 +135,7 @@ private:
     void DrawCheckbox(const DrawnCheckbox& box);
 
     // --- Tables (overlay_table.cpp) ---
-    size_t ListContent(Sci_Position line) const;
+    int State(Sci_Position line) const;    // styles the line first if needed
     const Table* Find(Sci_Position line);
     void Measure(Table& t);
     CellText BuildCell(const std::string& line, const table::Cell& cell, bool header) const;
@@ -175,7 +177,6 @@ private:
     ComPtr<ID2D1DCRenderTarget> target_;
     ComPtr<ID2D1SolidColorBrush> brush_;
     std::map<Sci_Position, Table> tables_;
-    std::map<Sci_Position, Sci_Position> plain_;  // first and last line of ranges found to have no table
     std::vector<DrawnRow> drawn_;
     std::vector<DrawnHeading> headings_;
     std::vector<DrawnCheckbox> checkboxes_;

@@ -34,7 +34,7 @@ static std::string BoxSpace(const View& v) {
     return std::string(static_cast<size_t>(std::clamp<sptr_t>((needed + space - 1) / space - 1, 1, 4)), ' ');
 }
 
-void DefineStyles(const View& v) {
+void DefineStyles(View& v) {
     const auto fg = static_cast<COLORREF>(v(SCI_STYLEGETFORE, STYLE_DEFAULT));
     const auto bg = static_cast<COLORREF>(v(SCI_STYLEGETBACK, STYLE_DEFAULT));
     const bool dark = IsDark(bg);
@@ -80,6 +80,22 @@ void DefineStyles(const View& v) {
     for (int i = 0; i < 5; ++i)
         for (const int s : {Callout1 + i, CalloutIcon1 + i}) v(SCI_STYLESETBOLD, s, TRUE);
     v(SCI_EOLANNOTATIONSETVISIBLE, EOLANNOTATION_STANDARD);
+    v.entities = 0;
+    DefineEntities(v);
+}
+
+void DefineEntities(View& v) {
+    const auto& entities = markdown::Entities();
+    for (; v.entities < entities.size(); ++v.entities) {
+        const auto& [base, glyph] = entities[v.entities];
+        const auto from = static_cast<uptr_t>(base), to = static_cast<uptr_t>(markdown::StyleEnd) + v.entities;
+        constexpr std::pair<unsigned, unsigned> looks[] = {
+            {SCI_STYLEGETFORE, SCI_STYLESETFORE}, {SCI_STYLEGETBACK, SCI_STYLESETBACK}, {SCI_STYLEGETWEIGHT, SCI_STYLESETWEIGHT},
+            {SCI_STYLEGETITALIC, SCI_STYLESETITALIC}, {SCI_STYLEGETUNDERLINE, SCI_STYLESETUNDERLINE}, {SCI_STYLEGETEOLFILLED, SCI_STYLESETEOLFILLED}};
+        for (const auto& [get, set] : looks) v(set, to, v(get, from));
+        v(SCI_STYLESETVISIBLE, to, FALSE);
+        v(SCI_STYLESETINVISIBLEREPRESENTATION, to, reinterpret_cast<sptr_t>(glyph.c_str()));
+    }
 }
 
 bool UpdateReferences(View& v) {
@@ -88,6 +104,7 @@ bool UpdateReferences(View& v) {
     const auto length = static_cast<size_t>(v(SCI_GETLENGTH));
     const auto* text = reinterpret_cast<const char*>(v(SCI_GETCHARACTERPOINTER));
     auto found = markdown::FindReferences({text, length});
+    found.unicode = CodePage(v) == CP_UTF8;
     if (found == *v.references) return false;
     v.references = std::make_shared<markdown::References>(std::move(found));
     return true;

@@ -23,9 +23,10 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 - [x] Links and images: the address is hidden and shown as a symbol
 - [x] Reference links `[text][label]`, `[label]`, with the definitions dimmed
 - [x] Emphasis, code and links that span several lines of a paragraph
-- [x] Addresses: `<https://...>`, `https://...`, `www....`
+- [x] Addresses: `<https://...>`, `https://...`, `www....`, and email addresses such as `me@example.com`
+- [x] Character references such as `&copy;` and `&#169;`, shown as their character
 - [-] Strikethrough: a line is drawn in tables and enlarged headings; body text is only dimmed
-- [-] HTML tags and comments: dimmed, not hidden (within one paragraph only)
+- [-] HTML tags and comments: dimmed, not hidden
 
 **Blocks**
 
@@ -34,7 +35,8 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 - [x] Symbols for four bullet levels, numbered lists, task lists with checkboxes like GitHub's (`[ ]` `[x]`)
 - [x] Quotes and nested quotes, horizontal rules, front matter
 - [x] Quotes, headings and code blocks inside lists and quotes; indented code blocks
-- [x] Tables as in GFM: grid, fitted column widths, alignment, wrapping to the window width
+- [x] HTML blocks, in which Markdown is not interpreted, and comments that contain blank lines
+- [x] Tables as in GFM: grid, fitted column widths, alignment, wrapping to the window width; also inside quotes and list items
 - [-] Five kinds of callout: only the first line is colored; the following lines look like a normal quote
 - [-] Code blocks: only the background and language name are shown, without syntax highlighting
 
@@ -52,32 +54,26 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 **1. Can be added to the current structure**
 
 - [ ] Keep the on/off state of the menu options after a restart
-- [ ] Email addresses without `< >`, character references such as `&amp;`
 - [ ] Footnotes `[^1]`
 - [ ] Color the whole body of a callout
 - [ ] Draw a real line through strikethrough in body text
 - [ ] Default shortcuts for the menu commands
 
-**2. Needs several lines to be analyzed together**
-
-- [ ] HTML blocks, and HTML comments that contain blank lines
-- [ ] Tables inside quotes, and tables that start on the line of a list mark
-
-**3. Editing help** (changes the document only when the user asks for it)
+**2. Editing help** (changes the document only when the user asks for it)
 
 - [ ] Click a task to mark it done or not done
 - [ ] Click a link to open it or to go to a heading in the document
 - [ ] Tidy the column spacing of a table's source
 - [ ] A window listing the headings (table of contents)
 
-**4. Hard** (line height or external library problems must be solved first)
+**3. Hard** (line height or external library problems must be solved first)
 
 - [ ] Syntax highlighting inside code blocks
 - [ ] Images shown directly in the editor
 - [ ] Math (LaTeX)
 - [ ] Mermaid diagrams
 
-**5. Distribution**
+**4. Distribution**
 
 - [ ] 32-bit (x86) and ARM64 builds
 - [ ] Automated builds and tests (CI), and release files
@@ -139,6 +135,7 @@ Tables follow the [GitHub Flavored Markdown spec](https://github.github.com/gfm/
 - A table ends only at a blank line or where another block starts, such as a heading, list or quote. Text right below a
   table, even without any `|`, is its next row.
 - `|` separates cells even inside inline code; write `\|` to keep it in the cell.
+- A table can be inside a quote or a list item, whose marks stay visible to the left of the grid.
 
 Tables longer than 2000 rows are left as source.
 
@@ -248,6 +245,9 @@ Namespaces have the same names as the groups. To change headings, for example, l
 | `markdown_heading.cpp` | `markdown` | Heading lines |
 | `markdown_table.cpp` | `markdown` | Source lines of tables |
 | `markdown_internal.h` | `markdown` | Declarations used only among the syntax analysis files |
+| `markdown_html.cpp` | `markdown` | Lines of HTML blocks |
+| `markdown_entity.cpp`, `entities.inc` | `markdown` | Character references: names of HTML 5 and the styles that show them |
+| `html.cpp` | `html` | Where HTML blocks and tags start and end |
 | `table.cpp` | `table`, `table::row` | Analysis of table cells and alignment |
 | `view.cpp` | `view` | Caret and selection state, common options |
 | `view_text.cpp` | `view` | Colors, font styles, symbol styles |

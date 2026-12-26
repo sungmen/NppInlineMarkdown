@@ -15,7 +15,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/rendercustom.
 configure_file(src/default_theme.h.in default_theme.h @ONLY)
 
 set(MARKDOWN_SOURCES src/markdown.cpp src/markdown_text.cpp src/markdown_heading.cpp src/markdown_table.cpp
-  src/markdown_link.cpp src/markdown_lines.cpp src/table.cpp)
+  src/markdown_link.cpp src/markdown_lines.cpp src/markdown_html.cpp src/markdown_entity.cpp src/html.cpp src/table.cpp)
 add_library(NppInlineMarkdown SHARED
   src/plugin.cpp src/language.cpp src/settings.cpp src/theme.cpp
   ${MARKDOWN_SOURCES}
@@ -48,7 +48,7 @@ if(BUILD_TESTING)
   endfunction()
   add_unit_test(markdown ${MARKDOWN_SOURCES})
   add_unit_test(theme src/theme.cpp)
-  add_unit_test(table src/table.cpp)
+  add_unit_test(table src/table.cpp src/html.cpp)
   add_unit_test(spec)
   target_compile_definitions(spec_test PRIVATE SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 

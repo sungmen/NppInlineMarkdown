@@ -159,6 +159,12 @@ void OnSelectionChanged(view::View& v) {
     InvalidateRect(v.hwnd, nullptr, FALSE);
 }
 
+// Called right after each paint, in which character references may have been found.
+void OnPainted() {
+    for (view::View& v : g_views)
+        if (v.active) view::DefineEntities(v);
+}
+
 void SetCheck(int item, bool on) {
     SendMessage(g_npp._nppHandle, NPPM_SETMENUITEMCHECK, g_items[item]._cmdID, on);
 }
@@ -255,7 +261,7 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
     if (n->nmhdr.hwndFrom == g_npp._nppHandle) {
         switch (n->nmhdr.code) {
         case NPPN_READY:
-            for (int i = 0; i < 2; ++i) g_overlays[i].Attach(g_views[i].hwnd, g_views[i].fn, g_views[i].ptr, OnMouseSettled);
+            for (int i = 0; i < 2; ++i) g_overlays[i].Attach(g_views[i].hwnd, g_views[i].fn, g_views[i].ptr, OnMouseSettled, OnPainted);
             Refresh();
             break;
         case NPPN_BUFFERACTIVATED:

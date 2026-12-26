@@ -58,6 +58,8 @@ Neither CommonMark nor GFM defines folding. What a heading is follows them; the 
 | T-08 | Emphasis, inline code, links and HTML tags can span the lines of a paragraph, and all of its lines are updated when one of them changes. A paragraph of more than 256 lines is handled in parts of 256. | Unit, Real |
 | T-09 | `[text][label]`, `[label][]` and `[label]` are links if the label is defined anywhere in the document. The case of A to Z and the amount of space do not matter. When a definition is added or removed, the links that use it change at once. | Unit, Real |
 | T-10 | A definition `[label]: address "title"` is dimmed, not hidden. It cannot be in a code block or in the middle of a paragraph. | Unit |
+| T-11 | A character reference such as `&copy;`, `&#169;` or `&#xA9;` is shown as its character, with the look of the text around it. All names of HTML 5 are known. It stays as written in code, addresses and HTML, if the name is unknown, and if it stands for a control character or for two characters. In an ANSI document only ASCII characters are replaced. One Notepad++ session has room for about 160 different combinations of character and style; further ones stay as written. | Unit, Real |
+| T-12 | An email address such as `me@example.com` is a link, also with `mailto:` or `xmpp:` before it. | Unit |
 
 ## Blocks (B)
 
@@ -71,6 +73,7 @@ Neither CommonMark nor GFM defines folding. What a heading is follows them; the 
 | B-06 | A line indented 4 or more columns is a code block, unless it continues a paragraph. In a list, the columns are counted from the text of the item. | Unit |
 | B-07 | By default tasks show a checkbox like GitHub's: an outlined box for an open task and a filled box with a check mark for a finished one. It is drawn, so it looks the same in any font. A symbol chosen in the settings is shown instead. | Unit, Real |
 | B-08 | A document looks the same with Windows (CRLF) and Unix (LF) line endings. | Unit |
+| B-09 | An HTML block follows CommonMark: Markdown is not interpreted in it, and only its tags and comments are dimmed. It starts with a block tag such as `<div>`, a tag alone on its line, a comment, `<pre>`, `<script>` and so on. It ends at a blank line, or at its closing mark for comments, `<pre>` and the like, and also with the quote or list item it is in. | Unit |
 
 ## Tables (G)
 
@@ -86,6 +89,7 @@ Tables follow the [GitHub Flavored Markdown spec](https://github.github.com/gfm/
 | G-06 | Backspace at the very start of the line after a table deletes the closing `\|` of the last row instead of joining the lines. | Unit, Real |
 | G-08 | The `\|` at the start and end of a row may be left out. The header decides the number of columns: missing cells are drawn empty, and extra cells are not shown. | Unit, Real |
 | G-09 | A table ends only at a blank line or where another block starts (heading, quote, list, code block, horizontal rule, HTML). A line of text without any `\|` is a row too. In a list, a table ends where the list does. | Unit, Real |
+| G-10 | A table can be inside a quote or a list item, also when it starts on the line of the list mark. The marks of the quote or list stay visible to the left of the grid. The table ends with the quote or list item. | Unit, Real |
 
 ## Settings (S)
 

@@ -73,8 +73,4 @@ TEST(Table, G09_Indentation) {
     EXPECT_TRUE(IsRowAt("    | a |", 2));
     EXPECT_FALSE(IsRowAt("| a |", 2));
     EXPECT_FALSE(IsRowAt("      | a |", 2));
-    EXPECT_EQ(ListContent("- a"), 2u);
-    EXPECT_EQ(ListContent("  10. a"), 6u);
-    EXPECT_EQ(ListContent("-      code"), 2u);
-    for (const char* none : {"a", "- - -", "-a", ""}) EXPECT_EQ(ListContent(none), std::string_view::npos) << none;
 }

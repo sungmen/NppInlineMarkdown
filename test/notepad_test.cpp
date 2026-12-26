@@ -585,6 +585,34 @@ TEST_F(RealTextEdit, B07_Checkboxes) {
     EXPECT_TRUE(Eventually([&] { return pixels(1, markdown::Checked) > size * size / 3; })) << "rendered on the caret line";
 }
 
+TEST_F(RealTextEdit, T11_CharacterReferencesAreReplaced) {
+    // Whether another character is shown instead of the character reference at this position. Which one is checked by the unit test.
+    const auto shown = [&](sptr_t line, sptr_t column) {
+        const auto style = static_cast<uptr_t>(e(SCI_GETSTYLEAT, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line)) + column)));
+        return style >= markdown::StyleEnd && !e(SCI_STYLEGETVISIBLE, style);
+    };
+    const auto width = [&](sptr_t line, sptr_t from, sptr_t to) {
+        const auto start = e(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line));
+        return e(SCI_POINTXFROMPOSITION, 0, start + to) - e(SCI_POINTXFROMPOSITION, 0, start + from);
+    };
+    Show("&copy; **&lt;**\n\n&copy;&copy;\n\nend");
+    EXPECT_TRUE(Eventually([&] { return shown(0, 0); }));
+    EXPECT_TRUE(shown(0, 9));
+    EXPECT_TRUE(e(SCI_STYLEGETBOLD, static_cast<uptr_t>(e(SCI_GETSTYLEAT, 9)))) << "bold like the text around it";
+    EXPECT_FALSE(e(SCI_STYLEGETBOLD, static_cast<uptr_t>(e(SCI_GETSTYLEAT, 0))));
+    EXPECT_GT(width(0, 0, 6), 0);
+    EXPECT_LT(width(0, 0, 6), e.LineHeight());
+    EXPECT_NEAR(static_cast<double>(width(2, 0, 12)), 2.0 * static_cast<double>(width(0, 0, 6)), 1) << "twice";
+    // One that has not been used before
+    e.GoTo(4);
+    for (const char* c = " &Omega;"; *c; ++c) SendMessageW(e.Handle(), WM_CHAR, static_cast<WPARAM>(*c), 1);
+    e(SCI_LINEEND);
+    e.GoTo(1);
+    EXPECT_TRUE(Eventually([&] { return shown(4, 1) && width(4, 1, 8) > 0 && width(4, 1, 8) < e.LineHeight(); }));
+    e.GoTo(0);
+    EXPECT_TRUE(Eventually([&] { return e.IsSource(0); })) << "the caret line is source";
+}
+
 TEST_F(RealTextEdit, T09_DefinitionBelowMakesTheLink) {
     Show("[one]\n\ntext\n\n[one]: u");
     EXPECT_TRUE(Eventually([&] { return Hides(0); }));
@@ -736,6 +764,47 @@ TEST_F(RealTableEdit, G09_BlankLineEndsTheTable) {
     EXPECT_EQ(Bars(Header), 3);
     EXPECT_EQ(Bars(Row1), 0);
     EXPECT_EQ(Bars(Row2), 0);
+}
+
+class RealTableInBlocks : public RealTextEdit {
+protected:
+    // x coordinate of the left border of the table on this line
+    int LeftBar(sptr_t line) const {
+        const auto color = static_cast<COLORREF>(e(SCI_STYLEGETFORE, markdown::TableLineA));
+        const Image image = e.Picture();
+        int x = e.TextLeft();
+        while (x < image.width && image.At(x, e.LineTop(line) + 2) != color) ++x;
+        return x;
+    }
+};
+
+TEST_F(RealTableInBlocks, G10_GridInQuotesAndLists) {
+    Show("> | a | b |\n> |---|---|\n> | 1 | 2 |\n\n- | c | d |\n  |---|---|\n  | 3 | 4 |\n\nend");
+    for (const sptr_t line : {0, 2, 4, 6}) EXPECT_TRUE(Eventually([&] { return Bars(line) == 3; })) << "line " << line + 1;
+    const int indent = static_cast<int>(e(SCI_POINTXFROMPOSITION, 0, 2));
+    EXPECT_EQ(LeftBar(0), indent) << "after the mark of the quote";
+    EXPECT_EQ(LeftBar(2), indent);
+    EXPECT_EQ(LeftBar(6), LeftBar(4)) << "all rows start at the same place";
+    // A click on the mark stays there, and a click in a cell goes into the cell.
+    e.Click(e.TextLeft() + 1, e.LineTop(2) + e.LineHeight() / 2);
+    EXPECT_EQ(e(SCI_GETCURRENTPOS), e(SCI_POSITIONFROMLINE, 2));
+    EXPECT_TRUE(Eventually([&] { return Bars(2) == 0 && Bars(0) == 3; })) << "the caret line is source";
+    e.GoTo(8);
+    Sleep(DoubleClickTime() + 100);
+    ASSERT_TRUE(Eventually([&] { return Bars(6) == 3; }));
+    e.Click(LeftBar(6) + e.LineHeight() / 2, e.LineTop(6) + e.LineHeight() / 2);
+    const auto pos = static_cast<uptr_t>(e(SCI_GETCURRENTPOS));
+    EXPECT_TRUE(e(SCI_GETCHARAT, pos) == '3' || e(SCI_GETCHARAT, pos - 1) == '3') << "at " << pos;
+}
+
+TEST_F(RealTableInBlocks, G10_FollowsEdits) {
+    Show("> | a | b |\n> |---|---|\n> | 1 | 2 |\n\nend");
+    ASSERT_TRUE(Eventually([&] { return Bars(2) == 3; }));
+    const auto second = e(SCI_POSITIONFROMLINE, 1);
+    e(SCI_DELETERANGE, static_cast<uptr_t>(second), 1);
+    EXPECT_TRUE(Eventually([&] { return Bars(0) == 0 && Bars(2) == 0; })) << "the delimiter row left the quote";
+    e(SCI_UNDO);
+    EXPECT_TRUE(Eventually([&] { return Bars(0) == 3 && Bars(2) == 3; }));
 }
 
 // --- Settings ---

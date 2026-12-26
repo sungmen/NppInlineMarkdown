@@ -12,7 +12,6 @@ namespace overlay {
 namespace grid {
 
 constexpr Sci_Position kMaxRows = 2000;  // longer tables are not rendered
-constexpr Sci_Position kMaxListSearch = 200;  // how far above a table to look for the list containing it
 
 }  // namespace grid
 
@@ -22,61 +21,40 @@ Overlay::CellText Overlay::BuildCell(const std::string& line, const table::Cell&
     return BuildText(line, cell, styles, header, true);
 }
 
-// Column where the text of the list containing the line starts, or 0 outside a list
-size_t Overlay::ListContent(Sci_Position line) const {
-    const size_t indent = table::Indent(LineText(line));
-    if (indent == 0) return 0;
-    for (Sci_Position l = line - 1; l >= 0 && line - l <= grid::kMaxListSearch; --l) {
-        const std::string text = LineText(l);
-        if (table::IsBlank(text)) continue;
-        const size_t content = table::ListContent(text);
-        if (content != std::string_view::npos && content <= indent) return content;
-        if (table::Indent(text) == 0) return 0;
+int Overlay::State(Sci_Position line) const {
+    const Sci_Position styled = Sci(SCI_GETENDSTYLED), next = line + 1;
+    if (next < Sci(SCI_GETLINECOUNT) ? styled < Sci(SCI_POSITIONFROMLINE, next) : styled < Sci(SCI_GETLENGTH)) {
+        // Style some more lines at the same time, because the lines of a table are asked for one after another.
+        const Sci_Position last = std::min<Sci_Position>(line + 100, Sci(SCI_GETLINECOUNT) - 1);
+        Sci(SCI_COLOURISE, styled, Sci(SCI_GETLINEENDPOSITION, last));
     }
-    return 0;
+    return static_cast<int>(Sci(SCI_GETLINESTATE, line));
 }
 
 const Overlay::Table* Overlay::Find(Sci_Position line) {
+    if (!markdown::IsTable(State(line))) return nullptr;
     auto it = tables_.upper_bound(line);
     if (it != tables_.begin() && line <= std::prev(it)->second.last) return &std::prev(it)->second;
-    const auto isPlain = [&](Sci_Position l) {
-        const auto next = plain_.upper_bound(l);
-        return next != plain_.begin() && l <= std::prev(next)->second;
-    };
-    if (isPlain(line) || !table::IsRow(LineText(line))) return nullptr;
 
-    // Read again from the start of the run of lines that could belong to one table.
-    Sci_Position start = line;
-    while (start > 0 && line - start < grid::kMaxRows && !isPlain(start - 1) && table::IsRow(LineText(start - 1))) --start;
-    const Sci_Position count = Sci(SCI_GETLINECOUNT);
-    const auto outsideBlock = [&](Sci_Position l) {
-        return l < 0 || (Sci(SCI_GETLINESTATE, l) & markdown::ModeMask) == markdown::None;
-    };
-    for (Sci_Position h = start; h <= line && h + 1 < count; ++h) {
-        if (!outsideBlock(h - 1) || !outsideBlock(h)) continue;
-        Table t;
-        const std::string delimiter = LineText(h + 1);
-        if (!table::ParseDelimiter(delimiter, t.aligns)) continue;
-        const std::string header = LineText(h);
-        const size_t content = ListContent(h);
-        if (!table::IsRowAt(header, content) || !table::IsRowAt(delimiter, content) ||
-            table::Split(header).size() != t.aligns.size())
-            continue;
-        t.first = h;
-        t.indent = header.find_first_not_of(" \t");
-        t.last = h + 1;
-        while (t.last + 1 < count && t.last - h <= grid::kMaxRows && table::IsRowAt(LineText(t.last + 1), content)) ++t.last;
-        if (t.last - h > grid::kMaxRows) break;
-        if (line > t.last) {
-            h = start = t.last;
-            ++start;
-            continue;
-        }
-        Measure(t);
-        return &(tables_[h] = std::move(t));
+    Table t;
+    t.first = line;
+    while (!(State(t.first) & markdown::TableHeader)) {
+        if (t.first == 0 || line - t.first > grid::kMaxRows || !markdown::IsTable(State(t.first - 1))) return nullptr;
+        --t.first;
     }
-    plain_[start] = line;
-    return nullptr;
+    const auto goesOn = [&](Sci_Position l) {
+        const int state = State(l);
+        return markdown::IsTable(state) && !(state & markdown::TableHeader);
+    };
+    const Sci_Position count = Sci(SCI_GETLINECOUNT);
+    for (t.last = t.first; t.last + 1 < count && goesOn(t.last + 1); ++t.last)
+        if (t.last - t.first > grid::kMaxRows) return nullptr;
+    if (t.last == t.first) return nullptr;
+    const std::string delimiter = LineText(t.first + 1);
+    if (!table::ParseDelimiter(std::string_view(delimiter).substr(markdown::TableBegin(delimiter, State(t.first + 1))), t.aligns)) return nullptr;
+    t.begin = markdown::TableBegin(LineText(t.first), State(t.first));
+    Measure(t);
+    return &(tables_[t.first] = std::move(t));
 }
 
 void Overlay::Measure(Table& t) {
@@ -86,8 +64,12 @@ void Overlay::Measure(Table& t) {
         Row row;
         if (l != t.first + 1) {
             const std::string text = LineText(l);
-            for (const auto& cell : table::Split(text))
-                if (row.size() < columns) row.push_back(BuildCell(text, cell, l == t.first));
+            const size_t begin = markdown::TableBegin(text, State(l));
+            for (table::Cell cell : table::Split(std::string_view(text).substr(begin))) {
+                if (row.size() == columns) break;
+                for (size_t* p : {&cell.rawBegin, &cell.rawEnd, &cell.begin, &cell.end}) *p += begin;
+                row.push_back(BuildCell(text, cell, l == t.first));
+            }
         }
         t.rows.push_back(std::move(row));
     }
@@ -139,8 +121,11 @@ void Overlay::LayoutRow(Sci_Position line) {
     row.table = t;
     row.top = static_cast<int>(Sci(SCI_POINTYFROMPOSITION, 0, Sci(SCI_POSITIONFROMLINE, line)));
     row.bottom = row.top + lineHeight_ * static_cast<int>(Sci(SCI_WRAPCOUNT, line));
-    row.left = static_cast<int>(Sci(SCI_POINTXFROMPOSITION, 0,
-                                    Sci(SCI_POSITIONFROMLINE, t->first) + static_cast<sptr_t>(t->indent)));
+    const auto x0 = [&](Sci_Position l, size_t p) {
+        return static_cast<int>(Sci(SCI_POINTXFROMPOSITION, 0, Sci(SCI_POSITIONFROMLINE, l) + static_cast<sptr_t>(p)));
+    };
+    row.left = x0(t->first, t->begin);
+    row.cover = std::min(row.left, x0(line, markdown::TableBegin(LineText(line), State(line))));
     // The row with the caret has no lines above or below it. The delimiter's line is inside its own row, so always draw it.
     const bool delimiter = line == t->first + 1;
     row.topBorder = line == t->first || delimiter || (line > t->first + 2 && !IsSource(line - 1));
@@ -201,6 +186,7 @@ bool Overlay::HitTable(POINT pt, Sci_Position& pos) {
     }
     for (const DrawnRow& r : drawn_) {
         if (pt.y < r.top || pt.y >= r.bottom) continue;
+        if (pt.x < r.cover) return false;  // on the mark of a quote or list
         const Sci_Position start = Sci(SCI_POSITIONFROMLINE, r.line);
         pos = Sci(SCI_POSITIONFROMPOINT, pt.x, pt.y);
         const Row& cells = r.table->rows[static_cast<size_t>(r.line - r.table->first)];

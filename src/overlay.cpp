@@ -24,9 +24,10 @@ LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
 
 }  // namespace window
 
-void Overlay::Attach(HWND editor, SciFnDirect fn, sptr_t ptr, void (*settled)(HWND)) {
+void Overlay::Attach(HWND editor, SciFnDirect fn, sptr_t ptr, void (*settled)(HWND), void (*painted)()) {
     if (editor_) return;
     settled_ = settled;
+    painted_ = painted;
     editor_ = editor;
     fn_ = fn;
     ptr_ = ptr;
@@ -53,7 +54,6 @@ std::string Overlay::LineText(Sci_Position line) const {
 
 void Overlay::Reset() {
     tables_.clear();
-    plain_.clear();
     drawn_.clear();
     headings_.clear();
     checkboxes_.clear();
@@ -76,7 +76,8 @@ bool Overlay::Prepare() {
                                       reinterpret_cast<IUnknown**>(dwrite_.GetAddressOf()));
     if (!d2d_ || !dwrite_) return false;
     if (!target_) {
-        const auto props = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT,
+        // Not drawn by the GPU: while another program such as a game keeps it busy, drawing could block the editor.
+        const auto props = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE,
             D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96);
         if (FAILED(d2d_->CreateDCRenderTarget(&props, &target_)) ||
             FAILED(target_->CreateSolidColorBrush(Color(0), &brush_)))
@@ -195,16 +196,19 @@ void Overlay::Show() {
     // Make only the drawn rows opaque and the rest transparent.
     const size_t width = static_cast<size_t>(size_.cx);
     const size_t margin = static_cast<size_t>(std::min<int>(clipLeft_, size_.cx));
-    std::vector<char> opaque(static_cast<size_t>(size_.cy));
-    const auto cover = [&](int top, int bottom) {
-        for (int y = std::max(0, top); y < std::min<int>(size_.cy, bottom); ++y) opaque[static_cast<size_t>(y)] = 1;
+    std::vector<size_t> opaque(static_cast<size_t>(size_.cy), width);  // where the opaque part of each pixel row starts
+    const auto cover = [&](int top, int bottom, size_t left) {
+        for (int y = std::max(0, top); y < std::min<int>(size_.cy, bottom); ++y) opaque[static_cast<size_t>(y)] = left;
     };
-    for (const DrawnRow& row : drawn_) cover(row.top, row.bottom);
-    for (const DrawnHeading& h : headings_) cover(h.top, h.bottom);
+    for (const DrawnRow& row : drawn_) {
+        cover(row.top, row.top + lineHeight_, std::min(width, std::max(margin, static_cast<size_t>(std::max(0, row.cover)))));
+        cover(row.top + lineHeight_, row.bottom, margin);  // lines wrapped by the editor start at the left edge
+    }
+    for (const DrawnHeading& h : headings_) cover(h.top, h.bottom, margin);
     for (size_t y = 0; y < opaque.size(); ++y) {
         DWORD* line = bits_ + y * width;
-        std::fill(line, line + (opaque[y] ? margin : width), 0);
-        if (opaque[y]) std::for_each(line + margin, line + width, [](DWORD& p) { p |= 0xFF000000; });
+        std::fill(line, line + opaque[y], 0);
+        std::for_each(line + opaque[y], line + width, [](DWORD& p) { p |= 0xFF000000; });
     }
     for (const auto& [at, pixel] : kept) bits_[at] = pixel;
     POINT origin{};
@@ -306,6 +310,7 @@ LRESULT Overlay::Handle(UINT msg, WPARAM w, LPARAM l) {
     switch (msg) {
     case WM_PAINT: {
         const LRESULT result = pass();
+        if (painted_) painted_();
         Update();
         return result;
     }

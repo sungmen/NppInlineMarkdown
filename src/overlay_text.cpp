@@ -64,11 +64,15 @@ Overlay::CellText Overlay::BuildText(const std::string& line, const table::Cell&
 
     int last = -1;
     for (size_t p = cell.begin; p < cell.end;) {
-        const int style = static_cast<unsigned char>(styles[p - cell.begin]);
+        int style = static_cast<unsigned char>(styles[p - cell.begin]);
+        const auto* entity = markdown::EntityOf(style);
+        if (entity) style = entity->base;
         const size_t n = text::CharLength(line, p, cell.end, cp);
         std::wstring text;
         if (tableCell && line[p] == '\\' && p + 1 < cell.end && line[p + 1] == '|') {
             // the mark used to write '|' in a cell is not shown inside code either
+        } else if (entity) {
+            text = text::Widen(entity->glyph.data(), entity->glyph.size(), CP_UTF8);
         } else if (Sci(SCI_STYLEGETVISIBLE, style)) {
             text = line[p] == '\t' ? L" " : text::Widen(line.data() + p, n, cp);
         } else if (style != last) {

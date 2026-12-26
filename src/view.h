@@ -16,6 +16,7 @@
 namespace view {
 
 struct View {
+    size_t entities = 0;       // how many of markdown::Entities() have a style in this view
     HWND hwnd = nullptr;
     SciFnDirect fn = nullptr;
     sptr_t ptr = 0;
@@ -56,7 +57,9 @@ std::pair<Sci_Position, Sci_Position> CompactLines(const View& v);
 bool IsDark(COLORREF bg);
 UINT CodePage(const View& v);
 std::string Encode(const std::string& glyph, const std::string& fallback, UINT codepage);
-void DefineStyles(const View& v);
+void DefineStyles(View& v);
+// Makes the styles for character references used since the last call. Must not be called while Scintilla paints.
+void DefineEntities(View& v);
 // Collects the reference definitions again if the text has changed. Returns true if they are different now.
 bool UpdateReferences(View& v);
 // Styles these lines and the paragraphs they are in.

@@ -2,7 +2,8 @@
 #include "table.h"
 
 #include <algorithm>
-#include <string>
+
+#include "html.h"
 
 namespace table {
 namespace row {
@@ -20,7 +21,6 @@ std::vector<size_t> Bars(std::string_view s) {
 }
 
 bool IsDigit(char c) { return c >= '0' && c <= '9'; }
-bool IsLetter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
 size_t Run(std::string_view s, char c) { return std::min(s.find_first_not_of(c), s.size()); }
 
 std::string_view Trim(std::string_view s) {
@@ -48,36 +48,6 @@ bool IsHorizontalRule(std::string_view s) {
     return marks >= 3 && std::all_of(s.begin(), s.end(), [&](char c) { return c == s[0] || IsSpace(c); });
 }
 
-// Start conditions of an HTML block in CommonMark
-bool IsHtml(std::string_view s) {
-    if (s.size() < 2 || s[0] != '<') return false;
-    if (s[1] == '?' || s.starts_with("<!--") || s.starts_with("<![CDATA[") || (s[1] == '!' && s.size() > 2 && IsLetter(s[2])))
-        return true;
-    const bool closing = s[1] == '/';
-    std::string name = " ";
-    size_t p = closing ? 2 : 1;
-    if (p == s.size() || !IsLetter(s[p])) return false;
-    for (; p < s.size() && (IsLetter(s[p]) || IsDigit(s[p]) || s[p] == '-'); ++p)
-        name += static_cast<char>(s[p] >= 'A' && s[p] <= 'Z' ? s[p] + 32 : s[p]);
-    name += ' ';
-    const bool slash = s.substr(p).starts_with("/>");
-    if (p < s.size() && !IsSpace(s[p]) && s[p] != '>' && !slash) return false;
-    static constexpr std::string_view raw = " script pre style textarea ", block =
-        " address article aside base basefont blockquote body caption center col colgroup dd details dialog dir div dl dt "
-        "fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 head header hr html iframe legend li link "
-        "main menu menuitem nav noframes ol optgroup option p param search section source summary table tbody td tfoot th "
-        "thead title tr track ul ";
-    if (block.find(name) != npos || (!closing && !slash && raw.find(name) != npos)) return true;
-    // Any other tag starts a block only if it is alone on the line.
-    char quote = 0;
-    for (; p < s.size(); ++p) {
-        if (quote) quote = s[p] == quote ? '\0' : quote;
-        else if (s[p] == '"' || s[p] == '\'') quote = s[p];
-        else if (s[p] == '>') return p + 1 == s.size();
-    }
-    return false;
-}
-
 }  // namespace row
 
 size_t Indent(std::string_view line) {
@@ -90,22 +60,12 @@ size_t Indent(std::string_view line) {
     return columns;
 }
 
-bool IsBlank(std::string_view line) { return row::Trim(line).empty(); }
-
-size_t ListContent(std::string_view line) {
-    const auto s = row::Trim(line);
-    const size_t marker = row::Marker(s);
-    if (marker == 0 || row::IsHorizontalRule(s)) return row::npos;
-    const size_t begin = Indent(line) + marker, spaces = Indent(s.substr(marker));
-    return begin + (spaces >= 1 && spaces <= 4 ? spaces : 1);
-}
-
 bool IsRow(std::string_view line) {
     const auto s = row::Trim(line);
     if (s.empty() || s == "|" || s[0] == '>') return false;
     if (const size_t n = row::Run(s, '#'); n >= 1 && n <= 6 && (n == s.size() || row::IsSpace(s[n]))) return false;
     if (const size_t n = row::Run(s, '`'); n >= 3 && s.find('`', n) == row::npos) return false;
-    return row::Run(s, '~') < 3 && !row::IsHorizontalRule(s) && !row::Marker(s) && !row::IsHtml(s);
+    return row::Run(s, '~') < 3 && !row::IsHorizontalRule(s) && !row::Marker(s) && !html::BlockStart(s);
 }
 
 bool IsRowAt(std::string_view line, size_t content) {

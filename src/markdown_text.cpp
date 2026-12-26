@@ -4,6 +4,7 @@
 #include <cctype>
 #include <vector>
 
+#include "html.h"
 #include "markdown_internal.h"
 
 namespace markdown {
@@ -61,25 +62,29 @@ Pos AutolinkEnd(std::string_view s, Pos p, Pos e) {
     return good ? end + 1 : npos;
 }
 
-// End of an HTML tag or comment, or npos
-Pos TagEnd(std::string_view s, Pos p, Pos e) {
-    if (s.substr(p, 4) == "<!--") {
-        const Pos close = s.find("-->", p + 4);
-        return close == npos || close + 3 > e ? npos : close + 3;
+// End of the email address around the '@' at p, or npos. It is looked for between b and e, and begin receives its start.
+Pos EmailEnd(std::string_view s, Pos b, Pos p, Pos e, Pos& begin) {
+    const auto in = [](char c, std::string_view others) { return IsAlnum(c) || others.find(c) != npos; };
+    begin = p;
+    while (begin > b && in(s[begin - 1], ".+-_")) --begin;
+    if (begin == p) return npos;
+    Pos end = p + 1;
+    bool dot = false;
+    for (; end < e; ++end) {
+        if (s[end] == '.' && end > p + 1 && end + 1 < e && IsAlnum(s[end + 1])) dot = true;
+        else if (!in(s[end], "-_")) break;
     }
-    Pos q = p + 1;
-    if (q < e && s[q] == '/') ++q;
-    if (q >= e || !IsLetter(s[q])) return npos;
-    while (q < e && (IsAlnum(s[q]) || s[q] == '-')) ++q;
-    if (q >= e || (!IsWhite(s[q]) && s[q] != '/' && s[q] != '>')) return npos;
-    char quote = 0;
-    for (; q < e; ++q) {
-        if (quote) quote = s[q] == quote ? '\0' : quote;
-        else if (s[q] == '"' || s[q] == '\'') quote = s[q];
-        else if (s[q] == '<') return npos;
-        else if (s[q] == '>') return q + 1;
+    // Like GitHub, do not accept a digit at the end or another '@' after it.
+    if (!dot || !IsLetter(s[end - 1]) || (end < e && s[end] == '@')) return npos;
+    const auto before = s.substr(b, begin - b);
+    for (const std::string_view scheme : {"mailto:", "xmpp:"}) {
+        if (!before.ends_with(scheme) || (before.size() > scheme.size() && IsAlnum(before[before.size() - scheme.size() - 1]))) continue;
+        begin -= scheme.size();
+        if (scheme != "xmpp:" || end + 1 >= e || s[end] != '/' || !in(s[end + 1], "@.")) continue;
+        for (++end; end < e && in(s[end], "@."); ++end) {}
+        while (s[end - 1] == '.') --end;
     }
-    return npos;
+    return end;
 }
 
 // End of an address written without marks, or npos
@@ -234,7 +239,22 @@ void Line::Inline(Pos b, Pos e, int fixed) {
     };
     std::vector<Bracket> brackets;
     std::vector<Run> runs;
-    std::vector<Pos> addresses;  // web addresses to look at after emphasis: after a '[' that may not be a link, or before a closing '_'
+    std::vector<Pos> addresses;  // what may be a web address (after a '[' that may not be a link, or before a closing '_') or the '@' of an email address
+    struct Reference {
+        Pos at, end;
+        std::string glyph;
+    };
+    std::vector<Reference> entities;
+    // The text around a character reference has its style only after everything else is styled.
+    const auto replaceEntities = [&] {
+        for (const Reference& x : entities) {
+            const int style = EntityStyle(static_cast<unsigned char>(out_[x.at]), x.glyph);
+            if (!style) continue;
+            Fill(x.at, x.at + 1, style);
+            Fill(x.at + 1, x.end, Hidden);
+        }
+    };
+    std::vector<std::string_view> unclosed;  // closing marks of comments and the like known not to follow
     std::vector<char> done(e - b);  // bytes that emphasis does not restyle
     const auto finish = [&](Pos from, Pos to) { std::fill(done.begin() + static_cast<ptrdiff_t>(from - b), done.begin() + static_cast<ptrdiff_t>(to - b), '\1'); };
     Pos unclosedCode = 0;  // length of a run of '`' known to have no closing run
@@ -269,13 +289,35 @@ void Line::Inline(Pos b, Pos e, int fixed) {
                 Mark(link - 1, link, Hidden, rawMark);
                 finish(p, link);
                 p = link;
-            } else if (const Pos tag = text::TagEnd(s_, p, e); tag != npos) {
+            } else {
+                Pos tag = npos;
+                const auto closer = html::Closer(s_.substr(p, e - p));
+                if (closer.empty()) {
+                    tag = html::TagEnd(s_.substr(0, e), p);
+                } else if (std::find(unclosed.begin(), unclosed.end(), closer) == unclosed.end()) {
+                    tag = s_.substr(0, e).find(closer, p + 2);
+                    if (tag == npos) unclosed.push_back(closer);
+                    else tag += closer.size();
+                }
+                if (tag == npos) {
+                    ++p;
+                    continue;
+                }
                 Fill(p, tag, inner(Dim));
                 finish(p, tag);
                 p = tag;
-            } else {
-                ++p;
             }
+        } else if (c == '&') {
+            std::string glyph;
+            const Pos end = raw_ ? npos : EntityEnd(s_, p, e, references_.unicode, glyph);
+            if (end == npos) {
+                ++p;
+                continue;
+            }
+            entities.push_back({p, end, std::move(glyph)});
+            p = end;
+        } else if (c == '@') {
+            addresses.push_back(p++);
         } else if (c == '[' || (c == '!' && p + 1 < e && s_[p + 1] == '[')) {
             const Pos text = p + (c == '!' ? 2 : 1);
             brackets.push_back({p, text, runs.size(), true});
@@ -351,7 +393,7 @@ void Line::Inline(Pos b, Pos e, int fixed) {
         ++change[kind][begin - b];
         --change[kind][end - b];
     });
-    if (fixed >= 0) return;
+    if (fixed >= 0) return replaceEntities();
     int open[3] = {};
     for (Pos p = b; !runs.empty() && p < e; ++p) {
         for (int k = 0; k < 3; ++k) open[k] += change[k][p - b];
@@ -362,13 +404,19 @@ void Line::Inline(Pos b, Pos e, int fixed) {
     Pos last = b;
     for (const Pos p : addresses) {
         if (p < last || done[p - b]) continue;
-        Pos end = p;
+        Pos begin = p, end = p;
         while (end < e && !done[end - b]) ++end;
-        end = text::UrlEnd(s_, b, p, end);
+        if (s_[p] == '@') {
+            while (begin > last && !done[begin - 1 - b]) --begin;
+            end = text::EmailEnd(s_, begin, p, end, begin);
+        } else {
+            end = text::UrlEnd(s_, b, p, end);
+        }
         if (end == npos) continue;
-        Fill(p, end, Link);
+        Fill(begin, end, Link);
         last = end;
     }
+    replaceEntities();
 }
 
 void StyleInline(std::string_view text, std::string& styles, const References& references) {

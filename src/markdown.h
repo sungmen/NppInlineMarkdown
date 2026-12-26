@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <vector>
 
 namespace markdown {
 
@@ -27,14 +28,24 @@ enum Style : uint8_t {
     HeadingIcon1 = Heading1 + 6,       // HeadingIcon1..6
     Callout1 = HeadingIcon1 + 6,       // Note, Tip, Important, Warning, Caution
     CalloutIcon1 = Callout1 + 5,
-    StyleEnd = CalloutIcon1 + 5
+    StyleEnd = CalloutIcon1 + 5        // the styles from here on are for character references
 };
+
+// A character reference such as &amp; is replaced with its character, which keeps the look of the text around it.
+struct Entity {
+    int base = 0;       // style of the text around it
+    std::string glyph;  // UTF-8
+};
+// What the styles from StyleEnd on stand for. New ones are added at the end as they are used.
+const std::vector<Entity>& Entities();
+const Entity* EntityOf(int style);  // null for other styles
 
 // State after the end of a line. Stored as is in the Scintilla line state.
 enum State : int {
     None = 0,
     InFence = 1,
     InFrontMatter = 2,
+    InHtml = 3,
     ModeMask = 3,
     TildeFence = 4,
     IsRule = 8,          // whether this line is a horizontal rule (not carried over to the next line)
@@ -43,9 +54,15 @@ enum State : int {
     SmallHeading = 1 << 7,   // a heading without content, which is not enlarged
     FenceLenShift = 8,       // bits 8 to 15
     FenceLenMax = 0xFF,
+    HtmlShift = 8,           // the same bits in an HTML block: its kind, and what is open at the end of the line
+    HtmlMask = 0x7F,
+    HtmlInQuotedItem = 1 << 15,  // whether the block is in a list item inside a quote
+    TableHeader = 1 << 8,    // the same bits in a table: whether this is its first line,
+    TableColumnShift = 9,    // and the column inside the quote where the text of the list item starts
+    TableColumnMax = 0x7F,
     LineCountShift = 8,      // the same bits in a paragraph: how many of its lines are above this one
     LineCountMax = 0xFF,     // a longer paragraph is handled in parts
-    InListItem = 1 << 16,    // whether this heading or the first line of this paragraph is inside a list item
+    InListItem = 1 << 16,    // whether this heading or the first line of this paragraph is inside a list item. In a quote, any line of it.
     Paragraph = 1 << 17,     // the next line can continue this paragraph
     InTable = 1 << 18,
     ListShift = 19,          // bits 19 to 25: column where the text of the current list item starts, or 0
@@ -63,8 +80,16 @@ inline int SectionLevel(int state) {
     return (state & HeadingMask) >> HeadingShift;
 }
 
-// Labels of the reference definitions ([label]: address) in a document
-using References = std::unordered_set<std::string>;
+// Whether the line is in a table
+inline bool IsTable(int state) { return (state & ModeMask) == None && (state & InTable); }
+// Position where the cells start in a line of a table, after the marks of quotes and lists
+size_t TableBegin(std::string_view line, int state);
+
+// What has to be known of the whole document: the labels of its reference definitions ([label]: address)
+struct References : std::unordered_set<std::string> {
+    bool unicode = true;  // whether the document can contain any character. If not, only ASCII character references are replaced.
+    bool operator==(const References&) const = default;
+};
 References FindReferences(std::string_view document);
 
 // The document to style

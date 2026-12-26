@@ -70,6 +70,18 @@ struct Body {
 int StyleBlock(std::string_view line, int lineNumber, int prevState, bool raw, std::string& styles, std::string_view next,
                const References& references, Body& body, bool canUnderline = true);
 
+// --- markdown_html.cpp ---
+constexpr int HtmlKindMask = 0xF, HtmlOpenShift = 4;
+// Styles a line of an HTML block and returns the HtmlMask bits of the state after it, or 0 if the block has ended.
+// above: these bits of the line above, or 0 if the block starts here. Also returns 0, without styling, if none does.
+int StyleHtml(Line& line, std::string_view s, Pos b, Pos e, int above);
+
+// --- markdown_entity.cpp ---
+// End of the character reference at p, or npos if there is none or it cannot be shown
+Pos EntityEnd(std::string_view s, Pos p, Pos e, bool unicode, std::string& glyph);
+// Style that shows glyph with the look of base, or 0 if there are too many
+int EntityStyle(int base, const std::string& glyph);
+
 // --- markdown_link.cpp ---
 constexpr Pos kMaxLabel = 999;
 // End of the [label] at p, or npos
