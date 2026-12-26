@@ -447,6 +447,34 @@ TEST(Text, T12_EmailAddresses) {
     for (const auto& [line, want] : cases) EXPECT_EQ(link(line), want) << line;
 }
 
+TEST(Text, T13_Math) {
+    for (const char* line : {"$$a *b* c_1_ \\{x\\} &amp; ~~d~~$$", "$$ *a* $$ ", "$$a *b*$$ *x* $$c$$", "$$a ![x](u) <br> *b*$$", "  $$*a*$$",
+                             "$x_1$ and $y_2$", "$5 and $6"})
+        EXPECT_EQ(Render(line), line);
+    EXPECT_EQ(Render("$$a *b* \\{$$", 0, 5, true), "$$a *b* \\{$$");
+    EXPECT_EQ(StyleAll({"$$a *b*$$"}, 0, 5, true)[0].styles, std::string(9, static_cast<char>(Text))) << "source looks the same";
+    EXPECT_EQ(RenderAll({"$$", "a *b* \\\\", "**c**", "$$", "", "*d*"}), "$$\na *b* \\\\\n**c**\n$$\n\nd\n");
+    EXPECT_EQ(RenderAll({"> $$a", "> *b*$$"}), "@ $$a\n@ *b*$$\n");
+    EXPECT_EQ(RenderAll({"- x", "", "$$*a*$$"}), "@ x\n\n$$*a*$$\n");
+    EXPECT_EQ(Render("$`a *b* \\{`$"), "$a *b* \\{$");
+    EXPECT_EQ(RenderAll({"```math", "a *b*", "```"}), "math\na *b*\n\n");
+    // Not math on GitHub
+    EXPECT_EQ(Render("$a*b*c$"), "$abc$");
+    EXPECT_EQ(Render("x $$*a*$$"), "x $$a$$");
+    EXPECT_EQ(Render("$$*a*$$ x"), "$$a$$ x");
+    EXPECT_EQ(Render("$$*a* `c`$$"), "$$a c$$");
+    EXPECT_EQ(Render("$$*a* [c](u)$$"), "$$a c@$$");
+    EXPECT_EQ(Render("$$*a* https://a.b $$"), "$$a https://a.b $$");
+    EXPECT_EQ(Render("$$*a* m@a.bc $$"), "$$a m@a.bc $$");
+    EXPECT_EQ(Render("$$*a* <b>c</b>$$"), "$$a <b>c</b>$$");
+    EXPECT_EQ(Render("- $$*a*$$"), "@ $$a$$");
+    EXPECT_EQ(Render("- > $$*a*$$"), "@ @ $$a$$");
+    EXPECT_EQ(Render("> - $$*a*$$"), "@ @ $$a$$");
+    EXPECT_EQ(RenderAll({"- x", "", "  $$*a*$$"}), "@ x\n\n  $$a$$\n");
+    EXPECT_EQ(RenderAll({"$$*a*$$", "==="}), "$$a$$\n\n");
+    EXPECT_EQ(RenderAll({"$$", "*a*", "", "$$"}), "$$\na\n\n$$\n");
+}
+
 TEST(Block, B09_HtmlBlocks) {
     EXPECT_EQ(RenderAll({"<div>", "**a**", "# b", "- c", "", "**d**", "</div>"}), "<div>\n**a**\n# b\n- c\n\nd\n</div>\n");
     EXPECT_EQ(RenderAll({"<!-- a", "", "**b**", "--> **c**", "**d**"}), "<!-- a\n\n**b**\n--> **c**\nd\n");

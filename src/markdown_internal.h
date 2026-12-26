@@ -36,8 +36,8 @@ public:
         return n - p;
     }
 
-    // fixed>=0 fixes the text style (headings, inside links).
-    void Inline(Pos b, Pos e, int fixed = -1);
+    // fixed>=0 fixes the text style (headings, inside links). Returns whether there is a link, inline code or a closing HTML tag.
+    bool Inline(Pos b, Pos e, int fixed = -1);
 
 private:
     struct Run;

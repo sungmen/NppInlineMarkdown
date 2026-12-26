@@ -226,10 +226,10 @@ Pos Line::LinkEnd(Pos text, Pos close, Pos e) const {
     return label.size() <= kMaxLabel && references_.contains(NormalizeLabel(label)) ? end : npos;
 }
 
-void Line::Inline(Pos b, Pos e, int fixed) {
+bool Line::Inline(Pos b, Pos e, int fixed) {
     const int rawMark = fixed >= 0 ? fixed : Dim;
     const auto inner = [&](int style) { return fixed >= 0 ? fixed : style; };
-    if (b >= e) return;
+    if (b >= e) return false;
     Fill(b, e, inner(Text));
 
     struct Bracket {
@@ -237,6 +237,7 @@ void Line::Inline(Pos b, Pos e, int fixed) {
         size_t runs;   // number of runs before it
         bool active;
     };
+    bool other = false;  // whether there is something that GitHub does not allow in math
     std::vector<Bracket> brackets;
     std::vector<Run> runs;
     std::vector<Pos> addresses;  // what may be a web address (after a '[' that may not be a link, or before a closing '_') or the '@' of an email address
@@ -281,6 +282,7 @@ void Line::Inline(Pos b, Pos e, int fixed) {
             Fill(from, to, inner(InlineCode));
             Mark(to, end, Hidden, rawMark);
             finish(p, end);
+            other = true;
             p = end;
         } else if (c == '<') {
             if (const Pos link = text::AutolinkEnd(s_, p, e); link != npos) {
@@ -288,6 +290,7 @@ void Line::Inline(Pos b, Pos e, int fixed) {
                 Fill(p + 1, link - 1, inner(Link));
                 Mark(link - 1, link, Hidden, rawMark);
                 finish(p, link);
+                other = true;
                 p = link;
             } else {
                 Pos tag = npos;
@@ -305,6 +308,7 @@ void Line::Inline(Pos b, Pos e, int fixed) {
                 }
                 Fill(p, tag, inner(Dim));
                 finish(p, tag);
+                other |= s_[p + 1] == '/';
                 p = tag;
             }
         } else if (c == '&') {
@@ -344,6 +348,7 @@ void Line::Inline(Pos b, Pos e, int fixed) {
             Mark(p, p + 1, image || fixed >= 0 ? Hidden : LinkIcon, rawMark);
             Mark(p + 1, end, Hidden, rawMark);
             finish(open.at, end);
+            other |= !image;
             // A link cannot contain another link; the inner one wins.
             for (auto it = brackets.rbegin(); !image && it != brackets.rend(); ++it) {
                 if (s_[it->at] == '!') continue;
@@ -378,6 +383,7 @@ void Line::Inline(Pos b, Pos e, int fixed) {
             }
             Fill(p, end, inner(Link));
             finish(p, end);
+            other = true;
             p = end;
         } else {
             ++p;
@@ -393,7 +399,10 @@ void Line::Inline(Pos b, Pos e, int fixed) {
         ++change[kind][begin - b];
         --change[kind][end - b];
     });
-    if (fixed >= 0) return replaceEntities();
+    if (fixed >= 0) {
+        replaceEntities();
+        return other;
+    }
     int open[3] = {};
     for (Pos p = b; !runs.empty() && p < e; ++p) {
         for (int k = 0; k < 3; ++k) open[k] += change[k][p - b];
@@ -414,9 +423,11 @@ void Line::Inline(Pos b, Pos e, int fixed) {
         }
         if (end == npos) continue;
         Fill(begin, end, Link);
+        other = true;
         last = end;
     }
     replaceEntities();
+    return other;
 }
 
 void StyleInline(std::string_view text, std::string& styles, const References& references) {

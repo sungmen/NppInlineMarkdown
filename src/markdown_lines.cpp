@@ -28,16 +28,28 @@ std::string Join(const std::vector<Pending>& lines) {
 
 bool OnlyDefinitions(const std::string& paragraph) { return !paragraph.empty() && SkipDefinitions(paragraph) == paragraph.size(); }
 
+// Whether GitHub shows the text of a paragraph as math if it has no link, inline code or closing HTML tag.
+// state: that of its first line
+bool IsMath(std::string_view text, int state) {
+    const Pos end = text.find_last_not_of(" \t\n");
+    if (end == npos || (state & InListItem) || (state >> ListShift & ListMax)) return false;
+    text = text.substr(0, end + 1);
+    return text.size() > 4 && text.starts_with("$$") && text.ends_with("$$");
+}
+
 // Styles the inline syntax of a whole paragraph. level: 1 or 2 if it is an underlined heading.
 void StyleParagraph(std::vector<Pending>& lines, int level, const References& references) {
     const std::string joined = Join(lines);
     const Pos rest = SkipDefinitions(joined);
     const bool large = level && std::all_of(lines.begin(), lines.end(), [](const Pending& l) { return l.body.plain; });
+    const bool math = !level && IsMath(std::string_view(joined).substr(rest), lines.front().state);
     std::string styles[2];  // rendered, source
     for (const bool raw : {false, true}) {
         if (std::none_of(lines.begin(), lines.end(), [&](const Pending& l) { return l.raw == raw; })) continue;
         styles[raw].assign(joined.size(), static_cast<char>(Dim));
-        Line(joined, raw, styles[raw], references).Inline(rest, joined.size(), level ? Heading1 + level - 1 : -1);
+        Line line(joined, raw, styles[raw], references);
+        const bool other = line.Inline(rest, joined.size(), level ? Heading1 + level - 1 : -1);
+        if (math && !other) line.Fill(rest, joined.size(), Text);
     }
     Pos at = 0;
     for (Pending& line : lines) {

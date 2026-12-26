@@ -76,7 +76,7 @@ bool Overlay::Prepare() {
                                       reinterpret_cast<IUnknown**>(dwrite_.GetAddressOf()));
     if (!d2d_ || !dwrite_) return false;
     if (!target_) {
-        // Not drawn by the GPU: while another program such as a game keeps it busy, drawing could block the editor.
+        // Not drawn by the GPU: while another program such as a game keeps it busy, waiting for it blocks the editor.
         const auto props = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE,
             D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96);
         if (FAILED(d2d_->CreateDCRenderTarget(&props, &target_)) ||

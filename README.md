@@ -25,6 +25,7 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 - [x] Emphasis, code and links that span several lines of a paragraph
 - [x] Addresses: `<https://...>`, `https://...`, `www....`, and email addresses such as `me@example.com`
 - [x] Character references such as `&copy;` and `&#169;`, shown as their character
+- [x] Math stays as written where GitHub sees it as math: `$$ ... $$` paragraphs, `` $`...`$ `` and `math` code blocks
 - [-] Strikethrough: a line is drawn in tables and enlarged headings; body text is only dimmed
 - [-] HTML tags and comments: dimmed, not hidden
 
@@ -70,7 +71,7 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 
 - [ ] Syntax highlighting inside code blocks
 - [ ] Images shown directly in the editor
-- [ ] Math (LaTeX)
+- [ ] Math (LaTeX) drawn as formulas
 - [ ] Mermaid diagrams
 
 **4. Distribution**

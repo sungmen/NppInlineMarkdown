@@ -60,6 +60,7 @@ Neither CommonMark nor GFM defines folding. What a heading is follows them; the 
 | T-10 | A definition `[label]: address "title"` is dimmed, not hidden. It cannot be in a code block or in the middle of a paragraph. | Unit |
 | T-11 | A character reference such as `&copy;`, `&#169;` or `&#xA9;` is shown as its character, with the look of the text around it. All names of HTML 5 are known. It stays as written in code, addresses and HTML, if the name is unknown, and if it stands for a control character or for two characters. In an ANSI document only ASCII characters are replaced. One Notepad++ session has room for about 160 different combinations of character and style; further ones stay as written. | Unit, Real |
 | T-12 | An email address such as `me@example.com` is a link, also with `mailto:` or `xmpp:` before it. | Unit |
+| T-13 | Math stays as written where GitHub sees it as math: a paragraph that starts and ends with `$$`, the code in `` $`...`$ `` and a `math` code block. As on GitHub, the paragraph is ordinary text if it is in a list or heading or contains a link, inline code or a closing HTML tag, and a mark such as the `*` in `$a*b*c$` is still a mark. | Unit |
 
 ## Blocks (B)
 
