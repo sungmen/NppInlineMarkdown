@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#define IDD_CUSTOM 200
+#define IDC_ITEMS 201
+#define IDC_GLYPH_LABEL 202
+#define IDC_GLYPHS 203
+#define IDC_INPUT_LABEL 204
+#define IDC_INPUT 205
+#define IDC_INPUT_APPLY 206
+#define IDC_FORE_LABEL 207
+#define IDC_FORE 208
+#define IDC_FORE_PICK 209
+#define IDC_BACK_LABEL 210
+#define IDC_BACK 211
+#define IDC_BACK_PICK 212
+#define IDC_PREVIEW 213
+#define IDC_RESET 214
+#define IDC_EDIT_JSON 215
+#define IDC_SCALE_LABEL 216
+#define IDC_SCALE 217

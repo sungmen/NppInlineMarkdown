@@ -1,0 +1,4 @@
+build/
+.vs/
+.clangd
+dist/*.dll

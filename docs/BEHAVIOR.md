@@ -1,0 +1,143 @@
+# Behavior rules
+
+English | [한국어](BEHAVIOR.ko.md)
+
+This document numbers the behavior the plugin must keep. **Every rule has a test with the same number.**
+For example, `H-06` is checked by the tests whose names start with `H06_`. If a rule has no test, or a test has no rule,
+the `spec` test fails. It also fails if the English and Korean versions do not list the same rules.
+
+- **Unit**: calls the code on its own. Notepad++ is not needed.
+- **Real**: copies Notepad++ to a temporary folder, runs it and checks it. The installed Notepad++ is not touched.
+
+## Headings (H)
+
+| No. | Rule | Check |
+|---|---|---|
+| H-01 | A line with 1 to 6 `#`, a space and content is a heading. A closing run of `#` is hidden. Seven `#`, `#tag` without a space, a heading without content and a heading inside a quote or list are not enlarged. | Unit |
+| H-02 | The text gets smaller from `#` to `######`, and the last level is the same size as the body (100%). Sizes are limited to 100–200%. | Unit |
+| H-03 | A large heading that does not fit in one line takes two lines. The extra line exists only on screen, not in the document. | Real |
+| H-04 | A heading that fits in one line takes only one line. A lower level never takes more lines than a higher level. | Real |
+| H-05 | The background band of a heading that takes two lines is vertically centered in those two lines. | Real |
+| H-06 | When the caret enters a heading, the empty row below it is removed and it takes one line. With the keyboard this happens at once. | Real |
+| H-07 | When the caret leaves a heading, it takes two lines again, even if that heading is off screen. | Real |
+| H-08 | When a heading is clicked with the mouse, it changes to one line as soon as the button is released. Lines do not move while the button is down. | Real |
+| H-09 | A change in the number of lines a heading takes does not push the caret off screen. | Real |
+| H-10 | Clicking either the upper or the lower part of an enlarged heading moves the caret to that heading. | Real |
+| H-11 | Enlarged headings do not change the line height of the body. | Real |
+| H-12 | Double-clicking a heading selects a word and triple-clicking selects the line. The place first clicked counts, even if the first click changes the number of lines the heading takes and lines move. | Real |
+| H-13 | By default a heading differs from the body only in size and weight. Colors and backgrounds appear only when chosen in the settings. | Unit |
+| H-14 | A paragraph with `===` or `---` below it is a level 1 or 2 heading, including all of its lines. | Unit, Real |
+| H-15 | Selected headings take one line too, without the empty row below them, even off screen. When selecting with the mouse, this happens as soon as the button is released. When they are no longer selected, they take two lines again. | Real |
+
+## Body text (T)
+
+| No. | Rule | Check |
+|---|---|---|
+| T-01 | The marks of bold, italic, strikethrough (`~` or `~~`) and inline code are hidden, including when they are nested. | Unit |
+| T-02 | Which marks open and close emphasis follows CommonMark. Unclosed marks, `snake_case` and `*` used for multiplication are left as they are, and so is `==`, which is not standard. `\*` is shown as the character `*`. | Unit |
+| T-03 | Links and images hide the address and show a symbol instead. Brackets that are not links are left as they are. Addresses written as `<https://...>`, `https://...` or `www....` are links too. | Unit |
+| T-04 | The line containing the caret is shown as source, and is rendered again when the caret leaves. "Shown as source" means that every hidden mark appears, dimmed; bold, italic and colors stay. | Unit, Real |
+| T-05 | Every line touched by the selection is shown as source. | Real |
+| T-06 | When "Show source on caret line" is off, the body line containing the caret also stays rendered. | Real |
+| T-07 | Even if the first click reveals hidden marks and the text shifts sideways, further clicks select the word or line that was first clicked. | Real |
+| T-08 | Emphasis, inline code, links and HTML tags can span the lines of a paragraph, and all of its lines are updated when one of them changes. A paragraph of more than 256 lines is handled in parts of 256. | Unit, Real |
+| T-09 | `[text][label]`, `[label][]` and `[label]` are links if the label is defined anywhere in the document. The case of A to Z and the amount of space do not matter. When a definition is added or removed, the links that use it change at once. | Unit, Real |
+| T-10 | A definition `[label]: address "title"` is dimmed, not hidden. It cannot be in a code block or in the middle of a paragraph. | Unit |
+
+## Blocks (B)
+
+| No. | Rule | Check |
+|---|---|---|
+| B-01 | The marks of bullet lists and task lists (`[ ]`, `[x]`) are replaced with symbols. List items can contain quotes, headings and other blocks. | Unit |
+| B-02 | Quote marks and GitHub's five kinds of callout are handled. The callout mark must be alone on its line. Anything else is left as it is. | Unit |
+| B-03 | Markdown is not interpreted inside a code block. Only a line with the same character, repeated at least as many times, closes the block. A code block in a quote also ends with the quote. | Unit |
+| B-04 | `---` on the first line starts front matter; any other `---` that is not below text is a horizontal rule. A horizontal rule does not affect the next line. | Unit |
+| B-05 | Unfinished syntax and empty lines never cause a hang, and every byte gets exactly one style. | Unit |
+| B-06 | A line indented 4 or more columns is a code block, unless it continues a paragraph. In a list, the columns are counted from the text of the item. | Unit |
+| B-07 | By default tasks show a checkbox like GitHub's: an outlined box for an open task and a filled box with a check mark for a finished one. It is drawn, so it looks the same in any font. A symbol chosen in the settings is shown instead. | Unit, Real |
+| B-08 | A document looks the same with Windows (CRLF) and Unix (LF) line endings. | Unit |
+
+## Tables (G)
+
+Tables follow the [GitHub Flavored Markdown spec](https://github.github.com/gfm/#tables-extension-). G-07 was removed.
+
+| No. | Rule | Check |
+|---|---|---|
+| G-01 | `\|` separates cells, also inside inline code. Only a `\` right before it (`\\|`) keeps it in the cell. | Unit |
+| G-02 | The `:` in the delimiter row sets the column alignment. A row that is not a delimiter row is not taken for one. A delimiter row needs at least one `\|` or `:`. | Unit |
+| G-03 | The line of the delimiter row stays visible when the caret is in the row directly above or below it. | Real |
+| G-04 | Only the row containing the caret is shown as source; the other rows stay in the grid. | Real |
+| G-05 | Clicking the top border moves the caret to the header row, a border between rows to the row below, and the bottom border to the line after the table. | Real |
+| G-06 | Backspace at the very start of the line after a table deletes the closing `\|` of the last row instead of joining the lines. | Unit, Real |
+| G-08 | The `\|` at the start and end of a row may be left out. The header decides the number of columns: missing cells are drawn empty, and extra cells are not shown. | Unit, Real |
+| G-09 | A table ends only at a blank line or where another block starts (heading, quote, list, code block, horizontal rule, HTML). A line of text without any `\|` is a row too. In a list, a table ends where the list does. | Unit, Real |
+
+## Settings (S)
+
+| No. | Rule | Check |
+|---|---|---|
+| S-01 | The default symbols use only ASCII, so that they show in any font. Checkboxes are drawn (B-07). | Unit |
+| S-02 | Every style is connected to one settings item. | Unit |
+| S-03 | Light and dark screens each use matching colors. | Unit |
+| S-04 | Only the items written in the file change; the rest keep their defaults. | Unit |
+| S-05 | `custom` takes precedence over `elements`. | Unit |
+| S-06 | Saving `custom` does not change any other character in the file. | Unit |
+| S-07 | If the JSON syntax is wrong, nothing is changed or saved, and the screen shows the defaults. | Unit, Real |
+| S-08 | The `rendercustom.json` next to the DLL is applied to the screen. | Real |
+
+## Plugin (P)
+
+| No. | Rule | Check |
+|---|---|---|
+| P-01 | When "Render Markdown inline" is off, everything looks exactly as it does without the plugin, also after the caret moves. | Real |
+| P-02 | A tab that was hidden when rendering was turned off also looks exactly as it does without the plugin. | Real |
+| P-03 | When the same document is open in both views, turning rendering off restores both. | Real |
+| P-04 | Turning rendering on again looks exactly as it did before it was turned off. | Real |
+| P-05 | A document whose Notepad++ language is not Markdown is not touched, whatever its extension. | Real |
+| P-06 | Rendering, and turning it on or off, does not change the document text or its saved state. | Real |
+| P-07 | When Notepad++ is closed, its process ends and does not stay behind. | Real |
+| P-08 | When the same document is open in both views, only the caret of the view used last decides how many lines a heading takes. The two views do not keep changing it back and forth. | Real |
+| P-09 | A document is rendered only while its language is Markdown and "Render Markdown inline" is on. Changing the language gives the original look of that language, and changing back to Markdown renders it again. | Real |
+| P-10 | When the two views show different documents, each view follows the language of its own document. | Real |
+
+## Fixed problems and how they are kept fixed
+
+If a problem that was already fixed comes back, the tests below fail.
+
+| Problem | Rule |
+|---|---|
+| The delimiter row disappeared when the caret was in a row next to it | G-03 |
+| The process stayed behind after Notepad++ was closed | P-07 |
+| Headings of every level took the same number of lines | H-04 |
+| A heading stuck to the top of its two lines | H-05 |
+| The empty row below a heading stayed while the caret was in it | H-06 |
+| A heading clicked with the mouse changed to one line only after a long delay | H-08 |
+| The empty rows below selected headings stayed | H-15 |
+| Double-clicking an enlarged heading did not select a word | H-12 |
+| Colors and backgrounds stayed after rendering was turned off | P-01, P-02, P-03 |
+| A document was still rendered after its language was changed from Markdown | P-05, P-09 |
+| Many nested links on one line, such as `[[[a](u)](u)](u)`, took twice as long with every level | B-05 |
+| Symbols missing from the font were shown as boxes | S-01 |
+
+## Order of work for a change
+
+1. Write the behavior to change in this document and in the [Korean version](BEHAVIOR.ko.md). New behavior gets a new number; a removed number is never used again.
+2. Write a test with the same number and first see it **fail on the code before the fix**. If it does not fail, the test does not reproduce the problem.
+3. Fix the code and run all the tests. If another number fails, this change broke that rule.
+4. Add the fixed problem to the table above, in both versions.
+
+## Running the tests
+
+```powershell
+pwsh test/run_tests.ps1 -NppExe "C:/Program Files/Notepad++/notepad++.exe"
+```
+
+| Option | What it does |
+|---|---|
+| `-NppExe` | The program used for the real Notepad++ tests. Without it, only the unit tests run. |
+| `-Filter "*H06*"` | Runs only the tests whose names match. |
+| `-Repeat 5` | Runs the tests several times to find problems that happen only sometimes. |
+| `-Plugin <DLL>` | Tests another DLL instead of the one just built. Use it to see whether a problem occurs in an earlier version. |
+
+When a real test fails, the screen (`.bmp`) and state (`.txt`) at that moment are left in `build/test-output` under the test's name.
+The real tests run on a separate desktop that is not visible, so you can use the keyboard and mouse while they run.

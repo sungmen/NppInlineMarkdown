@@ -1,0 +1,292 @@
+# NppInlineMarkdown
+
+English | [한국어](README.ko.md)
+
+A Notepad++ plugin that renders Markdown directly in the editor, without a separate preview pane.
+The line containing the caret is shown as source: its hidden marks (`**`, `` ` `` and so on) appear, dimmed, while bold,
+italic and colors stay. The document text is never modified.
+
+Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
+[GitHub Flavored Markdown](https://github.github.com/gfm/) (GFM). Syntax outside them is shown as written.
+
+![NppInlineMarkdown in Notepad++](dist/screenshot.png)
+
+## Roadmap
+
+`[x]` done · `[-]` partly done · `[ ]` possible goal (neither the order nor whether to do it is decided)
+
+### Implemented
+
+**Text and links**
+
+- [x] Bold, italic, inline code, `\*` escapes, with the emphasis rules of CommonMark
+- [x] Links and images: the address is hidden and shown as a symbol
+- [x] Reference links `[text][label]`, `[label]`, with the definitions dimmed
+- [x] Emphasis, code and links that span several lines of a paragraph
+- [x] Addresses: `<https://...>`, `https://...`, `www....`
+- [-] Strikethrough: a line is drawn in tables and enlarged headings; body text is only dimmed
+- [-] HTML tags and comments: dimmed, not hidden (within one paragraph only)
+
+**Blocks**
+
+- [x] Heading levels 1 to 6: only the text size changes by default; color and background are optional
+- [x] Underlined headings (`===`, `---`), also of several lines
+- [x] Symbols for four bullet levels, numbered lists, task lists with checkboxes like GitHub's (`[ ]` `[x]`)
+- [x] Quotes and nested quotes, horizontal rules, front matter
+- [x] Quotes, headings and code blocks inside lists and quotes; indented code blocks
+- [x] Tables as in GFM: grid, fitted column widths, alignment, wrapping to the window width
+- [-] Five kinds of callout: only the first line is colored; the following lines look like a normal quote
+- [-] Code blocks: only the background and language name are shown, without syntax highlighting
+
+**Editing and settings**
+
+- [x] The line containing the caret and selected lines are shown as source
+- [x] The document text is never modified, and turning rendering off restores Notepad++'s own look
+- [x] Only documents whose Notepad++ language is Markdown are rendered, in both views
+- [x] Light and dark screens; a Custom window and `rendercustom.json` for symbols, colors and heading sizes
+- [x] Automated tests matched one to one with the [behavior rules](docs/BEHAVIOR.md)
+
+### Possible goals
+
+**1. Can be added to the current structure**
+
+- [ ] Keep the on/off state of the menu options after a restart
+- [ ] Email addresses without `< >`, character references such as `&amp;`
+- [ ] Footnotes `[^1]`
+- [ ] Color the whole body of a callout
+- [ ] Draw a real line through strikethrough in body text
+- [ ] Default shortcuts for the menu commands
+
+**2. Needs several lines to be analyzed together**
+
+- [ ] HTML blocks, and HTML comments that contain blank lines
+- [ ] Tables inside quotes, and tables that start on the line of a list mark
+- [ ] Folding by heading
+
+**3. Editing help** (changes the document only when the user asks for it)
+
+- [ ] Click a task to mark it done or not done
+- [ ] Click a link to open it or to go to a heading in the document
+- [ ] Tidy the column spacing of a table's source
+- [ ] A window listing the headings (table of contents)
+
+**4. Hard** (line height or external library problems must be solved first)
+
+- [ ] Syntax highlighting inside code blocks
+- [ ] Images shown directly in the editor
+- [ ] Math (LaTeX)
+- [ ] Mermaid diagrams
+
+**5. Distribution**
+
+- [ ] 32-bit (x86) and ARM64 builds
+- [ ] Automated builds and tests (CI), and release files
+- [ ] Listing in Notepad++'s Plugins Admin
+
+### Not goals (draft)
+
+- A separate preview pane: showing the result directly in the editor is the purpose of this plugin.
+- Changing the document text in order to render it
+- Syntax outside CommonMark and GFM, such as `==highlight==`, `[-]` tasks and `[[wiki links]]`
+
+## Features
+
+- Headings, bold, italic, strikethrough (shown dimmed), inline code
+- Links, reference links and images (shown as icons), nested lists, task lists
+- Block quotes and callouts such as `> [!NOTE]`
+- Tables drawn as a grid with aligned columns
+- Code blocks, horizontal rules, front matter
+- Light and dark themes
+
+A document is rendered only while both of these are on:
+
+- its language in the Notepad++ **Language** menu is Markdown (any user-defined language whose name starts with "Markdown")
+- **Plugins > NppInlineMarkdown > Render Markdown inline**
+
+Notepad++ includes "Markdown (preinstalled)" and selects it for `.md` and `.markdown` files.
+For any other file, choose it in the **Language** menu.
+
+## Headings
+
+Headings get smaller level by level: 180, 160, 145, 130, 115 and 100% of the body text size for levels 1 to 6.
+By default only the size and weight change. Colors and backgrounds for each level can be chosen in the settings (see Customize).
+A background band is as tall as the text. A heading too tall for one line gets an annotation line below it, so body
+line spacing does not change, the document is not modified, and the extra line has no line number. The band is centered
+in those two lines, with the text centered in the band.
+A heading containing the caret or selected text is shown as source at normal size and takes one line; the space comes
+back when the caret or the selection leaves. With the mouse this happens when the button is released, so lines do not move while dragging.
+Double-clicking still selects the word that was first clicked, and triple-clicking its line.
+A long heading is enlarged only as far as it fits the window, and a heading that wraps onto several lines keeps its
+normal size.
+
+## Tables
+
+Only the row containing the caret or a selection is shown as source; the rest of the table stays rendered.
+Borders are not document lines, so they have no line numbers. Clicking a border moves the caret:
+
+| Border | Caret moves to |
+|---|---|
+| Top | Header row |
+| Below the header | Delimiter row (`\|---\|`) |
+| Between body rows | The row below |
+| Bottom | The line after the table |
+
+Backspace at the start of the line after a table deletes the last row's closing `|` instead of joining the lines.
+Tables follow the [GitHub Flavored Markdown spec](https://github.github.com/gfm/#tables-extension-), so they look the way GitHub shows them:
+
+- The `|` at the start and end of a row may be left out.
+- The header decides the number of columns. Missing cells are drawn empty, and extra cells are not shown.
+- A table ends only at a blank line or where another block starts, such as a heading, list or quote. Text right below a
+  table, even without any `|`, is its next row.
+- `|` separates cells even inside inline code; write `\|` to keep it in the cell.
+
+Tables longer than 2000 rows are left as source.
+
+## Install
+
+1. Close Notepad++.
+2. Copy `NppInlineMarkdown.dll` to `<Notepad++>\plugins\NppInlineMarkdown\NppInlineMarkdown.dll`.
+3. Start Notepad++ and open a Markdown file.
+
+Toggle these options in the **Plugins > NppInlineMarkdown** menu:
+
+- **Render Markdown inline**: when off, the plugin does nothing and the file looks as it does without the plugin,
+  including Notepad++'s own highlighting for its language
+- **Show source on caret line**: shows the marks on the line containing the caret (the text keeps its look)
+
+**Custom...** in the same menu opens a window for choosing symbols and colors.
+
+Developed with 64-bit Notepad++ 8.9.8.1.
+
+## Customize
+
+**Plugins > NppInlineMarkdown > Custom...** changes the symbol, text color and background of each element, and the text size of headings.
+Every choice is saved at once to the `custom` section of `rendercustom.json` next to the DLL and shown in the editor.
+Items with custom settings are marked with `*`.
+
+The default symbols are plain ASCII so that they look right in any font. Checkboxes are drawn by the plugin (**Box** in the window).
+The window offers ASCII symbols first, followed only by the Unicode symbols that the current editor font contains.
+Any other single character can be typed in, but may be drawn in a different font or as an empty box.
+
+- **Reset this item** removes the item from `custom`.
+- **Edit in JSON** writes the item's current values to `custom` and opens the file at that line.
+
+The window is in Korean when the Windows display language is Korean, and in English otherwise.
+
+```json
+{
+  "custom": {
+    "link": { "color": "blue", "glyph": "→" }
+  }
+}
+```
+
+`custom` takes precedence over `elements`. The window rewrites only the `custom` section.
+The folder containing the DLL must be writable.
+
+### Edit the file by hand
+
+Shapes and colors come from [src/rendercustom.json](src/rendercustom.json), which is built into the DLL.
+To change them, put a `rendercustom.json` next to `NppInlineMarkdown.dll` with only the keys you want to override:
+
+```json
+{
+  "elements": {
+    "bullet1": { "glyph": "▶", "color": "#FF8800" },
+    "heading1": { "color": "red", "background": "red", "tint": 14 }
+  }
+}
+```
+
+- `color`, `background`: `#RRGGBB`, a name from `colors` (with `light` and `dark` values), or `fg`, `bg`, `dim`
+- `tint`: how strongly `background` is mixed into the editor background (0–100, default 100)
+- `scale`: heading text size in percent (100-200, default 100)
+- `glyph`: the replacement shape, a single character; `fallback` is used when the document encoding cannot represent it.
+  For `taskUnchecked` and `taskChecked`, `box` draws a checkbox (the default).
+
+The file is read again when you switch tabs or save a file. Invalid JSON falls back to the defaults.
+
+## Build
+
+Requires CMake 3.20+ and Visual Studio with the C++ workload.
+
+```powershell
+cmake -S . -B build -A x64
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+### Source layout
+
+The first part of a file name is its group and the last part is its unit (`_text`, `_heading`, `_table`).
+Namespaces have the same names as the groups. To change headings, for example, look at `*_heading.cpp`.
+
+| Unit | Syntax analysis `markdown` | Applying to the editor `view` | Drawing on top `overlay` |
+|---|---|---|---|
+| Common | `markdown.cpp` | `view.cpp` | `overlay.cpp` |
+| Body text | `markdown_text.cpp` | `view_text.cpp` | `overlay_text.cpp` |
+| Headings | `markdown_heading.cpp` | `view_heading.cpp` | `overlay_heading.cpp` |
+| Tables | `markdown_table.cpp` | - | `overlay_table.cpp` |
+| Checkboxes | `markdown.cpp` | `view_text.cpp` | `overlay_checkbox.cpp` |
+| Horizontal rules | `markdown.cpp` | `view_rule.cpp` | - |
+
+| File | Namespace | Role |
+|---|---|---|
+| `markdown.cpp` | `markdown`, `markdown::block` | Block syntax: front matter, code blocks, quotes, callouts, horizontal rules, lists |
+| `markdown_text.cpp` | `markdown`, `markdown::text` | Bold, italic, strikethrough, inline code, links, images, addresses |
+| `markdown_link.cpp` | `markdown` | Parts of links: addresses, titles, labels, reference definitions |
+| `markdown_lines.cpp` | `markdown` | Puts the lines of a paragraph together; collects reference definitions |
+| `markdown_heading.cpp` | `markdown` | Heading lines |
+| `markdown_table.cpp` | `markdown` | Source lines of tables |
+| `markdown_internal.h` | `markdown` | Declarations used only among the syntax analysis files |
+| `table.cpp` | `table`, `table::row` | Analysis of table cells and alignment |
+| `view.cpp` | `view` | Caret and selection state, common options |
+| `view_text.cpp` | `view` | Colors, font styles, symbol styles |
+| `view_heading.cpp` | `view` | Space for enlarged headings |
+| `view_rule.cpp` | `view` | Horizontal rules |
+| `overlay.cpp` | `overlay`, `overlay::window` | Transparent window, updates, mouse and key handling |
+| `overlay_text.cpp` | `overlay`, `overlay::text` | Text layout and drawing, converting coordinates to source positions |
+| `overlay_heading.cpp` | `overlay` | Drawing enlarged headings |
+| `overlay_table.cpp` | `overlay`, `overlay::grid` | Drawing the table grid, column widths |
+| `overlay_checkbox.cpp` | `overlay` | Drawing the checkboxes of task lists |
+| `theme.cpp` | `theme`, `theme::json` | Color, symbol and size values, and JSON parsing |
+| `settings.cpp` | `settings`, `settings::file` | Reading and writing the `rendercustom.json` file |
+| `rendercustom.json` | - | Defaults built into the DLL |
+| `custom_dialog.cpp` | `custom`, `custom::dialog` | The Custom window |
+| `custom_items.cpp` | `custom`, `custom::items` | Items and symbol choices of the Custom window |
+| `language.cpp` | `language`, `language::menu` | Checks whether a document's language is Markdown, and restores Notepad++'s own highlighting when rendering is turned off |
+| `plugin.cpp` | `plugin` | Connection to Notepad++: exported functions, menu, notifications |
+
+`markdown`, `table` and `theme` do not depend on Scintilla, so `test` tests them on their own.
+
+### Behavior rules and tests
+
+The behavior the plugin must keep is numbered in [docs/BEHAVIOR.md](docs/BEHAVIOR.md), and every rule has a
+[GoogleTest](https://github.com/google/googletest) test with the same number. A change in behavior also changes its
+rule, in both the English and the Korean version, and its test.
+
+```powershell
+pwsh test/run_tests.ps1 -NppExe "C:/Program Files/Notepad++/notepad++.exe"
+```
+
+| File | What it checks |
+|---|---|
+| `test/markdown_test.cpp`, `table_test.cpp`, `theme_test.cpp` | Syntax analysis, table structure, settings (run without Notepad++) |
+| `test/notepad_test.cpp` | Behavior in a real Notepad++ copied to a temporary folder |
+| `test/notepad.cpp` | Tools for running and controlling Notepad++ |
+| `test/spec_test.cpp` | That rules and tests are fully matched, and that the English and Korean versions list the same rules |
+
+GoogleTest is downloaded the first time the build is configured and is not part of the plugin DLL. Use
+`-DBUILD_TESTING=OFF` to leave the tests out.
+
+## Acknowledgements
+
+Inspired by [render-markdown.nvim](https://github.com/MeanderingProgrammer/render-markdown.nvim)
+(MIT, Copyright (c) 2024 Vlad). This is an independent project and is not affiliated with or
+endorsed by its author or the Notepad++ project.
+
+## License
+
+Copyright (C) 2026 NppInlineMarkdown contributors
+
+GPL-3.0-or-later. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -1,0 +1,382 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Unit tests for syntax analysis. The number at the start of a name is the rule number in docs/BEHAVIOR.md.
+#include "markdown.h"
+
+#include <gtest/gtest.h>
+
+#include <string>
+#include <vector>
+
+using namespace markdown;
+
+namespace {
+
+struct Styled {
+    std::string styles;
+    int state = 0;
+};
+
+// Styles lines whose first line has the given number and follows a line with the state prev.
+std::vector<Styled> StyleAll(const std::vector<std::string>& lines, int prev = 0, int number = 5, bool raw = false,
+                             const References& references = {}) {
+    std::vector<Styled> out(lines.size());
+    const Source source{number + static_cast<int>(lines.size()),
+                        [&](int l) { return lines[static_cast<size_t>(l - number)]; },
+                        [&](int) { return prev; }};
+    if (prev & Paragraph) {
+        // Put a line of text above, so that the first line continues its paragraph.
+        std::vector<std::string> all{"text"};
+        all.insert(all.end(), lines.begin(), lines.end());
+        out = StyleAll(all, 0, number - 1, raw, references);
+        out.erase(out.begin());
+        return out;
+    }
+    // Styling starts one line above the first line asked for.
+    StyleLines(source, number + 1, number + static_cast<int>(lines.size()) - 1, [&](int) { return raw; }, references,
+               [&](int l, const std::string& styles, int state) { out[static_cast<size_t>(l - number)] = {styles, state}; });
+    return out;
+}
+
+// The line without hidden characters. Styles replaced by another symbol are shown as a single '@'.
+std::string Visible(const std::string& line, const std::string& st, bool raw = false) {
+    EXPECT_EQ(st.size(), line.size()) << line;
+    std::string out;
+    int last = -1;
+    for (size_t i = 0; i < line.size() && i < st.size(); ++i) {
+        const int s = static_cast<unsigned char>(st[i]);
+        const bool icon = s == LinkIcon || s == ImageIcon || (s >= Bullet1 && s <= Bullet4) ||
+            (s >= Unchecked && s <= TableRight) || (s >= HeadingIcon1 && s < Callout1) || s >= CalloutIcon1;
+        if (raw || !(s == Hidden || s == CodeHidden || icon)) out += line[i];
+        else if (icon && s != last) out += '@';
+        last = s;
+    }
+    return out;
+}
+
+std::string Render(const std::string& line, int prev = 0, int number = 5, bool raw = false, int* next = nullptr,
+                   const std::string& below = "") {
+    const Styled st = StyleAll({line, below}, prev, number, raw)[0];
+    if (next) *next = st.state;
+    return Visible(line, st.styles, raw);
+}
+
+int StateAfter(const std::string& line, int prev = 0, int number = 5) {
+    int state = 0;
+    Render(line, prev, number, false, &state);
+    return state;
+}
+
+// Renders several lines together, with the reference definitions among them.
+std::string RenderAll(const std::vector<std::string>& lines) {
+    std::string document, out;
+    for (const std::string& line : lines) document += line + "\n";
+    const auto styled = StyleAll(lines, 0, 1, false, FindReferences(document));
+    for (size_t i = 0; i < lines.size(); ++i) out += Visible(lines[i], styled[i].styles) + "\n";
+    return out;
+}
+
+// Whether the last of these lines is shown as code
+bool LastIsCode(const std::vector<std::string>& lines) {
+    const std::string st = StyleAll(lines, 0, 1).back().styles;
+    return !st.empty() && st.back() == static_cast<char>(Code);
+}
+
+int Level(const std::string& line, int prev = 0) { return HeadingLevel(StateAfter(line, prev)); }
+
+}  // namespace
+
+TEST(Heading, H01_LevelsOneToSix) {
+    for (int i = 1; i <= 6; ++i) EXPECT_EQ(Level(std::string(static_cast<size_t>(i), '#') + " a\n"), i);
+    EXPECT_EQ(Level("###### a"), 6) << "without a line break";
+    EXPECT_EQ(Level("   # a"), 1);
+    EXPECT_EQ(Render("# a ##  "), "@ a  ") << "closing marks";
+    EXPECT_EQ(Render("# a#"), "@ a#");
+    EXPECT_EQ(Render("## 제목 **강조**\r\n"), "@ 제목 강조\r\n");
+}
+
+TEST(Heading, H01_NotLargeHeading) {
+    for (const char* line : {"a", "##", "## ", "> # a", "- # a", "    # a", "#태그", "####### x"}) EXPECT_EQ(Level(line), 0) << line;
+    EXPECT_EQ(Render("#태그"), "#태그");
+    EXPECT_EQ(Render("####### x"), "####### x");
+}
+
+TEST(Heading, H01_LevelDoesNotReachNextLine) {
+    const int fence = StateAfter("```", StateAfter("## a"));
+    EXPECT_EQ(fence & ModeMask, InFence);
+    EXPECT_EQ(HeadingLevel(fence), 0);
+    EXPECT_EQ(Level("# a", fence), 0) << "heading mark in a code block";
+    EXPECT_EQ(Level("a", StateAfter("## a")), 0);
+}
+
+TEST(Heading, H14_UnderlinedHeadings) {
+    int state = 0;
+    EXPECT_EQ(Render("a *b*", 0, 5, false, &state, "===\n"), "a b");
+    EXPECT_EQ(HeadingLevel(state), 1);
+    EXPECT_EQ(Render("===", state, 6, false, &state), "");
+    EXPECT_EQ(state, None);
+    Render("a", 0, 5, false, &state, "  ---  ");
+    EXPECT_EQ(HeadingLevel(state), 2);
+    Render("---", state, 6, false, &state);
+    EXPECT_EQ(state, None) << "not a horizontal rule";
+    for (const char* below : {"", "= =", "==a", "    ===", "-- -"}) {
+        Render("a", 0, 5, false, &state, below);
+        EXPECT_EQ(HeadingLevel(state), 0) << below;
+    }
+    EXPECT_EQ(Render("==="), "===") << "nothing above it";
+    const auto list = StyleAll({"- a", "---"});
+    EXPECT_EQ(HeadingLevel(list[0].state), 0);
+    EXPECT_EQ(list[1].state & IsRule, IsRule) << "a rule after a list item";
+}
+
+TEST(Heading, H14_EveryLineOfTheParagraph) {
+    const auto all = StyleAll({"a *b", "c* d", "---", "e"});
+    EXPECT_EQ(HeadingLevel(all[0].state), 2);
+    EXPECT_EQ(HeadingLevel(all[1].state), 2);
+    EXPECT_EQ(HeadingLevel(all[2].state), 0);
+    EXPECT_EQ(HeadingLevel(all[3].state), 0);
+    EXPECT_EQ(RenderAll({"a *b", "c* d", "---", "e"}), "a b\nc d\n\ne\n");
+    EXPECT_EQ(RenderAll({"> a", "> ==="}), "@ a\n@ \n");
+    EXPECT_EQ(RenderAll({"> a", "==="}), "@ a\n===\n") << "text of the quote";
+    EXPECT_EQ(HeadingLevel(StyleAll({"> a", "> ==="})[0].state), 0) << "not enlarged";
+}
+
+TEST(Text, T08_SeveralLines) {
+    EXPECT_EQ(RenderAll({"**a", "b** ~~c", "", "d~~"}), "a\nb ~~c\n\nd~~\n") << "a blank line ends the paragraph";
+    EXPECT_EQ(RenderAll({"`a *b", "c*` *d*"}), "a *b\nc* d\n");
+    EXPECT_EQ(RenderAll({"[a", "b](u", "'t')"}), "a\nb@\n\n");
+    EXPECT_EQ(RenderAll({"<!-- *a*", "*b* --> *c*"}), "<!-- *a*\n*b* --> c\n");
+    EXPECT_EQ(RenderAll({"- *a", "  b*", "- *c", "- d*"}), "@ a\n  b\n@ *c\n@ d*\n");
+    EXPECT_EQ(RenderAll({"> *a", "> b*", "> *c", "d*"}), "@ a\n@ b\n@ c\nd\n");
+    EXPECT_EQ(RenderAll({"> *a", ">> b*"}), "@ *a\n@ b*\n") << "another quote";
+    EXPECT_EQ(RenderAll({"*a", "# b*"}), "*a\n@ b*\n");
+    EXPECT_EQ(RenderAll({"*a", "| b* |", "|---|"}), "*a\n@ b* @\n@@@@@\n");
+    EXPECT_EQ(RenderAll({"a\\", "b"}), "a\nb\n") << "line break";
+}
+
+TEST(Text, T08_AnyLineCanBeStyledAlone) {
+    const std::vector<std::string> lines{"x", "", "- *a", "  b", "c* [d", "e](f)", "===", "> *g", "h*", "", "| *i* |", "|---|", "j **k", "l**", "---", "m"};
+    const auto all = StyleAll(lines, 0, 0);
+    for (int from = 0; from < static_cast<int>(lines.size()); ++from) {
+        const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)]; },
+                            [&](int l) { return all[static_cast<size_t>(l)].state; }};
+        int seen = 0;
+        StyleLines(source, from, from, [](int) { return false; }, {}, [&](int l, const std::string& styles, int state) {
+            seen += l == from;
+            EXPECT_EQ(styles, all[static_cast<size_t>(l)].styles) << from << " " << l;
+            EXPECT_EQ(state, all[static_cast<size_t>(l)].state) << from << " " << l;
+        });
+        EXPECT_EQ(seen, 1) << from;
+    }
+}
+
+TEST(Text, T08_OnlyTheCaretLineIsSource) {
+    const std::vector<std::string> lines{"**a", "b**"};
+    const Source source{2, [&](int l) { return lines[static_cast<size_t>(l)]; }, [](int) { return 0; }};
+    std::string out;
+    StyleLines(source, 0, 0, [](int l) { return l == 0; }, {},
+               [&](int l, const std::string& styles, int) { out += Visible(lines[static_cast<size_t>(l)], styles, l == 0) + "\n"; });
+    EXPECT_EQ(out, "**a\nb\n");
+}
+
+TEST(Text, T08_VeryLongParagraph) {
+    const std::vector<std::string> lines(700, "*a* b");
+    for (const Styled& line : StyleAll(lines)) EXPECT_EQ(Visible("*a* b", line.styles), "a b");
+}
+
+TEST(Text, T09_ReferenceLinks) {
+    const std::string def = "[Foo  *x*]: /url 'title'";
+    const std::pair<const char*, const char*> cases[] = {
+        {"[a][foo *X*]", "a@"}, {"[foo *x*][]", "foo x@"}, {"[foo *x*] b", "foo x@ b"}, {"![foo *x*]", "@foo x"},
+        {"[a][b]", "[a][b]"}, {"[foo *x*][b]", "[foo x][b]"}, {"[a] [foo *x*]", "[a] foo x@"}, {"[foo *x*](u)", "foo x@"},
+        {"\\[foo *x*]", "[foo x]"}, {"[a [foo *x*] b](u)", "[a foo x@ b](u)"},
+        {"`[foo *x*]`", "[foo *x*]"}, {"# [a][foo *x*]", "@ a"}, {"[foo", "[foo"}, {"[foo *x*][ ]", "foo x@[ ]"},
+    };
+    for (const auto& [line, want] : cases) {
+        EXPECT_EQ(RenderAll({line, "", def}), std::string(want) + "\n\n" + def + "\n") << line;
+    }
+}
+
+TEST(Text, T10_ReferenceDefinitions) {
+    const auto labels = [](const std::string& document) {
+        const References found = FindReferences(document);
+        std::string out;
+        for (const char* label : {"a", "b", "c d"}) out += found.contains(label) ? label[0] : '-';
+        return out;
+    };
+    EXPECT_EQ(labels("[a]: x\n[B]: <y z> \"t\"\r\n[C\nD]:\n  z\n  't\n t'\n"), "abc");
+    EXPECT_EQ(labels("> [a]: x\n\n- [b]: y\n"), "ab-") << "in a quote or list";
+    EXPECT_EQ(labels("[a]: x\n'not a title' b\n[b]: y"), "a--") << "a paragraph goes on";
+    for (const char* none : {"text\n[a]: x", "```\n[a]: x\n```", "    [a]: x", "[a]:", "[a]: x y", "[a] : x", "\\[a]: x", "[a]: <x", "[a]: x \"t\" y"})
+        EXPECT_EQ(labels(none), "---") << none;
+    EXPECT_TRUE(FindReferences("[^1]: x\n\n[ ]: y").empty());
+    EXPECT_EQ(RenderAll({"[a]: x", "===", "", "[a]"}), "[a]: x\n===\n\na@\n") << "nothing to make a heading of";
+    const auto styled = StyleAll({"[a]: x", "*b*"});
+    EXPECT_EQ(styled[0].styles, std::string(6, static_cast<char>(Dim)));
+    EXPECT_EQ(Visible("*b*", styled[1].styles), "b");
+}
+
+TEST(Text, T01_InlineMarksAreHidden) {
+    EXPECT_EQ(Render("a **b** *c* ***d*** ~~e~~ ~f~ `g*h*`"), "a b c d e f g*h*");
+    EXPECT_EQ(Render("**bold *it* x**"), "bold it x");
+    EXPECT_EQ(Render("*a **b** c* **a *b***"), "a b c a b");
+    EXPECT_EQ(Render("__a__ _b_ `` c`d `` `` ` ``"), "a b c`d `");
+}
+
+TEST(Text, T02_OtherMarksStay) {
+    EXPECT_EQ(Render("snake_case_name 2 * 3 * 4"), "snake_case_name 2 * 3 * 4");
+    EXPECT_EQ(Render("foo_bar_ baz"), "foo_bar_ baz") << "underscore inside a word does not open";
+    EXPECT_EQ(Render("**unclosed `x"), "**unclosed `x");
+    EXPECT_EQ(Render("\\*literal\\*"), "*literal*");
+}
+
+TEST(Text, T02_EmphasisFollowsCommonMark) {
+    // Examples of the CommonMark spec, section "Emphasis and strong emphasis"
+    const std::pair<const char*, const char*> cases[] = {
+        {"a * foo bar*", "a * foo bar*"}, {"a*\"foo\"*", "a*\"foo\"*"}, {"foo*bar*", "foobar"}, {"5*6*78", "5678"},
+        {"foo_bar_", "foo_bar_"}, {"aa_\"bb\"_cc", "aa_\"bb\"_cc"}, {"foo-_(bar)_", "foo-(bar)"}, {"_foo*", "_foo*"},
+        {"*foo bar *", "*foo bar *"}, {"*(*foo)", "*(*foo)"}, {"*(*foo*)*", "(foo)"}, {"*foo*bar", "foobar"},
+        {"_foo_bar_baz_", "foo_bar_baz"}, {"** foo bar**", "** foo bar**"}, {"foo**bar**", "foobar"},
+        {"**foo\"*bar*\"foo**", "foo\"bar\"foo"}, {"*foo**bar**baz*", "foobarbaz"}, {"*foo**bar*", "foo**bar"},
+        {"***foo** bar*", "foo bar"}, {"foo***bar***baz", "foobarbaz"}, {"foo******bar*********baz", "foobar***baz"},
+        {"****foo*", "***foo"}, {"**foo***", "foo*"}, {"*foo****", "foo***"}, {"*foo _bar* baz_", "foo _bar baz_"},
+        {"**foo **bar baz**", "**foo bar baz"}, {"*a `*`*", "a *"}, {"foo *\\**", "foo *"}, {"x ~~~a~~~ ~~b~", "x ~~~a~~~ ~~b~"}, {"x*~b!*", "x~b!"}, {"~~a ~b ~~", "~~a ~b ~~"}, {"x ~~a ~b~~", "x ~~a ~b~~"}, {"x~~***)**", "x~~***)**"},
+        {"**\xEA\xB0\x95\xEC\xA1\xB0**\xEB\x8A\x94", "\xEA\xB0\x95\xEC\xA1\xB0\xEB\x8A\x94"},
+        {"**a(b)**\xEB\x8A\x94", "**a(b)**\xEB\x8A\x94"},
+    };
+    for (const auto& [line, want] : cases) EXPECT_EQ(Render(line), want) << line;
+}
+
+TEST(Text, T02_NotStandard) {
+    EXPECT_EQ(Render("==a=="), "==a==");
+}
+
+TEST(Text, T03_Addresses) {
+    EXPECT_EQ(Render("<https://a.b/*c*> <a@b.c>"), "https://a.b/*c* a@b.c");
+    EXPECT_EQ(Render("https://a.b/_c_ www.a.b/_c_"), "https://a.b/_c_ www.a.b/_c_");
+    EXPECT_EQ(Render("(https://a.b/*c*)"), "(https://a.b/*c*)");
+    for (const char* line : {"\"https://a.b", "\xEA\xB0\x80https://a.b", "www.a.b"})
+        EXPECT_EQ(StyleAll({line})[0].styles.back(), static_cast<char>(Link)) << line;
+    for (const char* line : {"ahttps://a.b", "https://a_b.c", "https://a.b_", "\"www.a.b"}) EXPECT_EQ(StyleAll({line})[0].styles.back(), static_cast<char>(Text)) << line;
+    EXPECT_EQ(StyleAll({"_https://a.b_"})[0].styles, static_cast<char>(Hidden) + std::string(11, static_cast<char>(Link)) + static_cast<char>(Hidden));
+    EXPECT_EQ(StyleAll({"[ https://a.b"})[0].styles.back(), static_cast<char>(Link));
+    EXPECT_EQ(Render("a <b title=\"*x*\"> <!-- *y* --> <3"), "a <b title=\"*x*\"> <!-- *y* --> <3");
+}
+
+TEST(Text, T03_LinksAndImages) {
+    EXPECT_EQ(Render("[a](<b c> \"t (x\") [a]() [a](b 'c')"), "a@ a@ a@");
+    EXPECT_EQ(Render("[a [b](c) d](e)"), "[a b@ d](e)") << "no link inside a link";
+    EXPECT_EQ(Render("[![i](p.png)](u)"), "i@");
+    EXPECT_EQ(Render("[a `]` b](c)"), "a ] b@");
+    EXPECT_EQ(Render("*[a*](b)"), "*a*@");
+    EXPECT_EQ(Render("see [t](http://a_b_c/(x)) ![i](p.png)"), "see t@ @i");
+    for (const char* line : {"arr[0] (x)", "[a] x)", "[a]b(x)", "[a](x", "[a](b c)", "[a](b \"c)", "[a](<b)"}) EXPECT_EQ(Render(line), line);
+}
+
+TEST(Text, T04_RawLineShowsSource) {
+    for (const char* line : {"## **x** [a](b) #", "- [ ] `a`", "> [!NOTE]", "| a | b |", "---"})
+        EXPECT_EQ(Render(line, 0, 5, true), line);
+}
+
+TEST(Block, B01_Lists) {
+    EXPECT_EQ(Render("- a"), "@ a");
+    EXPECT_EQ(Render("  - [x] done"), "  @ done");
+    EXPECT_EQ(Render("- [-] a"), "@ [-] a") << "not standard";
+    EXPECT_EQ(Render("- [ ]"), "@ [ ]");
+    EXPECT_EQ(Render("1. [X] a"), "1. @ a");
+    EXPECT_EQ(Render("- > # a"), "@ @ @ a");
+    EXPECT_EQ(Render("-a"), "-a");
+    EXPECT_EQ(RenderAll({"text", "2. a", "- b"}), "text\n2. a\n@ b\n");
+}
+
+TEST(Block, B02_QuotesAndCallouts) {
+    EXPECT_EQ(Render("> > q"), "@ @ q");
+    for (const std::string name : {"NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"})
+        EXPECT_EQ(Render("> [!" + name + "]"), "@ @" + name);
+    EXPECT_EQ(Render("> [!note]"), "@ @note");
+    for (const char* plain : {"[!nope]", "[!INFO]", "[!NOTE] t"}) EXPECT_EQ(Render(std::string("> ") + plain), std::string("@ ") + plain);
+}
+
+TEST(Block, B03_CodeFence) {
+    int s = 0;
+    EXPECT_EQ(Render("````cpp\n", 0, 5, false, &s), "cpp\n");
+    EXPECT_EQ(Render("# **not** md\n", s, 6, false, &s), "# **not** md\n");
+    s = StateAfter("```\n", s, 7);
+    EXPECT_EQ(s & ModeMask, InFence) << "a shorter fence must not close";
+    s = StateAfter("~~~~\n", s, 8);
+    EXPECT_EQ(s & ModeMask, InFence) << "another character must not close";
+    EXPECT_EQ(Render("````\n", s, 9, false, &s), "\n");
+    EXPECT_EQ(s, None);
+}
+
+TEST(Block, B03_FenceInQuote) {
+    int s = 0;
+    EXPECT_EQ(Render("> ```cpp", 0, 5, false, &s), "@ cpp");
+    EXPECT_EQ(Render("> *a*", s, 6, false, &s), "@ *a*");
+    EXPECT_EQ(Render("*a*", s), "a") << "the code block ends with the quote";
+    EXPECT_EQ(Render("> ```", s, 7, false, &s), "@");
+    EXPECT_EQ(Render("> *a*", s), "@ a");
+}
+
+TEST(Block, B06_IndentedCode) {
+    EXPECT_TRUE(LastIsCode({"", "    *a*"}));
+    EXPECT_TRUE(LastIsCode({"", "\ta"}));
+    EXPECT_TRUE(LastIsCode({"# h", "    a"}));
+    EXPECT_FALSE(LastIsCode({"text", "    a"})) << "a paragraph goes on";
+    EXPECT_FALSE(LastIsCode({"- a", "", "    b"})) << "text of the list item";
+    EXPECT_FALSE(LastIsCode({"- a", "    - b", "        - c"}));
+    EXPECT_TRUE(LastIsCode({">     a"}));
+    EXPECT_FALSE(LastIsCode({"> a", ">     b"}));
+    EXPECT_TRUE(LastIsCode({"- a", "", "      b"}));
+    EXPECT_TRUE(LastIsCode({"- a", "", "b", "", "    c"})) << "after the list";
+}
+
+TEST(Block, B04_RuleAndFrontMatter) {
+    const int rule = StateAfter("---", 0, 5);
+    EXPECT_EQ(rule, IsRule);
+    EXPECT_EQ(StateAfter("next", rule, 6) & (ModeMask | IsRule), None);
+    const int front = StateAfter("---", 0, 0);
+    EXPECT_EQ(front, InFrontMatter);
+    EXPECT_EQ(StateAfter("---", front, 3), None);
+}
+
+TEST(Block, B05_UnfinishedSyntax) {
+    for (const char* line : {"", "\n", "\\", "[", "![", "*", "`", "|", ">", "- ", "1.", "- [", "[a](", "[a](<", "[a](b \"", "<!--", "<a", "<a@", "~", "http://", "www.", "\xEA", "a\xC2", "=", "> ", "- - -"})
+        for (const bool raw : {false, true})
+            for (const int prev : {0, int(InFence), int(InFrontMatter)}) Render(line, prev, 0, raw);  // Render checks the length
+}
+
+TEST(Block, B08_LineEndingsDoNotMatter) {
+    const std::vector<std::string> lines{"a *b", "c* [d]", "===", "", "- [x] e", "", "> [!NOTE]", "> f", "", "| g |", "|---|", "| h |", "",
+                                         "```cpp", "i", "```", "", "    j", "", "k\\", "l", "***", "[d]: u", "'t'"};
+    std::string document[2];
+    std::vector<std::string> ended[2];
+    for (const std::string& line : lines)
+        for (const int i : {0, 1}) {
+            ended[i].push_back(line + (i ? "\r\n" : "\n"));
+            document[i] += ended[i].back();
+        }
+    EXPECT_EQ(FindReferences(document[0]), FindReferences(document[1]));
+    const auto unix = StyleAll(ended[0], 0, 1, false, FindReferences(document[0]));
+    const auto windows = StyleAll(ended[1], 0, 1, false, FindReferences(document[1]));
+    for (size_t i = 0; i < lines.size(); ++i) {
+        EXPECT_EQ(windows[i].styles.substr(0, lines[i].size()), unix[i].styles.substr(0, lines[i].size())) << lines[i];
+        EXPECT_EQ(windows[i].state, unix[i].state) << lines[i];
+    }
+}
+
+TEST(Block, B05_LongLinesAreFast) {
+    const auto repeat = [](const char* s, int n) { std::string out; while (n--) out += s; return out; };
+    Render(repeat("[", 2000) + "a" + repeat("](u)", 2000));
+    FindReferences(repeat("[a", 5000) + repeat("]:", 5000));
+    for (const char* part : {"*", "*a", "a*", "_a ", "**a* ", "[", "[a](", "`", "` ``", "<", "<a ", "~", "\\", "www.", "http://a_ ", "_http://a_", "[http://"}) Render(repeat(part, 5000));
+}
+
+TEST(Table, G09_RowsAfterTheHeader) {
+    EXPECT_EQ(RenderAll({"| a |", "|---|", "| b |", "*c*", "", "| *d* |"}), "@ a @\n@@@@@\n@ b @\n*c*\n\n| d |\n");
+}
+
+TEST(Table, G01_SourceRowKeepsWidth) {
+    EXPECT_EQ(Render("| a | `x\\|y` |", InTable), "@ a @ `x\\|y` @");
+    EXPECT_EQ(Render("| `x|y` |", InTable), "@ `x@y` @");
+    EXPECT_EQ(Render("|---|:-:|", InTable), "@@@@@@@@@");
+}

@@ -1,0 +1,287 @@
+# NppInlineMarkdown
+
+[English](README.md) | 한국어
+
+별도 미리보기 창 없이 Notepad++ 편집창 안에서 마크다운을 바로 렌더링하는 플러그인입니다.
+커서가 있는 줄은 원문으로 보입니다. 숨겼던 기호(`**`, `` ` `` 등)가 흐리게 나타나고, 굵기, 기울임, 색은 그대로 남습니다.
+문서 내용은 바꾸지 않습니다.
+
+렌더링은 표준 규격인 [CommonMark](https://spec.commonmark.org/)와
+[GitHub Flavored Markdown](https://github.github.com/gfm/)(GFM)을 따릅니다. 규격에 없는 문법은 쓴 그대로 보입니다.
+
+![Notepad++에서 본 NppInlineMarkdown](dist/screenshot.ko.png)
+
+## 진행 상황
+
+`[x]` 구현됨 · `[-]` 일부만 됨 · `[ ]` 목표 후보 (순서와 채택 여부는 미정)
+
+### 현재 구현된 것
+
+**글자와 링크**
+
+- [x] 굵게, 기울임, 인라인 코드, `\*` 이스케이프. 강조 규칙은 CommonMark와 같음
+- [x] 링크와 그림: 주소를 숨기고 기호로 표시
+- [x] 참조 링크 `[글][이름]`, `[이름]`. 정의는 흐리게 표시
+- [x] 한 문단 안에서 여러 줄에 걸친 강조, 코드, 링크
+- [x] 주소: `<https://...>`, `https://...`, `www....`
+- [-] 취소선: 표와 큰 제목에서는 선을 긋고, 본문에서는 흐린 색으로만 표시
+- [-] HTML 태그와 주석: 숨기지 않고 흐리게 표시 (한 문단 안에서만)
+
+**블록**
+
+- [x] 제목 1~6단계: 기본은 글자 크기만 바뀌고, 색과 배경은 선택 사항
+- [x] 밑줄형 제목(`===`, `---`). 여러 줄로 된 것도 처리
+- [x] 글머리 목록 4단계 기호, 번호 목록, GitHub와 비슷한 체크박스로 보이는 할 일 목록 (`[ ]` `[x]`)
+- [x] 인용과 중첩 인용, 수평선, 머리말(front matter)
+- [x] 목록과 인용 안의 인용, 제목, 코드 블록. 들여쓰기 코드 블록
+- [x] GFM과 같은 표: 격자, 열 너비 맞춤, 정렬, 창 너비에 맞춘 줄바꿈
+- [-] 콜아웃 5종류: 첫 줄만 색을 입히고, 이어지는 줄은 일반 인용으로 표시
+- [-] 코드 블록: 배경과 언어 이름만 표시하고, 언어별 구문 강조는 없음
+
+**편집과 설정**
+
+- [x] 커서가 있는 줄과 선택한 줄은 원문으로 표시
+- [x] 문서 내용을 바꾸지 않음, 끄면 Notepad++의 원래 모습으로 복원
+- [x] Notepad++ 언어가 Markdown인 문서만 렌더링, 양쪽 창 지원
+- [x] 밝은 화면과 어두운 화면, 기호·색·제목 크기를 바꾸는 Custom 창과 `rendercustom.json`
+- [x] 동작 규정([docs/BEHAVIOR.ko.md](docs/BEHAVIOR.ko.md))과 1:1로 짝지은 자동 테스트
+
+### 앞으로 목표로 할 수 있는 것
+
+**1. 지금 구조에서 바로 넓힐 수 있는 것**
+
+- [ ] 메뉴의 켜기/끄기 상태를 재시작 후에도 유지
+- [ ] `< >` 없이 쓴 이메일 주소, `&amp;` 같은 문자 참조
+- [ ] 각주 `[^1]`
+- [ ] 콜아웃 본문 전체에 색 적용
+- [ ] 본문 취소선에 실제 선 긋기
+- [ ] 메뉴 명령에 기본 단축키 지정
+
+**2. 여러 줄을 함께 분석해야 하는 것**
+
+- [ ] HTML 블록, 빈 줄이 들어 있는 HTML 주석
+- [ ] 인용 안의 표, 목록 기호와 같은 줄에서 시작하는 표
+- [ ] 제목 단위 접기
+
+**3. 편집을 돕는 기능** (사용자가 실행할 때만 문서를 바꿈)
+
+- [ ] 할 일 목록을 눌러 완료 표시 전환
+- [ ] 링크를 눌러 열기, 문서 안 제목으로 이동
+- [ ] 표 원문의 열 간격 자동 정리
+- [ ] 제목 목록(목차) 창
+
+**4. 난도가 높은 것** (줄 높이나 외부 라이브러리 문제를 먼저 풀어야 함)
+
+- [ ] 코드 블록의 언어별 구문 강조
+- [ ] 그림을 편집창 안에 직접 표시
+- [ ] 수식(LaTeX)
+- [ ] Mermaid 다이어그램
+
+**5. 배포**
+
+- [ ] 32비트(x86)와 ARM64 빌드
+- [ ] 자동 빌드와 테스트(CI), 릴리스 파일 배포
+- [ ] Notepad++ 플러그인 관리자(Plugins Admin) 등록
+
+### 목표로 하지 않는 것 (초안)
+
+- 별도 미리보기 창: 편집창 안에서 바로 보여주는 것이 이 플러그인의 목적입니다.
+- 렌더링을 위해 문서 내용을 바꾸는 것
+- `==강조==`, `[-]` 할 일, `[[위키 링크]]`처럼 CommonMark와 GFM에 없는 문법
+
+## 기능
+
+- 제목, 굵게, 기울임, 취소선(흐리게 표시), 인라인 코드
+- 링크, 참조 링크, 그림(기호로 표시), 중첩 목록, 할 일 목록
+- 인용과 `> [!NOTE]` 같은 콜아웃
+- 열을 맞춰 격자로 그리는 표
+- 코드 블록, 수평선, 머리말(front matter)
+- 밝은 테마와 어두운 테마
+
+다음 두 가지가 모두 켜져 있을 때만 문서를 렌더링합니다.
+
+- Notepad++ **언어** 메뉴에서 문서의 언어가 Markdown (이름이 "Markdown"으로 시작하는 사용자 정의 언어)
+- **플러그인 > NppInlineMarkdown > Render Markdown inline**
+
+Notepad++에는 "Markdown (preinstalled)"이 들어 있고 `.md`와 `.markdown` 파일에 자동으로 선택됩니다.
+다른 파일은 **언어** 메뉴에서 직접 고르세요.
+
+## 제목
+
+제목은 단계가 내려갈수록 작아집니다. 1~6단계의 크기는 본문 글자의 180, 160, 145, 130, 115, 100%입니다.
+기본으로는 크기와 굵기만 바뀝니다. 단계별 글자 색과 배경은 설정에서 고를 수 있습니다(아래 "사용자 설정").
+배경 띠의 높이는 글자 높이와 같습니다. 한 줄에 들어가지 않는 큰 제목은 아래에 주석 줄을 하나 붙여 공간을 만들기 때문에
+본문 줄 간격과 문서 내용은 바뀌지 않고, 늘어난 줄에는 줄 번호도 없습니다. 띠는 그 두 줄의 가운데에, 글자는 띠의 가운데에 놓입니다.
+커서가 있거나 선택한 제목은 보통 크기의 원문으로 한 줄만 차지하고, 커서나 선택이 떠나면 공간이 다시 생깁니다.
+마우스로 누르면 버튼을 뗄 때 바뀌므로 끄는 동안에는 줄이 움직이지 않습니다.
+더블클릭하면 처음 누른 단어가, 세 번 누르면 그 줄이 선택됩니다.
+긴 제목은 창 너비에 들어가는 만큼만 커지고, 여러 줄로 넘어가는 제목은 보통 크기를 유지합니다.
+
+## 표
+
+커서나 선택 영역이 있는 행만 원문으로 보이고, 나머지는 렌더링된 채로 남습니다.
+테두리는 문서의 줄이 아니므로 줄 번호가 없습니다. 테두리를 누르면 커서가 다음과 같이 이동합니다.
+
+| 테두리 | 커서가 가는 곳 |
+|---|---|
+| 맨 위 | 머리글 행 |
+| 머리글 아래 | 구분 줄 (`\|---\|`) |
+| 본문 행 사이 | 아래쪽 행 |
+| 맨 아래 | 표 다음 줄 |
+
+표 다음 줄의 맨 앞에서 Backspace를 누르면 줄을 합치지 않고 마지막 행의 닫는 `|`를 지웁니다.
+표는 [GitHub Flavored Markdown 규격](https://github.github.com/gfm/#tables-extension-)을 따르므로 GitHub에서 보이는 모습과 같습니다.
+
+- 행의 맨 앞과 맨 뒤 `|`는 생략할 수 있습니다.
+- 열의 수는 머리글이 정합니다. 모자란 셀은 빈 셀로 그리고, 남는 셀은 보여주지 않습니다.
+- 표는 빈 줄이나 제목, 목록, 인용 같은 다른 블록이 시작될 때만 끝납니다. 표 바로 아래에 쓴 글자는 `|`가 없어도 다음 행이 됩니다.
+- `|`는 인라인 코드 안에서도 셀을 나눕니다. 셀 안에 쓰려면 `\|`로 적습니다.
+
+2000행이 넘는 표는 원문으로 둡니다.
+
+## 설치
+
+1. Notepad++를 닫습니다.
+2. `NppInlineMarkdown.dll`을 `<Notepad++>\plugins\NppInlineMarkdown\NppInlineMarkdown.dll`로 복사합니다.
+3. Notepad++를 시작하고 마크다운 파일을 엽니다.
+
+**플러그인 > NppInlineMarkdown** 메뉴에서 다음을 켜고 끕니다.
+
+- **Render Markdown inline**: 끄면 플러그인은 아무 일도 하지 않습니다. Notepad++의 원래 언어 강조를 포함해
+  플러그인이 없을 때와 똑같이 보입니다.
+- **Show source on caret line**: 커서가 있는 줄을 원문으로 표시합니다(기호가 나타나고 글자 모양은 유지).
+
+같은 메뉴의 **Custom...** 은 기호와 색을 고르는 창을 엽니다.
+
+64비트 Notepad++ 8.9.8.1에서 개발했습니다.
+
+## 사용자 설정
+
+**플러그인 > NppInlineMarkdown > Custom...** 에서 요소별 기호, 글자 색, 배경과 제목의 글자 크기를 바꿉니다.
+고른 값은 DLL 옆 `rendercustom.json`의 `custom` 부분에 바로 저장되고 편집창에 나타납니다.
+사용자 설정이 있는 항목에는 `*`가 붙습니다.
+
+기본 기호는 어느 글꼴에서나 제대로 보이도록 ASCII만 씁니다. 체크박스는 플러그인이 직접 그립니다(창에서는 **상자**).
+창에는 ASCII 기호가 먼저 나오고, 그다음에 현재 편집창 글꼴에 있는 유니코드 기호만 나옵니다.
+다른 글자도 한 글자라면 직접 입력할 수 있지만, 다른 글꼴로 그려지거나 빈 네모로 보일 수 있습니다.
+
+- **이 항목 초기화**: 그 항목을 `custom`에서 지웁니다.
+- **JSON에서 수정**: 항목의 현재 값을 `custom`에 쓰고 파일의 그 줄을 엽니다.
+
+창의 문구는 Windows 표시 언어가 한국어이면 한국어로, 그 밖에는 영어로 나옵니다.
+
+```json
+{
+  "custom": {
+    "link": { "color": "blue", "glyph": "→" }
+  }
+}
+```
+
+`custom`은 `elements`보다 우선합니다. 창은 `custom` 부분만 다시 씁니다.
+DLL이 있는 폴더에 쓰기 권한이 있어야 합니다.
+
+### 파일을 직접 고치기
+
+모양과 색의 기본값은 DLL에 내장된 [src/rendercustom.json](src/rendercustom.json)에서 옵니다.
+바꾸려면 `NppInlineMarkdown.dll` 옆에 `rendercustom.json`을 두고 바꿀 항목만 적습니다.
+
+```json
+{
+  "elements": {
+    "bullet1": { "glyph": "▶", "color": "#FF8800" },
+    "heading1": { "color": "red", "background": "red", "tint": 14 }
+  }
+}
+```
+
+- `color`, `background`: `#RRGGBB`, `colors`에 있는 이름(`light`와 `dark` 값), 또는 `fg`, `bg`, `dim`
+- `tint`: `background`를 편집창 배경에 섞는 세기 (0~100, 기본값 100)
+- `scale`: 제목의 글자 크기, 퍼센트 (100~200, 기본값 100)
+- `glyph`: 대신 보여줄 모양, 한 글자. 문서 인코딩으로 나타낼 수 없으면 `fallback`을 씁니다.
+  `taskUnchecked`와 `taskChecked`에서 `box`는 체크박스를 그립니다(기본값).
+
+탭을 바꾸거나 파일을 저장하면 설정 파일을 다시 읽습니다. JSON이 잘못되어 있으면 기본값을 씁니다.
+
+## 빌드
+
+CMake 3.20 이상과 C++ 워크로드가 설치된 Visual Studio가 필요합니다.
+
+```powershell
+cmake -S . -B build -A x64
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+### 소스 구조
+
+파일 이름의 앞부분은 묶음, 뒷부분은 단위(`_text`, `_heading`, `_table`)입니다.
+네임스페이스 이름은 묶음 이름과 같습니다. 예를 들어 제목을 고치려면 `*_heading.cpp`를 봅니다.
+
+| 단위 | 문법 분석 `markdown` | 편집창 적용 `view` | 덧그리기 `overlay` |
+|---|---|---|---|
+| 공통 | `markdown.cpp` | `view.cpp` | `overlay.cpp` |
+| 본문 글자 | `markdown_text.cpp` | `view_text.cpp` | `overlay_text.cpp` |
+| 제목 | `markdown_heading.cpp` | `view_heading.cpp` | `overlay_heading.cpp` |
+| 표 | `markdown_table.cpp` | - | `overlay_table.cpp` |
+| 체크박스 | `markdown.cpp` | `view_text.cpp` | `overlay_checkbox.cpp` |
+| 수평선 | `markdown.cpp` | `view_rule.cpp` | - |
+
+| 파일 | 네임스페이스 | 역할 |
+|---|---|---|
+| `markdown.cpp` | `markdown`, `markdown::block` | 블록 문법: 머리말, 코드 블록, 인용, 콜아웃, 수평선, 목록 |
+| `markdown_text.cpp` | `markdown`, `markdown::text` | 굵게, 기울임, 취소선, 인라인 코드, 링크, 그림, 주소 |
+| `markdown_link.cpp` | `markdown` | 링크를 이루는 주소, 제목, 이름, 참조 정의 |
+| `markdown_lines.cpp` | `markdown` | 문단의 줄들을 이어 붙이고, 참조 정의를 모음 |
+| `markdown_heading.cpp` | `markdown` | 제목 줄 |
+| `markdown_table.cpp` | `markdown` | 표의 원문 줄 |
+| `markdown_internal.h` | `markdown` | 문법 분석 파일끼리만 쓰는 선언 |
+| `table.cpp` | `table`, `table::row` | 표의 셀과 정렬 구조 분석 |
+| `view.cpp` | `view` | 커서와 선택 상태, 공통 옵션 |
+| `view_text.cpp` | `view` | 색, 글꼴 모양, 기호 스타일 |
+| `view_heading.cpp` | `view` | 큰 제목이 들어갈 공간 |
+| `view_rule.cpp` | `view` | 수평선 |
+| `overlay.cpp` | `overlay`, `overlay::window` | 투명 창, 갱신, 마우스와 키 처리 |
+| `overlay_text.cpp` | `overlay`, `overlay::text` | 글자 배치와 그리기, 좌표를 원문 위치로 변환 |
+| `overlay_heading.cpp` | `overlay` | 큰 제목 그리기 |
+| `overlay_table.cpp` | `overlay`, `overlay::grid` | 표 격자 그리기, 열 너비 |
+| `overlay_checkbox.cpp` | `overlay` | 할 일 목록의 체크박스 그리기 |
+| `theme.cpp` | `theme`, `theme::json` | 색, 기호, 크기 값과 JSON 해석 |
+| `settings.cpp` | `settings`, `settings::file` | `rendercustom.json` 파일 읽기와 쓰기 |
+| `rendercustom.json` | - | DLL에 내장되는 기본값 |
+| `custom_dialog.cpp` | `custom`, `custom::dialog` | Custom 창 |
+| `custom_items.cpp` | `custom`, `custom::items` | Custom 창의 항목과 기호 후보 |
+| `language.cpp` | `language`, `language::menu` | 문서의 언어가 Markdown인지 확인, 끌 때 Notepad++의 원래 언어 강조로 되돌리기 |
+| `plugin.cpp` | `plugin` | Notepad++ 연결: 내보내는 함수, 메뉴, 알림 처리 |
+
+`markdown`, `table`, `theme`은 Scintilla에 의존하지 않아 `test`에서 따로 시험합니다.
+
+### 동작 규정과 테스트
+
+플러그인이 지켜야 하는 동작은 [docs/BEHAVIOR.ko.md](docs/BEHAVIOR.ko.md)에 번호로 정리되어 있고, 규정마다 같은 번호의
+[GoogleTest](https://github.com/google/googletest) 테스트가 있습니다. 동작을 고치면 영어판과 한국어판의 규정, 테스트를 함께 고칩니다.
+
+```powershell
+pwsh test/run_tests.ps1 -NppExe "C:/Program Files/Notepad++/notepad++.exe"
+```
+
+| 파일 | 확인하는 것 |
+|---|---|
+| `test/markdown_test.cpp`, `table_test.cpp`, `theme_test.cpp` | 문법 분석, 표 구조, 설정 (Notepad++ 없이 실행) |
+| `test/notepad_test.cpp` | 임시 폴더에 복사한 실제 Notepad++에서의 동작 |
+| `test/notepad.cpp` | Notepad++를 실행하고 조작하는 도구 |
+| `test/spec_test.cpp` | 규정과 테스트가 빠짐없이 짝을 이루는지, 영어판과 한국어판의 규정 목록이 같은지 |
+
+GoogleTest는 처음 구성할 때 내려받으며 플러그인 DLL에는 들어가지 않습니다. `-DBUILD_TESTING=OFF`로 테스트를 뺄 수 있습니다.
+
+## 감사의 말
+
+[render-markdown.nvim](https://github.com/MeanderingProgrammer/render-markdown.nvim)
+(MIT, Copyright (c) 2024 Vlad)에서 영감을 받았습니다. 독립된 프로젝트이며 원작자나 Notepad++ 프로젝트와
+관계가 없고 그들의 보증을 받지 않았습니다.
+
+## 라이선스
+
+Copyright (C) 2026 NppInlineMarkdown contributors
+
+GPL-3.0-or-later. [LICENSE](LICENSE)와 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)를 참고하세요.

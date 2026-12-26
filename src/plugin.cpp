@@ -1,0 +1,285 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Connection to Notepad++: exported functions, menu, notifications
+#include <windows.h>
+#include <tchar.h>
+
+#include <algorithm>
+#include <string>
+
+#include "PluginInterface.h"
+#include "custom_dialog.h"
+#include "language.h"
+#include "markdown.h"
+#include "overlay.h"
+#include "settings.h"
+#include "view.h"
+
+namespace plugin {
+
+NppData g_npp;
+view::View g_views[2];
+overlay::Overlay g_overlays[2];
+constexpr Sci_Position kMaxFullStyle = 10000;  // longer documents are processed step by step, starting with the visible part
+HINSTANCE g_instance = nullptr;
+
+void ToggleEnabled();
+void ToggleReveal();
+void ShowCustom();
+FuncItem g_items[3];
+
+void LoadTheme() {
+    if (settings::Load(view::g_options.theme)) return;
+    SendMessage(g_npp._nppHandle, NPPM_SETSTATUSBAR, STATUSBAR_DOC_TYPE,
+                reinterpret_cast<LPARAM>(L"rendercustom.json: invalid JSON, using defaults"));
+}
+
+// Both views of a document share its heading space, so only the caret of the view used last counts.
+bool OwnsHeadings(int i) {
+    static int last = 0;
+    for (int k = 0; k < 2; ++k)
+        if (g_views[k](SCI_GETFOCUS)) last = k;
+    return i == last || !g_views[1 - i].active || g_views[0](SCI_GETDOCPOINTER) != g_views[1](SCI_GETDOCPOINTER);
+}
+
+void Refresh() {
+    LoadTheme();  // saving rendercustom.json takes effect at once
+    for (size_t i = 0; i < view::g_options.headingScales.size(); ++i)
+        view::g_options.headingScales[i] = view::g_options.theme.Scale("heading" + std::to_string(i + 1));
+    for (int i = 0; i < 2; ++i) {
+        view::View& v = g_views[i];
+        const bool was = v.active;
+        // Render only while the language is Markdown and the menu option is on.
+        const bool markdown = language::IsMarkdown(g_npp._nppHandle, i);
+        v.active = view::g_options.enabled && markdown;
+        if (!v.active) {
+            g_overlays[i].SetActive(false, 0);
+            // Annotations made while it was on stay in the document, so clear them also in tabs that are shown later.
+            if (was || markdown) {
+                v(SCI_EOLANNOTATIONCLEARALL);
+                view::UpdateHeadings(v, 0, v(SCI_GETLINECOUNT) - 1);
+            }
+            if (was) {
+                v(SCI_EOLANNOTATIONSETVISIBLE, EOLANNOTATION_HIDDEN);
+                v(SCI_ANNOTATIONSETVISIBLE, v.annotations);
+            }
+            continue;
+        }
+        if (!was) v.annotations = v(SCI_ANNOTATIONGETVISIBLE);
+        if (v(SCI_ANNOTATIONGETVISIBLE) == ANNOTATION_HIDDEN) v(SCI_ANNOTATIONSETVISIBLE, ANNOTATION_STANDARD);
+        view::ReadSelection(v);
+        v.referencesOld = true;
+        v(SCI_SETILEXER, 0, 0);  // container lexer: from here on we do the styling in SCN_STYLENEEDED
+        view::DefineStyles(v);
+        g_overlays[i].SetHeadingScales(view::g_options.headingScales);
+        const auto drawn = [](const char* element) { return view::g_options.theme.Glyph(element) == theme::Theme::kBox; };
+        g_overlays[i].SetCheckboxes(drawn("taskUnchecked"), drawn("taskChecked"));
+        g_overlays[i].SetActive(true, static_cast<COLORREF>(v(SCI_STYLEGETFORE, markdown::TableLineA)));
+        for (int level = 1; level <= 6; ++level)
+            v.headingSpace[static_cast<size_t>(level - 1)] = g_overlays[i].NeedsHeadingSpace(level);
+        v(SCI_EOLANNOTATIONCLEARALL);  // redraw with the changed horizontal rule shape
+        v(SCI_STARTSTYLING, 0);  // mark everything as unstyled, and restyle only up to the visible range
+        // If possible, make the heading space for the whole document in advance so that lines do not shift when scrolling up.
+        const auto lines = v(SCI_GETLINECOUNT);
+        if (lines <= kMaxFullStyle) {
+            v(SCI_COLOURISE, 0, -1);
+            if (OwnsHeadings(i)) view::UpdateHeadings(v, 0, lines - 1);
+        }
+        InvalidateRect(v.hwnd, nullptr, FALSE);
+    }
+}
+
+bool UpdateReferences(int i) {
+    if (!view::UpdateReferences(g_views[i])) return false;
+    g_overlays[i].SetReferences(g_views[i].references);
+    return true;
+}
+
+// Put off while a mouse button is down, and done in OnMouseSettled.
+void UpdateHeadingSpace(int i) {
+    if (OwnsHeadings(i) && !g_overlays[i].IsMouseBusy()) view::UpdateVisibleHeadings(g_views[i]);
+}
+
+void OnMouseSettled(HWND editor) {
+    for (int i = 0; i < 2; ++i)
+        if (g_views[i].hwnd == editor && g_views[i].active) UpdateHeadingSpace(i);
+}
+
+void OnSelectionChanged(view::View& v) {
+    const view::View old = v;
+    view::ReadSelection(v);
+    if (v.caretLine == old.caretLine && v.selFirst == old.selFirst && v.selLast == old.selLast) return;
+    // Restyle only those styled lines whose display changed, and put the end of styling back where it was.
+    const auto styled = v(SCI_GETENDSTYLED);
+    const auto styledLine = v(SCI_LINEFROMPOSITION, styled);
+    Sci_Position touched = -1;
+    const auto restyle = [&](Sci_Position first, Sci_Position last) {
+        const auto changed = [&](Sci_Position l) { return view::IsRaw(old, l) != view::IsRaw(v, l); };
+        for (auto l = std::max<Sci_Position>(first, 0); l <= last; ++l) {
+            if (!changed(l)) continue;
+            const auto from = l;
+            while (l < last && changed(l + 1)) ++l;
+            touched = std::max(touched, l);
+            if (from < styledLine) view::StyleLines(v, from, std::min(l, styledLine - 1));
+        }
+    };
+    const auto lastLine = v(SCI_GETLINECOUNT) - 1;
+    restyle(old.selFirst, std::min<Sci_Position>(old.selLast, lastLine));
+    restyle(v.selFirst, v.selLast);
+    restyle(old.caretLine, std::min<Sci_Position>(old.caretLine, lastLine));
+    restyle(v.caretLine, v.caretLine);
+    if (touched < 0) return;
+    // Leave the last line to be restyled from its start, including when everything up to the last line is already styled.
+    v(SCI_STARTSTYLING, touched >= styledLine ? v(SCI_POSITIONFROMLINE, styledLine) : styled);
+    // Do not leave hidden characters in selected lines that are off screen either.
+    if (v.selLast >= styledLine) v(SCI_COLOURISE, v(SCI_GETENDSTYLED), v(SCI_GETLINEENDPOSITION, v.selLast));
+    InvalidateRect(v.hwnd, nullptr, FALSE);
+}
+
+void SetCheck(int item, bool on) {
+    SendMessage(g_npp._nppHandle, NPPM_SETMENUITEMCHECK, g_items[item]._cmdID, on);
+}
+void ToggleEnabled() {
+    view::g_options.enabled = !view::g_options.enabled;
+    SetCheck(0, view::g_options.enabled);
+    const bool was[] = {g_views[0].active, g_views[1].active};
+    Refresh();
+    // When turned off, restore the look without the plugin.
+    if (view::g_options.enabled) return;
+    for (int i = 0; i < 2; ++i)
+        if (was[i]) language::Restore(g_npp._nppHandle, i);
+}
+void ToggleReveal() {
+    view::g_options.revealCaret = !view::g_options.revealCaret;
+    SetCheck(1, view::g_options.revealCaret);
+    Refresh();
+}
+
+bool SaveCustom(HWND owner, const std::string& element, const std::vector<theme::Change>& changes) {
+    if (!settings::SaveCustom(owner, element, changes)) return false;
+    Refresh();
+    return true;
+}
+
+// Opens the settings file and goes to the given item in the custom section.
+void OpenThemeFile(const std::string& element) {
+    const std::wstring path = settings::Path();
+    if (!SendMessage(g_npp._nppHandle, NPPM_DOOPEN, 0, reinterpret_cast<LPARAM>(path.c_str()))) return;
+    int which = 0;
+    SendMessage(g_npp._nppHandle, NPPM_GETCURRENTSCINTILLA, 0, reinterpret_cast<LPARAM>(&which));
+    const view::View& v = g_views[which == 1];
+    // If the tab was already open, load what was just saved. If it has unsaved edits, let Notepad++ ask.
+    if (!v(SCI_GETMODIFY)) SendMessage(g_npp._nppHandle, NPPM_RELOADFILE, FALSE, reinterpret_cast<LPARAM>(path.c_str()));
+    std::string text(static_cast<size_t>(v(SCI_GETLENGTH)) + 1, '\0');
+    v(SCI_GETTEXT, text.size(), reinterpret_cast<sptr_t>(text.data()));
+    text.pop_back();
+    const size_t at = theme::FindCustom(text, element);
+    if (at != std::string::npos) {
+        v(SCI_GOTOPOS, at);
+        v(SCI_SCROLLCARET);
+    }
+    SetFocus(v.hwnd);
+}
+
+void ShowCustom() {
+    LoadTheme();
+    int which = 0;
+    SendMessage(g_npp._nppHandle, NPPM_GETCURRENTSCINTILLA, 0, reinterpret_cast<LPARAM>(&which));
+    const view::View& v = g_views[which == 1];
+    custom::Host host;
+    host.npp = g_npp._nppHandle;
+    host.instance = g_instance;
+    host.theme = &view::g_options.theme;
+    host.fg = static_cast<COLORREF>(v(SCI_STYLEGETFORE, STYLE_DEFAULT));
+    host.bg = static_cast<COLORREF>(v(SCI_STYLEGETBACK, STYLE_DEFAULT));
+    host.dark = view::IsDark(host.bg);
+    char font[LF_FACESIZE * 4] = {};
+    wchar_t face[LF_FACESIZE] = {};
+    v(SCI_STYLEGETFONT, STYLE_DEFAULT, reinterpret_cast<sptr_t>(font));
+    MultiByteToWideChar(CP_UTF8, 0, font, -1, face, LF_FACESIZE);
+    host.font = face;
+    host.save = SaveCustom;
+    const std::string element = custom::Show(host);
+    if (!element.empty()) OpenThemeFile(element);
+}
+
+extern "C" __declspec(dllexport) void setInfo(NppData data) {
+    g_npp = data;
+    const HWND handles[] = {data._scintillaMainHandle, data._scintillaSecondHandle};
+    for (int i = 0; i < 2; ++i) {
+        g_views[i].hwnd = handles[i];
+        g_views[i].fn = reinterpret_cast<SciFnDirect>(SendMessage(handles[i], SCI_GETDIRECTFUNCTION, 0, 0));
+        g_views[i].ptr = SendMessage(handles[i], SCI_GETDIRECTPOINTER, 0, 0);
+    }
+    wcscpy_s(g_items[0]._itemName, L"Render Markdown inline");
+    g_items[0]._pFunc = ToggleEnabled;
+    g_items[0]._init2Check = true;
+    wcscpy_s(g_items[1]._itemName, L"Show source on caret line");
+    g_items[1]._pFunc = ToggleReveal;
+    g_items[1]._init2Check = true;
+    wcscpy_s(g_items[2]._itemName, L"Custom...");
+    g_items[2]._pFunc = ShowCustom;
+}
+
+extern "C" __declspec(dllexport) const wchar_t* getName() { return L"NppInlineMarkdown"; }
+
+extern "C" __declspec(dllexport) FuncItem* getFuncsArray(int* count) {
+    *count = 3;
+    return g_items;
+}
+
+extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
+    if (n->nmhdr.hwndFrom == g_npp._nppHandle) {
+        switch (n->nmhdr.code) {
+        case NPPN_READY:
+            for (int i = 0; i < 2; ++i) g_overlays[i].Attach(g_views[i].hwnd, g_views[i].fn, g_views[i].ptr, OnMouseSettled);
+            Refresh();
+            break;
+        case NPPN_BUFFERACTIVATED:
+        case NPPN_LANGCHANGED:
+        case NPPN_WORDSTYLESUPDATED:
+        case NPPN_DARKMODECHANGED:
+        case NPPN_FILESAVED:
+        case NPPN_FILERENAMED:
+            Refresh();
+            break;
+        case NPPN_FILECLOSED:
+            language::Forget(n->nmhdr.idFrom);
+            break;
+        }
+        return;
+    }
+    if (n->nmhdr.code == SCN_MODIFIED && (n->modificationType & (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT)))
+        for (int i = 0; i < 2; ++i) {
+            g_overlays[i].Invalidate();
+            g_views[i].referencesOld = true;
+        }
+    for (view::View& v : g_views) {
+        if (n->nmhdr.hwndFrom != v.hwnd || !v.active) continue;
+        if (n->nmhdr.code == SCN_STYLENEEDED) {
+            // A new or removed reference definition can change any line above.
+            const bool all = UpdateReferences(static_cast<int>(&v - g_views));
+            view::StyleLines(v, all ? 0 : v(SCI_LINEFROMPOSITION, v(SCI_GETENDSTYLED)), v(SCI_LINEFROMPOSITION, n->position));
+        } else if (n->nmhdr.code == SCN_UPDATEUI) {
+            if (UpdateReferences(static_cast<int>(&v - g_views))) {
+                v(SCI_STARTSTYLING, 0);
+                InvalidateRect(v.hwnd, nullptr, FALSE);
+            }
+            OnSelectionChanged(v);
+            view::UpdateRules(v);
+            UpdateHeadingSpace(static_cast<int>(&v - g_views));
+        }
+    }
+}
+
+extern "C" __declspec(dllexport) LRESULT messageProc(UINT, WPARAM, LPARAM) { return TRUE; }
+extern "C" __declspec(dllexport) BOOL isUnicode() { return TRUE; }
+
+}  // namespace plugin
+
+BOOL APIENTRY DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        plugin::g_instance = instance;
+        settings::Init(instance);
+    }
+    return TRUE;
+}
