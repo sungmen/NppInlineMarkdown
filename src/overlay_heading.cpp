@@ -5,15 +5,9 @@
 
 #include "markdown.h"
 #include "overlay.h"
+#include "space.h"
 
 namespace overlay {
-
-bool Overlay::HasHeadingSpace(SciFnDirect fn, sptr_t ptr, Sci_Position line) {
-    char text[8] = {};
-    if (fn(ptr, SCI_ANNOTATIONGETTEXT, line, 0) != static_cast<sptr_t>(sizeof kHeadingSpace - 1)) return false;
-    fn(ptr, SCI_ANNOTATIONGETTEXT, line, reinterpret_cast<sptr_t>(text));
-    return std::string_view(text) == kHeadingSpace;
-}
 
 Overlay::Ink Overlay::HeadingInk(int level) const {
     constexpr wchar_t sample[] = L"제힣lg";  // characters that reach far up and down
@@ -42,7 +36,7 @@ bool Overlay::LayoutHeading(Sci_Position line) {
     if (IsSource(line) || !Sci(SCI_GETLINEVISIBLE, line) || Sci(SCI_WRAPCOUNT, line) != 1 ||
         !Sci(SCI_ANNOTATIONGETVISIBLE))
         return false;
-    const bool spaced = HasHeadingSpace(fn_, ptr_, line);
+    const bool spaced = space::Rows(fn_, ptr_, line) == 1;
 
     const std::string text = LineText(line);
     std::string styles;

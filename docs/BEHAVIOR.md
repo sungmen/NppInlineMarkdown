@@ -99,6 +99,32 @@ Tables follow the [GitHub Flavored Markdown spec](https://github.github.com/gfm/
 | G-09 | A table ends only at a blank line or where another block starts (heading, quote, list, code block, horizontal rule, HTML). A line of text without any `\|` is a row too. In a list, a table ends where the list does. | Unit, Real |
 | G-10 | A table can be inside a quote or a list item, also when it starts on the line of the list mark. The marks of the quote or list stay visible to the left of the grid. The table ends with the quote or list item. | Unit, Real |
 
+## Diagrams (D)
+
+Diagrams are drawn by [Mermaid](https://mermaid.js.org/), which is part of the DLL, in a hidden Microsoft Edge WebView2.
+
+| No. | Rule | Check |
+|---|---|---|
+| D-01 | A code block whose language is `mermaid` is shown as its diagram. As on GitHub, the case of the name does not matter, more words can follow it, and the block can be in a quote or list. A block without a closing mark stays code. | Unit, Real |
+| D-02 | A diagram taller than its code gets empty rows below the block. They are only on screen, not in the document. | Real |
+| D-03 | While the caret or the selection is in the block, its code is shown. The rows below stay, so the text after it does not move. When the caret leaves, the changed diagram appears. | Real |
+| D-04 | Clicking a diagram moves the caret into its code. | Real |
+| D-05 | If the diagram is not valid, the code is shown without empty rows. | Real |
+| D-06 | A diagram wider than the window is made to fit, and follows the size of the window. | Real |
+| D-07 | A diagram cannot load anything from the network or run a script. | Real |
+| D-08 | The browser starts only when a diagram is shown for the first time, and ends with Notepad++. | Real |
+
+## Images (I)
+
+| No. | Rule | Check |
+|---|---|---|
+| I-01 | An image that is alone on a line of text is shown there if its address is a file relative to the document. The line can be in a quote or list, and the image can be in a link. An image between other text, in a heading or in a table is shown as a symbol (T-03). | Unit, Real |
+| I-02 | The image takes empty rows below its line, which are only on screen. While the caret is on the line, its source is shown and the image stays below it, so the text after it does not move. | Real |
+| I-03 | An image with a web address is never loaded, so opening a document contacts no server. If the file is missing or cannot be read, the symbol is shown without empty rows. | Real |
+| I-04 | An image wider than the window is made to fit, and follows the size of the window. | Real |
+| I-05 | Clicking an image moves the caret to its line. Double-clicking it opens its address, or that of the link around it (T-14). | Real |
+| I-06 | When the file changes, the new image appears the next time the editor is drawn. | Real |
+
 ## Settings (S)
 
 | No. | Rule | Check |

@@ -21,6 +21,7 @@
 
 - [x] 굵게, 기울임, 인라인 코드, `\*` 이스케이프. 강조 규칙은 CommonMark와 같음
 - [x] 링크와 그림: 주소를 숨기고 기호로 표시
+- [-] 문서 옆에 있는 그림 파일은 한 줄에 혼자 있으면 그림으로 표시. 글 사이의 그림, 웹 그림, SVG는 기호로 표시
 - [x] 참조 링크 `[글][이름]`, `[이름]`. 정의는 흐리게 표시
 - [x] 한 문단 안에서 여러 줄에 걸친 강조, 코드, 링크
 - [x] 주소: `<https://...>`, `https://...`, `www....`, `me@example.com` 같은 이메일 주소
@@ -40,6 +41,7 @@
 - [x] 마크다운을 해석하지 않는 HTML 블록, 빈 줄이 들어 있는 주석
 - [x] GFM과 같은 표: 격자, 열 너비 맞춤, 정렬, 창 너비에 맞춘 줄바꿈. 인용과 목록 안에서도 표시
 - [x] 콜아웃 5종류: 막대를 종류별 색으로 표시
+- [x] Mermaid 다이어그램(` ```mermaid `). 인터넷 연결 없이 그림
 - [-] 코드 블록: 배경과 언어 이름만 표시하고, 언어별 구문 강조는 없음
 
 **편집과 설정**
@@ -69,9 +71,7 @@
 **3. 난도가 높은 것** (줄 높이나 외부 라이브러리 문제를 먼저 풀어야 함)
 
 - [ ] 코드 블록의 언어별 구문 강조
-- [ ] 그림을 편집창 안에 직접 표시
 - [ ] 수식(LaTeX)을 식 모양으로 그리기
-- [ ] Mermaid 다이어그램
 
 **4. 배포**
 
@@ -88,7 +88,7 @@
 ## 기능
 
 - 제목, 굵게, 기울임, 취소선(흐리게 표시), 인라인 코드
-- 링크, 참조 링크, 그림(기호로 표시), 중첩 목록, 할 일 목록
+- 링크, 참조 링크, 그림, Mermaid 다이어그램, 중첩 목록, 할 일 목록
 - 인용과 `> [!NOTE]` 같은 콜아웃
 - 열을 맞춰 격자로 그리는 표
 - 코드 블록, 수평선, 머리말(front matter)
@@ -135,6 +135,18 @@ Notepad++에는 "Markdown (preinstalled)"이 들어 있고 `.md`와 `.markdown` 
 - 표는 인용문이나 목록 항목 안에 있을 수 있습니다. 인용문과 목록의 기호는 격자 왼쪽에 그대로 보입니다.
 
 2000행이 넘는 표는 원문으로 둡니다.
+
+## 다이어그램과 그림
+
+` ```mermaid ` 코드 블록은 다이어그램으로 보이고, 한 줄에 혼자 있는 그림은 그 자리에 보입니다. 누르면 원문이 나타나고 커서가 떠나면
+다시 그림이 됩니다. 그림 파일은 원문이 보일 때도 그 아래에 남습니다. 둘 다 창 너비에 맞게 줄이며, 필요한 빈 행은 화면에만 있고 줄 번호가 없습니다.
+
+- **다이어그램**에는 Windows 11에 들어 있는 Microsoft Edge WebView2가 필요합니다. 없거나 다이어그램 문법이 틀리면 코드가 보입니다.
+  [Mermaid](https://mermaid.js.org/)는 DLL에 들어 있고, 다이어그램은 아무것도 불러오거나 스크립트를 실행할 수 없습니다.
+  숨겨진 브라우저는 첫 다이어그램과 함께 시작해 메모리를 약 70~140MB 쓰고, 1분 동안 새로 그린 다이어그램이 없으면 끝납니다.
+  브라우저 파일은 Notepad++가 플러그인에 정해 준 폴더(`plugins\Config`)의 `NppInlineMarkdown\WebView2`에 있습니다.
+- **그림**은 저장된 문서를 기준으로 한 상대 주소의 파일이어야 하고, PNG, JPEG, GIF(첫 장면만), BMP처럼 Windows가 읽을 수 있는 형식이어야 합니다.
+  웹 그림은 불러오지 않으므로 문서를 열어도 어떤 서버에도 접속하지 않습니다.
 
 ## 체크박스와 링크
 
@@ -227,7 +239,7 @@ DLL이 있는 폴더에 쓰기 권한이 있어야 합니다.
 
 ## 빌드
 
-CMake 3.20 이상과 C++ 워크로드가 설치된 Visual Studio가 필요합니다.
+CMake 3.20 이상과 C++ 워크로드가 설치된 Visual Studio가 필요합니다. WebView2 SDK는 처음 구성할 때 내려받습니다.
 
 ```powershell
 cmake -S . -B build -A x64
@@ -244,9 +256,10 @@ ctest --test-dir build -C Release --output-on-failure
 |---|---|---|---|
 | 공통 | `markdown.cpp` | `view.cpp` | `overlay.cpp` |
 | 본문 글자 | `markdown_text.cpp` | `view_text.cpp` | `overlay_text.cpp` |
-| 제목 | `markdown_heading.cpp` | `view_heading.cpp` | `overlay_heading.cpp` |
+| 제목 | `markdown_heading.cpp` | `view_space.cpp` | `overlay_heading.cpp` |
 | 표 | `markdown_table.cpp` | - | `overlay_table.cpp` |
 | 체크박스 | `markdown.cpp` | `view_text.cpp` | `overlay_checkbox.cpp` |
+| 다이어그램, 그림 | `markdown_fence.cpp`, `markdown_image.cpp` | `view_space.cpp` | `overlay_picture.cpp` |
 | 접기 | `markdown_heading.cpp` | `view_fold.cpp` | - |
 | 수평선 | `markdown.cpp` | `view_rule.cpp` | - |
 
@@ -257,6 +270,8 @@ ctest --test-dir build -C Release --output-on-failure
 | `markdown_link.cpp` | `markdown` | 링크를 이루는 주소, 제목, 이름, 참조 정의 |
 | `markdown_lines.cpp` | `markdown` | 문단의 줄들을 이어 붙이고, 참조 정의를 모음 |
 | `markdown_heading.cpp` | `markdown` | 제목 줄 |
+| `markdown_fence.cpp` | `markdown` | 코드 블록 전체와 그 언어 찾기 |
+| `markdown_image.cpp` | `markdown` | 한 줄에 혼자 있는 그림 찾기 |
 | `markdown_table.cpp` | `markdown` | 표의 원문 줄 |
 | `markdown_internal.h` | `markdown` | 문법 분석 파일끼리만 쓰는 선언 |
 | `markdown_html.cpp` | `markdown` | HTML 블록의 줄 |
@@ -265,7 +280,8 @@ ctest --test-dir build -C Release --output-on-failure
 | `table.cpp` | `table`, `table::row` | 표의 셀과 정렬 구조 분석 |
 | `view.cpp` | `view` | 커서와 선택 상태, 공통 옵션 |
 | `view_text.cpp` | `view` | 색, 글꼴 모양, 기호 스타일 |
-| `view_heading.cpp` | `view` | 큰 제목이 들어갈 공간 |
+| `view_space.cpp` | `view` | 큰 제목, 다이어그램, 그림이 들어갈 빈 행 |
+| `space.h` | `space` | 그 빈 행을 만드는 주석(annotation) |
 | `view_fold.cpp` | `view` | 제목 단위 접기 |
 | `view_rule.cpp` | `view` | 수평선 |
 | `overlay.cpp` | `overlay`, `overlay::window` | 투명 창, 갱신, 마우스와 키 처리 |
@@ -273,6 +289,10 @@ ctest --test-dir build -C Release --output-on-failure
 | `overlay_heading.cpp` | `overlay` | 큰 제목 그리기 |
 | `overlay_table.cpp` | `overlay`, `overlay::grid` | 표 격자 그리기, 열 너비 |
 | `overlay_checkbox.cpp` | `overlay` | 할 일 목록의 체크박스 그리기 |
+| `overlay_picture.cpp` | `overlay` | 다이어그램과 그림 그리기 |
+| `picture.cpp` | `picture` | 그림 읽기, 다이어그램과 그림을 보관하기 |
+| `mermaid.cpp`, `mermaid.html` | `mermaid` | 숨겨진 브라우저에서 Mermaid 실행 |
+| `image.cpp` | `image` | 그림 파일을 다른 스레드에서 읽기 |
 | `theme.cpp` | `theme`, `theme::json` | 색, 기호, 크기 값과 JSON 해석 |
 | `settings.cpp` | `settings`, `settings::file` | `rendercustom.json` 파일 읽기와 쓰기 |
 | `rendercustom.json` | - | DLL에 내장되는 기본값 |

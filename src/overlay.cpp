@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Overlay window: creation, updates, mouse and key handling. What it draws is in overlay_text/heading/table/checkbox.cpp.
+// Overlay window: creation, updates, mouse and key handling. What it draws is in overlay_text/heading/table/checkbox/picture.cpp.
 #include "overlay.h"
 
 #include <commctrl.h>
@@ -15,7 +15,6 @@ namespace overlay {
 
 namespace window {
 
-constexpr UINT_PTR kSettleTimer = 0x4D4B;  // a value that does not clash with the numbers Scintilla uses
 constexpr int kUrlIndicator = 8;           // URL_INDIC, with which Notepad++ marks the addresses that it opens itself
 constexpr wchar_t kOverlayClass[] = L"NppInlineMarkdownTable";
 
@@ -43,11 +42,6 @@ void Overlay::SetActive(bool active, COLORREF line) {
     lineColor_ = line;
     Reset();  // the font and colors may have changed
     if (!active && overlay_) ShowWindow(overlay_, SW_HIDE);
-    if (!active) {
-        drawn_.clear();
-        headings_.clear();
-        checkboxes_.clear();
-    }
 }
 
 std::string Overlay::LineText(Sci_Position line) const {
@@ -58,14 +52,21 @@ std::string Overlay::LineText(Sci_Position line) const {
 
 void Overlay::Reset() {
     tables_.clear();
+    blocks_.clear();
+    ClearDrawn();
+}
+
+void Overlay::ClearDrawn() {
     drawn_.clear();
     headings_.clear();
     checkboxes_.clear();
+    pictures_.clear();
 }
 
-bool Overlay::IsSource(Sci_Position line) const {
-    if (line == Sci(SCI_LINEFROMPOSITION, Sci(SCI_GETCURRENTPOS))) return true;
-    const Sci_Position begin = Sci(SCI_POSITIONFROMLINE, line), end = Sci(SCI_GETLINEENDPOSITION, line);
+bool Overlay::IsSource(Sci_Position first, Sci_Position last) const {
+    const Sci_Position caret = Sci(SCI_LINEFROMPOSITION, Sci(SCI_GETCURRENTPOS));
+    if (caret >= first && caret <= last) return true;
+    const Sci_Position begin = Sci(SCI_POSITIONFROMLINE, first), end = Sci(SCI_GETLINEENDPOSITION, last);
     const auto count = Sci(SCI_GETSELECTIONS);
     for (sptr_t i = 0; i < count; ++i) {
         const Sci_Position from = Sci(SCI_GETSELECTIONNSTART, i), to = Sci(SCI_GETSELECTIONNEND, i);
@@ -127,9 +128,7 @@ bool Overlay::Prepare() {
 }
 
 void Overlay::Layout() {
-    drawn_.clear();
-    headings_.clear();
-    checkboxes_.clear();
+    ClearDrawn();
     const auto firstVisible = Sci(SCI_GETFIRSTVISIBLELINE);
     const Sci_Position from = Sci(SCI_DOCLINEFROMVISIBLE, firstVisible);
     const Sci_Position to = std::min<Sci_Position>(Sci(SCI_GETLINECOUNT) - 1,
@@ -140,6 +139,10 @@ void Overlay::Layout() {
 
     for (Sci_Position line = from; line <= to; ++line) {
         if (!Sci(SCI_GETLINEVISIBLE, line)) continue;
+        if (const Sci_Position last = LayoutPicture(line); last >= line) {
+            line = last;
+            continue;
+        }
         if (LayoutHeading(line)) continue;
         LayoutRow(line);
         LayoutCheckbox(line);
@@ -150,6 +153,9 @@ void Overlay::Layout() {
 void Overlay::Update() {
     if (!active_ || !Prepare()) return;
     Layout();
+    std::erase_if(bitmaps_, [&](const auto& bitmap) {
+        return std::none_of(pictures_.begin(), pictures_.end(), [&](const DrawnPicture& p) { return p.picture == bitmap.first; });
+    });
     if (!IsEmpty()) {
         const RECT rc{0, 0, size_.cx, size_.cy};
         if (FAILED(target_->BindDC(dc_, &rc))) return;
@@ -158,7 +164,9 @@ void Overlay::Update() {
         for (const DrawnRow& row : drawn_) DrawRow(row);
         for (const DrawnHeading& h : headings_) DrawHeading(h);
         for (const DrawnCheckbox& box : checkboxes_) DrawCheckbox(box);
+        for (const DrawnPicture& p : pictures_) DrawPicture(p);
         if (FAILED(target_->EndDraw())) {  // if the graphics device changed, create it again next time
+            bitmaps_.clear();
             target_.Reset();
             brush_.Reset();
             return;
@@ -209,6 +217,8 @@ void Overlay::Show() {
         cover(row.top + lineHeight_, row.bottom, margin);  // lines wrapped by the editor start at the left edge
     }
     for (const DrawnHeading& h : headings_) cover(h.top, h.bottom, margin);
+    for (const DrawnPicture& p : pictures_)
+        for (const Cover& c : p.covers) cover(c.top, c.bottom, std::min(width, static_cast<size_t>(c.left)));
     for (size_t y = 0; y < opaque.size(); ++y) {
         DWORD* line = bits_ + y * width;
         std::fill(line, line + opaque[y], 0);
@@ -228,7 +238,7 @@ void Overlay::Fill(float left, float top, float right, float bottom, COLORREF co
 
 // Finds the source position if something drawn by the overlay was clicked. Leaves everything else to Scintilla.
 bool Overlay::HitTest(POINT pt, Sci_Position& pos, Sci_Position& on) {
-    return pt.x >= clipLeft_ && (HitHeading(pt, pos, on) || HitTable(pt, pos, on));
+    return pt.x >= clipLeft_ && (HitHeading(pt, pos, on) || HitTable(pt, pos, on) || HitPicture(pt, pos, on));
 }
 
 bool Overlay::IsNear(POINT a, POINT b) {
@@ -249,7 +259,7 @@ void Overlay::TrackMouse(UINT msg, WPARAM w) {
         if (!mouseDown_) break;
         mouseDown_ = false;
         // Move lines only after Scintilla has processed the position where the button was released.
-        settling_ = SetTimer(editor_, window::kSettleTimer, USER_TIMER_MINIMUM, nullptr) != 0;
+        settling_ = SetTimer(editor_, kSettleTimer, USER_TIMER_MINIMUM, nullptr) != 0;
         break;
     case WM_KEYDOWN:
         settling_ = false;
@@ -387,20 +397,21 @@ LRESULT Overlay::Handle(UINT msg, WPARAM w, LPARAM l) {
         }
         break;
     case WM_TIMER:
-        if (w != window::kSettleTimer) break;
-        KillTimer(editor_, window::kSettleTimer);
+        if (w != kSettleTimer) break;
+        KillTimer(editor_, kSettleTimer);
         settling_ = false;
         if (!mouseDown_ && settled_) settled_(editor_);
         if (const Sci_Position link = std::exchange(openAt_, -1); link >= 0 && !mouseDown_ && active_) linkClicked_(editor_, link);
         return 0;
     case WM_NCDESTROY: {
-        KillTimer(editor_, window::kSettleTimer);
+        KillTimer(editor_, kSettleTimer);
         RemoveWindowSubclass(editor_, Proc, 1);
         const LRESULT result = pass();
         active_ = false;
         overlay_ = nullptr;
         Reset();
         // Released in a global destructor, Direct2D waits forever for its own thread and Notepad++ never exits.
+        bitmaps_.clear();
         brush_.Reset();
         target_.Reset();
         d2d_.Reset();

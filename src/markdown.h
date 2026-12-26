@@ -90,6 +90,7 @@ inline int SectionLevel(int state) {
 }
 
 // Whether the line is in a table
+inline bool InCode(int state) { return (state & ModeMask) == InFence; }
 inline bool IsTable(int state) { return (state & ModeMask) == None && (state & InTable); }
 // Position where the cells start in a line of a table, after the marks of quotes and lists
 size_t TableBegin(std::string_view line, int state);
@@ -124,6 +125,25 @@ struct Source {
 // isRaw: whether the marks of a line are shown.
 void StyleLines(const Source& source, int first, int last, const std::function<bool(int)>& isRaw, const References& references,
                 const std::function<void(int, const std::string&, int)>& write);
+
+// A fenced code block. Lines are counted from 0.
+struct CodeBlock {
+    int first = -1, last = -1;  // with the lines of its marks; -1 if there is none
+    bool closed = false;        // whether it has a closing mark
+    int column = 0;             // byte of the first line where its mark starts
+    std::string language;       // in small letters
+    std::string text;           // without the marks of the quote or list it is in
+};
+// The code block with this line. The lines above and in it must already be styled. Blocks of more than 2000 lines are not found.
+CodeBlock FindCodeBlock(const Source& source, int line);
+
+// The image that is alone on a line of text, not counting a link around it
+struct ImageLine {
+    int column = -1;            // byte where the text of the line starts, or -1 if there is no such image
+    std::string address;
+};
+// The lines above must already be styled.
+ImageLine ImageAlone(const Source& source, int line, const References& references);
 
 // Where a link leads
 struct LinkTarget {

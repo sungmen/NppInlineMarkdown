@@ -21,6 +21,7 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 
 - [x] Bold, italic, inline code, `\*` escapes, with the emphasis rules of CommonMark
 - [x] Links and images: the address is hidden and shown as a symbol
+- [-] Image files next to the document are shown when they are alone on a line; images in the text, web images and SVG stay symbols
 - [x] Reference links `[text][label]`, `[label]`, with the definitions dimmed
 - [x] Emphasis, code and links that span several lines of a paragraph
 - [x] Addresses: `<https://...>`, `https://...`, `www....`, and email addresses such as `me@example.com`
@@ -40,6 +41,7 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 - [x] HTML blocks, in which Markdown is not interpreted, and comments that contain blank lines
 - [x] Tables as in GFM: grid, fitted column widths, alignment, wrapping to the window width; also inside quotes and list items
 - [x] Five kinds of callout, with the bar in the color of the kind
+- [x] Mermaid diagrams (` ```mermaid `), drawn without an internet connection
 - [-] Code blocks: only the background and language name are shown, without syntax highlighting
 
 **Editing and settings**
@@ -69,9 +71,7 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 **3. Hard** (line height or external library problems must be solved first)
 
 - [ ] Syntax highlighting inside code blocks
-- [ ] Images shown directly in the editor
 - [ ] Math (LaTeX) drawn as formulas
-- [ ] Mermaid diagrams
 
 **4. Distribution**
 
@@ -88,7 +88,7 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 ## Features
 
 - Headings, bold, italic, strikethrough (shown dimmed), inline code
-- Links, reference links and images (shown as icons), nested lists, task lists
+- Links, reference links, images, Mermaid diagrams, nested lists, task lists
 - Block quotes and callouts such as `> [!NOTE]`
 - Tables drawn as a grid with aligned columns
 - Code blocks, horizontal rules, front matter
@@ -138,6 +138,19 @@ Tables follow the [GitHub Flavored Markdown spec](https://github.github.com/gfm/
 - A table can be inside a quote or a list item, whose marks stay visible to the left of the grid.
 
 Tables longer than 2000 rows are left as source.
+
+## Diagrams and images
+
+A ` ```mermaid ` code block is shown as its diagram, and an image that is alone on a line is shown there. Click either one to
+get its source; it is shown again when the caret leaves. An image stays visible below its source.
+Both are made to fit the window, and take empty rows that are only on screen, without line numbers.
+
+- **Diagrams** need Microsoft Edge WebView2, which is part of Windows 11. Without it, or if the diagram is not valid, the code is shown.
+  [Mermaid](https://mermaid.js.org/) is in the DLL, and diagrams cannot load anything or run scripts.
+  The hidden browser starts with the first diagram, uses about 70 to 140 MB, and ends when no diagram has been drawn for a minute.
+  Its files are in `NppInlineMarkdown\WebView2` in the folder that Notepad++ gives to plugins (`plugins\Config`).
+- **Images** must be files with an address relative to a saved document, in a format that Windows can read, such as PNG, JPEG, GIF (first
+  picture only) and BMP. Images from the web are never loaded, so opening a document contacts no server.
 
 ## Checkboxes and links
 
@@ -230,7 +243,7 @@ The file is read again when you switch tabs or save a file. Invalid JSON falls b
 
 ## Build
 
-Requires CMake 3.20+ and Visual Studio with the C++ workload.
+Requires CMake 3.20+ and Visual Studio with the C++ workload. The WebView2 SDK is downloaded the first time the build is configured.
 
 ```powershell
 cmake -S . -B build -A x64
@@ -247,8 +260,9 @@ Namespaces have the same names as the groups. To change headings, for example, l
 |---|---|---|---|
 | Common | `markdown.cpp` | `view.cpp` | `overlay.cpp` |
 | Body text | `markdown_text.cpp` | `view_text.cpp` | `overlay_text.cpp` |
-| Headings | `markdown_heading.cpp` | `view_heading.cpp` | `overlay_heading.cpp` |
+| Headings | `markdown_heading.cpp` | `view_space.cpp` | `overlay_heading.cpp` |
 | Tables | `markdown_table.cpp` | - | `overlay_table.cpp` |
+| Diagrams, images | `markdown_fence.cpp`, `markdown_image.cpp` | `view_space.cpp` | `overlay_picture.cpp` |
 | Checkboxes | `markdown.cpp` | `view_text.cpp` | `overlay_checkbox.cpp` |
 | Folding | `markdown_heading.cpp` | `view_fold.cpp` | - |
 | Horizontal rules | `markdown.cpp` | `view_rule.cpp` | - |
@@ -261,6 +275,8 @@ Namespaces have the same names as the groups. To change headings, for example, l
 | `markdown_lines.cpp` | `markdown` | Puts the lines of a paragraph together; collects reference definitions |
 | `markdown_heading.cpp` | `markdown` | Heading lines |
 | `markdown_table.cpp` | `markdown` | Source lines of tables |
+| `markdown_fence.cpp` | `markdown` | Finds a whole code block and its language |
+| `markdown_image.cpp` | `markdown` | Finds an image that is alone on a line |
 | `markdown_internal.h` | `markdown` | Declarations used only among the syntax analysis files |
 | `markdown_html.cpp` | `markdown` | Lines of HTML blocks |
 | `markdown_entity.cpp`, `entities.inc` | `markdown` | Character references: names of HTML 5 and the styles that show them |
@@ -268,7 +284,8 @@ Namespaces have the same names as the groups. To change headings, for example, l
 | `table.cpp` | `table`, `table::row` | Analysis of table cells and alignment |
 | `view.cpp` | `view` | Caret and selection state, common options |
 | `view_text.cpp` | `view` | Colors, font styles, symbol styles |
-| `view_heading.cpp` | `view` | Space for enlarged headings |
+| `view_space.cpp` | `view` | Empty rows for enlarged headings, diagrams and images |
+| `space.h` | `space` | The annotations that make these rows |
 | `view_fold.cpp` | `view` | Folding by heading |
 | `view_rule.cpp` | `view` | Horizontal rules |
 | `overlay.cpp` | `overlay`, `overlay::window` | Transparent window, updates, mouse and key handling |
@@ -276,6 +293,10 @@ Namespaces have the same names as the groups. To change headings, for example, l
 | `overlay_heading.cpp` | `overlay` | Drawing enlarged headings |
 | `overlay_table.cpp` | `overlay`, `overlay::grid` | Drawing the table grid, column widths |
 | `overlay_checkbox.cpp` | `overlay` | Drawing the checkboxes of task lists |
+| `overlay_picture.cpp` | `overlay` | Drawing diagrams and images |
+| `picture.cpp` | `picture` | Reading pictures, and keeping those of diagrams and images |
+| `mermaid.cpp`, `mermaid.html` | `mermaid` | Runs Mermaid in the hidden browser |
+| `image.cpp` | `image` | Reads image files in another thread |
 | `theme.cpp` | `theme`, `theme::json` | Color, symbol and size values, and JSON parsing |
 | `settings.cpp` | `settings`, `settings::file` | Reading and writing the `rendercustom.json` file |
 | `rendercustom.json` | - | Defaults built into the DLL |

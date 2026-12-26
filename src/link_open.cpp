@@ -17,13 +17,6 @@ namespace {
 
 namespace fs = std::filesystem;
 
-std::wstring Wide(const std::string& s, UINT codepage) {
-    const int length = MultiByteToWideChar(codepage, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
-    std::wstring wide(static_cast<size_t>(length), L'\0');
-    MultiByteToWideChar(codepage, 0, s.data(), static_cast<int>(s.size()), wide.data(), length);
-    return wide;
-}
-
 bool GoToHeading(const view::View& v, const std::wstring& name) {
     Sci_Position line = 0;
     if (!name.empty()) {
@@ -45,15 +38,9 @@ bool Run(HWND npp, const wchar_t* verb, const std::wstring& what) {
 }
 
 bool OpenFile(HWND npp, const view::View (&views)[2], int which, const Target& target) {
-    const UINT_PTR buffer = language::Buffer(npp, which);
-    const auto length = SendMessage(npp, NPPM_GETFULLPATHFROMBUFFERID, buffer, 0);
-    if (length <= 0) return false;
-    std::wstring document(static_cast<size_t>(length) + 1, L'\0');
-    SendMessage(npp, NPPM_GETFULLPATHFROMBUFFERID, buffer, reinterpret_cast<LPARAM>(document.data()));
-    document.resize(static_cast<size_t>(length));
-    const fs::path folder = fs::path(document).parent_path();
-    if (folder.empty()) return false;  // not saved yet
-    const fs::path path = (folder / target.address).lexically_normal().make_preferred();
+    const std::wstring folder = Folder(npp, which);
+    if (folder.empty()) return false;
+    const fs::path path = PathOf(folder, target);
     std::error_code error;
     if (fs::is_directory(path, error)) return Run(npp, L"explore", path);
     if (!fs::is_regular_file(path, error)) return false;
@@ -66,6 +53,27 @@ bool OpenFile(HWND npp, const view::View (&views)[2], int which, const Target& t
 }
 
 }  // namespace
+
+std::wstring Wide(const std::string& s, UINT codepage) {
+    const int length = MultiByteToWideChar(codepage, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+    std::wstring wide(static_cast<size_t>(length), L'\0');
+    MultiByteToWideChar(codepage, 0, s.data(), static_cast<int>(s.size()), wide.data(), length);
+    return wide;
+}
+
+std::wstring Folder(HWND npp, int which) {
+    const UINT_PTR buffer = language::Buffer(npp, which);
+    const auto length = SendMessage(npp, NPPM_GETFULLPATHFROMBUFFERID, buffer, 0);
+    if (length <= 0) return {};
+    std::wstring document(static_cast<size_t>(length) + 1, L'\0');
+    SendMessage(npp, NPPM_GETFULLPATHFROMBUFFERID, buffer, reinterpret_cast<LPARAM>(document.data()));
+    document.resize(static_cast<size_t>(length));
+    return fs::path(document).parent_path();
+}
+
+std::wstring PathOf(const std::wstring& folder, const Target& target) {
+    return (fs::path(folder) / target.address).lexically_normal().make_preferred();
+}
 
 void GoTo(const view::View& v, int line, int column) {
     v(SCI_ENSUREVISIBLE, static_cast<uptr_t>(line));

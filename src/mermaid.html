@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Draws one diagram at a time for mermaid.cpp. -->
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src https://mermaid.invalid 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:">
+<style>
+  html, body { margin: 0; overflow: hidden }
+  /* Some diagrams take the width of their box, so it does not depend on the window. */
+  #work { position: absolute; left: 0; top: 0; width: 1000px }
+  #work svg { display: block; max-width: none !important }
+</style>
+<div id="work"></div>
+<script src="mermaid.js"></script>
+<script>
+  const work = document.getElementById('work'), maxHeight = 6000;
+  let count = 0;
+  // Message: "theme background percent width\nsource". Answer: "drawn width height natural-width" in pixels, or "failed".
+  async function draw(message) {
+    const end = message.indexOf('\n');
+    const [theme, background, percent, width] = message.slice(0, end).split(' ');
+    document.body.style.background = background;
+    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, theme });
+    const { svg } = await mermaid.render('diagram' + ++count, message.slice(end + 1), work);
+    work.innerHTML = svg;
+    const picture = work.querySelector('svg'), box = picture.viewBox.baseVal, natural = box.width * percent / 100;
+    const scale = Math.min(percent / 100, width / box.width, maxHeight / box.height);
+    picture.setAttribute('width', box.width * scale);
+    picture.setAttribute('height', box.height * scale);
+    picture.style.width = picture.style.height = '';
+    await document.fonts.ready;
+    await new Promise(painted => requestAnimationFrame(() => requestAnimationFrame(painted)));
+    return `drawn ${Math.max(1, Math.floor(box.width * scale))} ${Math.max(1, Math.ceil(box.height * scale))} ${Math.floor(natural)}`;
+  }
+  const say = text => chrome.webview.postMessage(text);
+  chrome.webview.addEventListener('message', event => draw(event.data).then(say, () => say('failed')));
+  say('ready');
+</script>

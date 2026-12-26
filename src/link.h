@@ -32,6 +32,11 @@ bool IsPicture(const std::wstring& path);
 int FindHeading(const std::vector<std::wstring>& headings, const std::wstring& name);
 
 // --- link_open.cpp ---
+std::wstring Wide(const std::string& s, UINT codepage);
+// Folder of the document in this view, or an empty string if it is not saved yet
+std::wstring Folder(HWND npp, int which);
+// The file or folder that a target of the kind File means
+std::wstring PathOf(const std::wstring& folder, const Target& target);
 // Opens the address of a link in the document shown in views[which]. Says so on the status bar if it cannot be opened.
 void Open(HWND npp, const view::View (&views)[2], int which, const std::string& address);
 // Moves the caret there, for footnotes.

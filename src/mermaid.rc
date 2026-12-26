@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <windows.h>
+#include "mermaid_ids.h"
+
+IDR_MERMAID_PAGE RCDATA "mermaid.html"
+IDR_MERMAID_SCRIPT RCDATA "../third_party/mermaid/mermaid.min.js"

@@ -1,4 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
+if(POLICY CMP0135)
+  cmake_policy(SET CMP0135 NEW)
+endif()
 project(NppInlineMarkdown VERSION 0.1.0 LANGUAGES CXX RC)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,25 +17,37 @@ file(READ src/rendercustom.json DEFAULT_THEME_JSON)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/rendercustom.json)
 configure_file(src/default_theme.h.in default_theme.h @ONLY)
 
+# Used to run Mermaid. The browser itself is part of Windows 11.
+include(FetchContent)
+FetchContent_Declare(webview2
+  URL https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4443.33/microsoft.web.webview2.1.0.4443.33.nupkg
+  URL_HASH SHA512=88d0ce91b8921cd79f29564649972cea032ec8220077cef84cbfce223910574061e345590ded3c78117f0cd0350c05a7be742aa55c876e3d8b19d3f834aa7039
+  DOWNLOAD_NAME webview2.zip)
+FetchContent_MakeAvailable(webview2)
+
 set(MARKDOWN_SOURCES src/markdown.cpp src/markdown_text.cpp src/markdown_heading.cpp src/markdown_table.cpp
-  src/markdown_link.cpp src/markdown_lines.cpp src/markdown_html.cpp src/markdown_entity.cpp src/html.cpp src/table.cpp)
+  src/markdown_link.cpp src/markdown_lines.cpp src/markdown_html.cpp src/markdown_entity.cpp src/markdown_fence.cpp
+  src/markdown_image.cpp src/html.cpp src/table.cpp)
 add_library(NppInlineMarkdown SHARED
   src/plugin.cpp src/language.cpp src/settings.cpp src/theme.cpp
   ${MARKDOWN_SOURCES}
-  src/view.cpp src/view_text.cpp src/view_heading.cpp src/view_fold.cpp src/view_rule.cpp
+  src/view.cpp src/view_text.cpp src/view_space.cpp src/view_fold.cpp src/view_rule.cpp
   src/overlay.cpp src/overlay_text.cpp src/overlay_heading.cpp src/overlay_table.cpp src/overlay_checkbox.cpp
+  src/overlay_picture.cpp src/picture.cpp src/image.cpp src/mermaid.cpp src/mermaid.rc
   src/link.cpp src/link_open.cpp
   src/custom_dialog.cpp src/custom_items.cpp src/custom_dialog.rc
   ${CMAKE_CURRENT_BINARY_DIR}/version.rc)
-target_link_libraries(NppInlineMarkdown PRIVATE comctl32 comdlg32 d2d1 dwrite)
-target_include_directories(NppInlineMarkdown SYSTEM PRIVATE third_party)
+target_link_libraries(NppInlineMarkdown PRIVATE comctl32 comdlg32 d2d1 dwrite windowscodecs shlwapi ole32 version
+  ${webview2_SOURCE_DIR}/build/native/x64/WebView2LoaderStatic.lib)
+target_include_directories(NppInlineMarkdown SYSTEM PRIVATE third_party ${webview2_SOURCE_DIR}/build/native/include)
+set_property(SOURCE src/mermaid.rc PROPERTY OBJECT_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/mermaid.html;${CMAKE_CURRENT_SOURCE_DIR}/third_party/mermaid/mermaid.min.js")
 target_include_directories(NppInlineMarkdown PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 set_target_properties(NppInlineMarkdown PROPERTIES PREFIX "")
 
 # Tests. The rules are in docs/BEHAVIOR.md. Turn off with cmake -DBUILD_TESTING=OFF.
 include(CTest)
 if(BUILD_TESTING)
-  include(FetchContent)
   set(gtest_force_shared_crt OFF CACHE BOOL "" FORCE)
   set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
   FetchContent_Declare(googletest
@@ -61,12 +76,12 @@ if(BUILD_TESTING)
     add_executable(notepad_test test/notepad_test.cpp test/notepad.cpp)
     target_include_directories(notepad_test PRIVATE src)
     target_include_directories(notepad_test SYSTEM PRIVATE third_party)
-    target_link_libraries(notepad_test PRIVATE GTest::gtest)
+    target_link_libraries(notepad_test PRIVATE GTest::gtest ws2_32)
     target_compile_definitions(notepad_test PRIVATE NPP_EXE=L"${NPP_EXE_PATH}"
       PLUGIN_DLL=L"$<TARGET_FILE:NppInlineMarkdown>" TEST_OUTPUT="${CMAKE_CURRENT_BINARY_DIR}/test-output")
     add_dependencies(notepad_test NppInlineMarkdown)
     # Each group runs its own Notepad++, so they can run at the same time with ctest -j.
-    foreach(suite Heading Fold Text Table Settings Plugin)
+    foreach(suite Heading Fold Text Table Diagram Image Settings Plugin)
       add_test(NAME notepad.${suite} COMMAND notepad_test --gtest_filter=Real${suite}*)
       set_tests_properties(notepad.${suite} PROPERTIES TIMEOUT 180)
     endforeach()

@@ -538,6 +538,54 @@ TEST(Text, T18_WhereFootnotesLead) {
     EXPECT_EQ(LinkIn({"a [@^n]"}, '@'), "") << "no definition";
 }
 
+TEST(Block, D01_FindingDiagrams) {
+    const auto find = [](const std::vector<std::string>& lines, int line) {
+        const auto styled = StyleAll(lines);
+        const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)] + "\n"; },
+                            [&](int l) { return styled[static_cast<size_t>(l)].state; }};
+        const CodeBlock b = FindCodeBlock(source, line);
+        return std::to_string(b.first) + "-" + std::to_string(b.last) + (b.closed ? " " : " open ") + b.language + ":" + b.text;
+    };
+    const std::vector<std::string> simple = {"a", "```mermaid", "graph LR", "  A-->B", "```", "b"};
+    for (const int line : {1, 2, 3, 4}) EXPECT_EQ(find(simple, line), "1-4 mermaid:graph LR\n  A-->B\n") << line;
+    for (const int line : {0, 5}) EXPECT_EQ(find(simple, line), "-1--1 open :") << line;
+    EXPECT_EQ(find({"~~~ Mermaid x", "a", "```", "~~~"}, 1), "0-3 mermaid:a\n```\n");
+    EXPECT_EQ(find({"```mermaid,x", "```"}, 1), "0-1 mermaid:");
+    EXPECT_EQ(find({"```{mermaid}", "a", "```"}, 1), "0-2 {mermaid}:a\n");
+    EXPECT_EQ(find({"```", "a", "```"}, 0), "0-2 :a\n");
+    EXPECT_EQ(find({"```mermaid", "a"}, 0), "0-1 open mermaid:a\n");
+    EXPECT_EQ(find({"```x", "a", "```", "```mermaid", "b", "```"}, 3), "3-5 mermaid:b\n") << "right below another block";
+    EXPECT_EQ(find({"> ```mermaid", "> a", ">   b", ">", "> ```", "c"}, 2), "0-4 mermaid:a\n  b\n\n") << "in a quote";
+    EXPECT_EQ(find({"- x", "  - ```mermaid", "    a", "      b", "    ```"}, 3), "1-4 mermaid:a\n  b\n") << "in a list";
+    EXPECT_EQ(find({"- ```mermaid", "  a", "```mermaid", "b", "```"}, 1), "0-1 open mermaid:a\n") << "ended by the end of the item";
+    EXPECT_EQ(find({"- ```mermaid", "  a", "```mermaid", "b", "```"}, 3), "2-4 mermaid:b\n");
+}
+
+TEST(Text, I01_ImageAloneOnALine) {
+    const auto find = [](const std::vector<std::string>& lines, int line = 0) {
+        std::string document;
+        for (const std::string& l : lines) document += l + "\r\n";
+        const References references = FindReferences(document);
+        const auto styled = StyleAll(lines);
+        const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)] + "\r\n"; },
+                            [&](int l) { return styled[static_cast<size_t>(l)].state; }};
+        const ImageLine image = ImageAlone(source, line, references);
+        return std::to_string(image.column) + ":" + image.address;
+    };
+    EXPECT_EQ(find({"![a](b.png)"}), "0:b.png");
+    EXPECT_EQ(find({"  ![a *b*](<b c.png> \"t\")  "}), "2:b c.png");
+    EXPECT_EQ(find({"> - ![a](b.png)"}), "4:b.png");
+    EXPECT_EQ(find({"[![a](b.png)](c)"}), "0:b.png");
+    EXPECT_EQ(find({"![a][x]", "", "[x]: b.png"}), "0:b.png");
+    EXPECT_EQ(find({"text", "![a](b.png)", "text"}, 1), "0:b.png");
+    for (const char* none : {"x ![a](b.png)", "![a](b.png) x", "![a](b.png)![c](d.png)", "[x ![a](b.png)](c)", "# ![a](b.png)", "    ![a](b.png)",
+                             "`![a](b.png)`", "\\![a](b.png)", "![a][x]", "[a](b.png)", "<div>![a](b.png)"})
+        EXPECT_EQ(find({none}), "-1:") << none;
+    EXPECT_EQ(find({"| ![a](b.png) |", "|---|"}), "-1:");
+    EXPECT_EQ(find({"![a](b.png)", "==="}), "-1:");
+    EXPECT_EQ(find({"```", "![a](b.png)", "```"}, 1), "-1:");
+}
+
 TEST(Text, T16_TextOfHeadings) {
     const auto texts = [](std::vector<std::string> lines) {
         const References references;

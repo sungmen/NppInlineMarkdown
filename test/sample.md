@@ -41,4 +41,9 @@ A sentence with a footnote[^note]
 
 [^note]: Text of the *footnote*
 
+```mermaid
+graph LR
+  A --> B[Diagram]
+```
+
 [site]: https://example.com

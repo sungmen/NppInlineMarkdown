@@ -10,9 +10,11 @@
 
 #include "PluginInterface.h"
 #include "custom_dialog.h"
+#include "image.h"
 #include "language.h"
 #include "link.h"
 #include "markdown.h"
+#include "mermaid.h"
 #include "overlay.h"
 #include "settings.h"
 #include "view.h"
@@ -43,8 +45,8 @@ void LoadTheme() {
                 reinterpret_cast<LPARAM>(L"rendercustom.json: invalid JSON, using defaults"));
 }
 
-// Both views of a document share its heading space, so only the caret of the view used last counts.
-bool OwnsHeadings(int i) {
+// Both views of a document share its space, so only the caret of the view used last counts.
+bool OwnsSpace(int i) {
     static int last = 0;
     for (int k = 0; k < 2; ++k)
         if (g_views[k](SCI_GETFOCUS)) last = k;
@@ -80,7 +82,7 @@ void Refresh() {
             // Annotations made while it was on stay in the document, so clear them also in tabs that are shown later.
             if (was || markdown) {
                 v(SCI_EOLANNOTATIONCLEARALL);
-                view::UpdateHeadings(v, 0, v(SCI_GETLINECOUNT) - 1);
+                view::UpdateSpace(v, 0, v(SCI_GETLINECOUNT) - 1);
             }
             if (was) {
                 v(SCI_EOLANNOTATIONSETVISIBLE, EOLANNOTATION_HIDDEN);
@@ -97,16 +99,17 @@ void Refresh() {
         g_overlays[i].SetHeadingScales(view::g_options.headingScales);
         const auto drawn = [](const char* element) { return view::g_options.theme.Glyph(element) == theme::Theme::kBox; };
         g_overlays[i].SetCheckboxes(drawn("taskUnchecked"), drawn("taskChecked"));
+        g_overlays[i].SetFolder(link::Folder(g_npp._nppHandle, i));
         g_overlays[i].SetActive(true, static_cast<COLORREF>(v(SCI_STYLEGETFORE, markdown::TableLineA)));
         for (int level = 1; level <= 6; ++level)
             v.headingSpace[static_cast<size_t>(level - 1)] = g_overlays[i].NeedsHeadingSpace(level);
         v(SCI_EOLANNOTATIONCLEARALL);  // redraw with the changed horizontal rule shape
         v(SCI_STARTSTYLING, 0);  // mark everything as unstyled, and restyle only up to the visible range
-        // If possible, make the heading space for the whole document in advance so that lines do not shift when scrolling up.
+        // If possible, make the space for the whole document in advance so that lines do not shift when scrolling up.
         const auto lines = v(SCI_GETLINECOUNT);
         if (lines <= kMaxFullStyle) {
             v(SCI_COLOURISE, 0, -1);
-            if (OwnsHeadings(i)) view::UpdateHeadings(v, 0, lines - 1);
+            if (OwnsSpace(i)) view::UpdateSpace(v, 0, lines - 1);
         }
         if (const auto folds = g_folds.find({g_shown[i].buffer, i}); folds != g_folds.end()) view::RestoreFolds(v, view::Folds(folds->second));
         InvalidateRect(v.hwnd, nullptr, FALSE);
@@ -120,13 +123,24 @@ bool UpdateReferences(int i) {
 }
 
 // Put off while a mouse button is down, and done in OnMouseSettled.
-void UpdateHeadingSpace(int i) {
-    if (OwnsHeadings(i) && !g_overlays[i].IsMouseBusy()) view::UpdateVisibleHeadings(g_views[i]);
+void UpdateSpace(int i) {
+    if (OwnsSpace(i) && !g_overlays[i].IsMouseBusy()) view::UpdateVisibleSpace(g_views[i]);
+}
+
+void OnPicture() {
+    for (const auto& o : g_overlays) o.Redraw();
+}
+
+// Where Notepad++ wants plugins to keep their files
+std::wstring DataFolder() {
+    wchar_t folder[MAX_PATH] = {};
+    if (!SendMessage(g_npp._nppHandle, NPPM_GETPLUGINSCONFIGDIR, MAX_PATH, reinterpret_cast<LPARAM>(folder)) || !folder[0]) return {};
+    return std::wstring(folder) + L"\\NppInlineMarkdown\\WebView2";
 }
 
 void OnMouseSettled(HWND editor) {
     for (int i = 0; i < 2; ++i)
-        if (g_views[i].hwnd == editor && g_views[i].active) UpdateHeadingSpace(i);
+        if (g_views[i].hwnd == editor && g_views[i].active) UpdateSpace(i);
 }
 
 void OnLinkClicked(HWND editor, Sci_Position pos) {
@@ -277,6 +291,11 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
     if (n->nmhdr.hwndFrom == g_npp._nppHandle) {
         switch (n->nmhdr.code) {
         case NPPN_READY:
+            mermaid::Init(g_instance, DataFolder());
+            image::Init(g_instance);
+            mermaid::g_diagrams.Open(OnPicture);
+            image::g_images.Open(OnPicture);
+            for (int i = 0; i < 2; ++i) g_views[i].pictureSpace = [i](Sci_Position line) { return g_overlays[i].SpaceBelow(line); };
             for (int i = 0; i < 2; ++i) g_overlays[i].Attach(g_views[i].hwnd, g_views[i].fn, g_views[i].ptr, OnMouseSettled, OnPainted, OnLinkClicked);
             Refresh();
             break;
@@ -287,6 +306,10 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
         case NPPN_FILESAVED:
         case NPPN_FILERENAMED:
             Refresh();
+            break;
+        case NPPN_SHUTDOWN:
+            mermaid::Close();
+            image::Close();
             break;
         case NPPN_FILECLOSED:
             language::Forget(n->nmhdr.idFrom);
@@ -315,7 +338,7 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
             }
             OnSelectionChanged(v);
             view::UpdateRules(v);
-            UpdateHeadingSpace(static_cast<int>(&v - g_views));
+            UpdateSpace(static_cast<int>(&v - g_views));
         }
     }
 }

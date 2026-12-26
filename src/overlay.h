@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Draws tables, large headings and checkboxes in a transparent window over the editor, except rows with the caret or a selection.
+// Draws tables, large headings, checkboxes, diagrams and images in a transparent window over the editor, except rows with the caret or a selection.
 // The document and line layout do not change, so borders have no line numbers.
 #pragma once
 #include <windows.h>
@@ -15,6 +15,7 @@
 
 #include "Scintilla.h"
 #include "markdown.h"
+#include "picture.h"
 #include "table.h"
 
 namespace overlay {
@@ -41,18 +42,25 @@ public:
         drawUnchecked_ = unchecked;
         drawChecked_ = checked;
     }
-    // Text of the annotations that make space below large headings. Only annotations with this text count as the plugin's.
-    static constexpr char kHeadingSpace[] = " ";
     // Whether a heading level (1 to 6) needs space below because its real text height does not fit in one line.
     bool NeedsHeadingSpace(int level);
-    static bool HasHeadingSpace(SciFnDirect fn, sptr_t ptr, Sci_Position line);
+    // Folder of the document, for the images in it
+    void SetFolder(const std::wstring& folder) { folder_ = folder; }
+    // Rows of space needed below a line for the diagram or image that ends there, or -1 if that is not known yet
+    int SpaceBelow(Sci_Position line);
+    // Call when a diagram or image is ready.
+    void Redraw() const {
+        if (active_) InvalidateRect(editor_, nullptr, FALSE);
+    }
     // Call when the document text has changed.
     void Invalidate() {
         tables_.clear();
+        blocks_.clear();
         clicks_.count = 0;
     }
 
 private:
+    static constexpr UINT_PTR kSettleTimer = 0x4D4B;  // a value that does not clash with the numbers Scintilla uses
     void TrackMouse(UINT msg, WPARAM w);
     void (*settled_)(HWND) = nullptr;
     void (*painted_)() = nullptr;
@@ -153,15 +161,49 @@ private:
     bool HitTable(POINT pt, Sci_Position& pos, Sci_Position& on);
     bool OnBackspace();
 
+    // --- Diagrams and images (overlay_picture.cpp) ---
+    // A fenced code block, or a line with an image
+    struct Block {
+        Sci_Position first = 0, last = 0;
+        int column = 0;                    // where its mark starts
+        bool image = false;
+        std::wstring source;               // code of the diagram or path of the image, or empty for other code
+        int asked = -1;                    // rows of space that were already asked for
+    };
+    struct Sized {
+        std::shared_ptr<const picture::Picture> picture;  // null if it is not ready or not valid
+        bool known = false;
+        int room = 0;                      // width there is
+        int rows = 0, space = 0;           // rows of the source, and rows needed below them
+    };
+    struct Cover {
+        int top = 0, bottom = 0, left = 0;
+    };
+    struct DrawnPicture {
+        Sci_Position first = 0, last = 0;
+        Sci_Position image = -1;           // position of the image, which a double-click opens
+        int left = 0, top = 0, bottom = 0, width = 0, height = 0;
+        std::vector<Cover> covers;         // what it hides of the editor
+        std::shared_ptr<const picture::Picture> picture;
+    };
+    Block* FindBlock(Sci_Position line);
+    int SourceLeft(const Block& block, Sci_Position line) const;  // x coordinate where the marks of its quote or list end
+    Sized Measure(const Block& block, bool draw);
+    Sci_Position LayoutPicture(Sci_Position line);  // last line of the block, or -1 if the line is not in one
+    void DrawPicture(const DrawnPicture& p);
+    bool HitPicture(POINT pt, Sci_Position& pos, Sci_Position& on) const;
+
     // --- Window and common handling (overlay.cpp) ---
     void Reset();
-    bool IsEmpty() const { return drawn_.empty() && headings_.empty() && checkboxes_.empty(); }
+    void ClearDrawn();
+    bool IsEmpty() const { return drawn_.empty() && headings_.empty() && checkboxes_.empty() && pictures_.empty(); }
     void Update();
     bool Prepare();
     void Layout();
     void Show();
     void Fill(float left, float top, float right, float bottom, COLORREF color);
-    bool IsSource(Sci_Position line) const;
+    bool IsSource(Sci_Position line) const { return IsSource(line, line); }
+    bool IsSource(Sci_Position first, Sci_Position last) const;  // whether any of these lines is
     bool HitTest(POINT pt, Sci_Position& pos, Sci_Position& on);
     LRESULT Handle(UINT msg, WPARAM w, LPARAM l);
     static LRESULT CALLBACK Proc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
@@ -170,6 +212,7 @@ private:
     SciFnDirect fn_ = nullptr;
     sptr_t ptr_ = 0;
     bool active_ = false;
+    std::wstring folder_;
     COLORREF lineColor_ = 0;
 
     HDC dc_ = nullptr;
@@ -187,6 +230,9 @@ private:
     std::vector<DrawnRow> drawn_;
     std::vector<DrawnHeading> headings_;
     std::vector<DrawnCheckbox> checkboxes_;
+    std::map<Sci_Position, Block> blocks_;
+    std::vector<DrawnPicture> pictures_;
+    std::map<std::shared_ptr<const picture::Picture>, ComPtr<ID2D1Bitmap>> bitmaps_;  // of the pictures on screen
     bool drawUnchecked_ = false, drawChecked_ = false;
     std::array<int, 6> headingScales_{100, 100, 100, 100, 100, 100};
 

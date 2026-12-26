@@ -3,3 +3,4 @@
 test/sample*.md text eol=crlf
 *.png binary
 *.dll binary
+third_party/mermaid/* -text

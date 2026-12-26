@@ -49,6 +49,8 @@ public:
     int LineTop(sptr_t line) const;
     bool IsSource(sptr_t line) const;  // whether no character is hidden
     std::string Text() const;
+    // Inserts text as one edit, without the automatic indentation of Notepad++.
+    void Insert(sptr_t pos, const std::string& text) const;
     std::string Selected() const {
         const auto from = static_cast<size_t>((*this)(SCI_GETSELECTIONSTART)), to = static_cast<size_t>((*this)(SCI_GETSELECTIONEND));
         return Text().substr(from, to - from);
@@ -94,6 +96,7 @@ public:
     bool Close();  // true if it ended by itself
     std::vector<Editor> Editors() const;
     HWND Main() const { return main_; }
+    const std::filesystem::path& Folder() const { return dir_; }  // of the documents
     std::string Title() const;  // of the window, with the path of the document shown
     bool HasOverlay() const;
     void Resize(int width, int height) const { MoveWindow(main_, 0, 0, width, height, TRUE); }

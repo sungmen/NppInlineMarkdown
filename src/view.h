@@ -4,6 +4,7 @@
 #include <windows.h>
 
 #include <array>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -23,6 +24,7 @@ struct View {
     bool active = false;       // Markdown redering active for this view 
     sptr_t annotations = ANNOTATION_HIDDEN;  // how annotations were shown before the plugin changed it
     std::array<bool, 6> headingSpace{};      // whether each heading level needs space below
+    std::function<int(Sci_Position)> pictureSpace;  // rows needed below a line for a diagram or image, or -1 if not known yet
     Sci_Position caretLine = -1;
     // Lines whose space below the headings was removed because they have the caret or are selected
     Sci_Position compactFirst = 0, compactLast = -1;
@@ -66,9 +68,9 @@ markdown::Source SourceOf(const View& v);
 // Styles these lines and the paragraphs they are in.
 void StyleLines(const View& v, Sci_Position first, Sci_Position last);
 
-// --- view_heading.cpp ---
-void UpdateHeadings(const View& v, Sci_Position first, Sci_Position last);
-void UpdateVisibleHeadings(View& v);
+// --- view_space.cpp ---
+void UpdateSpace(const View& v, Sci_Position first, Sci_Position last);
+void UpdateVisibleSpace(View& v);
 
 // --- view_fold.cpp ---
 // Sets which of these lines can be folded and which lines belong to them.

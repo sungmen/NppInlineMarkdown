@@ -41,4 +41,9 @@ int main() { return 0; }  // **그대로**
 
 [^note]: *각주*의 내용
 
+```mermaid
+graph LR
+  A --> B[다이어그램]
+```
+
 [site]: https://example.com

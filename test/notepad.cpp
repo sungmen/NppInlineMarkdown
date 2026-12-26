@@ -179,6 +179,19 @@ void Editor::Clicks(int x, int y, int count, int dragTo) const {
     }
 }
 
+void Editor::Insert(sptr_t pos, const std::string& text) const {
+    // The pointer must be valid in the process of Notepad++.
+    DWORD id = 0;
+    GetWindowThreadProcessId(hwnd_, &id);
+    const HANDLE process = OpenProcess(PROCESS_VM_OPERATION | PROCESS_VM_WRITE, FALSE, id);
+    if (void* there = VirtualAllocEx(process, nullptr, text.size() + 1, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)) {
+        if (WriteProcessMemory(process, there, text.c_str(), text.size() + 1, nullptr))
+            (*this)(SCI_INSERTTEXT, static_cast<uptr_t>(pos), reinterpret_cast<sptr_t>(there));
+        VirtualFreeEx(process, there, 0, MEM_RELEASE);
+    }
+    CloseHandle(process);
+}
+
 void Editor::Key(WPARAM key) const {
     Send(WM_KEYDOWN, key, 1);
     if (key == VK_BACK) Send(WM_CHAR, key, 1);  // sent directly because this bypasses the message loop
@@ -236,8 +249,9 @@ Notepad::~Notepad() {
         CloseHandle(process_.hThread);
         CloseHandle(process_.hProcess);
     }
-    std::error_code ignored;
-    fs::remove_all(dir_, ignored);
+    // The browser that drew diagrams can still have files open for a moment.
+    std::error_code error;
+    Eventually([&] { return fs::remove_all(dir_, error), !error; }, 5000);
 }
 
 bool Notepad::Close() {
