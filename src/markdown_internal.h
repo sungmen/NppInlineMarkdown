@@ -16,13 +16,21 @@ inline bool IsSpace(char c) { return c == ' ' || c == '\t'; }
 inline bool IsWhite(char c) { return IsSpace(c) || c == '\n'; }
 inline bool IsPunct(char c) { return (c >= '!' && c <= '/') || (c >= ':' && c <= '@') || (c >= '[' && c <= '`') || (c >= '{' && c <= '~'); }
 
+// A link or image, including its marks, and its address as written
+struct LinkSpan {
+    Pos begin = 0, end = 0;
+    std::string address;
+};
+using Links = std::vector<LinkSpan>;
+
 // Styles one line, or the lines of a paragraph joined with '\n'. The inline syntax (bold, code, links and so on) is in markdown_text.cpp.
 class Line {
 public:
-    Line(std::string_view text, bool raw, std::string& out, const References& references)
-        : s_(text), raw_(raw), out_(out), references_(references) {}
+    // links: receives the links if it is given
+    Line(std::string_view text, bool raw, std::string& out, const References& references, Links* links = nullptr)
+        : s_(text), raw_(raw), out_(out), references_(references), links_(links) {}
 
-    Line AsRaw() const { return Line(s_, true, out_, references_); }
+    Line AsRaw() const { return Line(s_, true, out_, references_, links_); }
 
     void Fill(Pos b, Pos e, int style) {
         for (; b < e; ++b) out_[b] = static_cast<char>(style);
@@ -43,7 +51,10 @@ private:
     struct Run;
     Pos CodeEnd(Pos p, Pos e) const;
     // End of the link whose text is from text to close, or npos
-    Pos LinkEnd(Pos text, Pos close, Pos e) const;
+    Pos LinkEnd(Pos text, Pos close, Pos e, std::string_view& address) const;
+    void AddLink(Pos b, Pos e, std::string_view address, const char* scheme = "") {
+        if (links_) links_->push_back({b, e, scheme + std::string(address)});
+    }
     // Hides the marks of matching runs and calls matched(begin, end, kind) for the text between them.
     template <class Matched> void Emphasis(std::vector<Run>& runs, int rawMark, Matched matched);
 
@@ -51,6 +62,7 @@ private:
     bool raw_;
     std::string& out_;
     const References& references_;
+    Links* links_;
 };
 
 // Styles the line and returns the level if it is a heading with '#', otherwise returns 0.
@@ -68,7 +80,7 @@ struct Body {
 // next: the line below, which can make this line the header of a table.
 // canUnderline: false if the paragraph above has only reference definitions, so that it cannot become a heading.
 int StyleBlock(std::string_view line, int lineNumber, int prevState, bool raw, std::string& styles, std::string_view next,
-               const References& references, Body& body, bool canUnderline = true);
+               const References& references, Body& body, bool canUnderline = true, Links* links = nullptr);
 
 // --- markdown_html.cpp ---
 constexpr int HtmlKindMask = 0xF, HtmlOpenShift = 4;
@@ -89,10 +101,12 @@ Pos LabelEnd(std::string_view s, Pos p);
 // Labels are compared without regard to spaces and the case of A to Z.
 std::string NormalizeLabel(std::string_view label);
 // End of the (address "title") at p, or npos
-Pos TargetEnd(std::string_view s, Pos p);
+Pos TargetEnd(std::string_view s, Pos p, std::string_view& address);
 // End of the line with the reference definition at p ([label]: address "title"), or npos
-Pos DefinitionEnd(std::string_view s, Pos p, std::string& label);
-// Position after the reference definitions at the start of a paragraph. Adds their labels to found if it is given.
+Pos DefinitionEnd(std::string_view s, Pos p, std::string& label, std::string_view& address);
+// An address without its <>, escapes and character references
+std::string PlainAddress(std::string_view address, bool unicode);
+// Position after the reference definitions at the start of a paragraph. Adds them to found if it is given.
 Pos SkipDefinitions(std::string_view paragraph, References* found = nullptr);
 
 void StyleTable(Line& line, std::string_view s, Pos b, Pos e);

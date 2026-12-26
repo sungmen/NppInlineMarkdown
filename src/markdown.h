@@ -5,7 +5,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
-#include <unordered_set>
+#include <unordered_map>
 #include <vector>
 
 namespace markdown {
@@ -85,10 +85,12 @@ inline bool IsTable(int state) { return (state & ModeMask) == None && (state & I
 // Position where the cells start in a line of a table, after the marks of quotes and lists
 size_t TableBegin(std::string_view line, int state);
 
-// What has to be known of the whole document: the labels of its reference definitions ([label]: address)
-struct References : std::unordered_set<std::string> {
+// What has to be known of the whole document: the labels of its reference definitions ([label]: address), with the addresses as written
+struct References : std::unordered_map<std::string, std::string> {
     bool unicode = true;  // whether the document can contain any character. If not, only ASCII character references are replaced.
     bool operator==(const References&) const = default;
+    // Whether the document looks the same with both. The addresses do not matter.
+    bool LooksLike(const References& other) const;
 };
 References FindReferences(std::string_view document);
 
@@ -104,6 +106,16 @@ struct Source {
 // isRaw: whether the marks of a line are shown.
 void StyleLines(const Source& source, int first, int last, const std::function<bool(int)>& isRaw, const References& references,
                 const std::function<void(int, const std::string&, int)>& write);
+
+// Address of the link or image at this byte of a line, or an empty string. The lines above must already be styled.
+std::string LinkAt(const Source& source, int line, size_t column, const References& references);
+
+// A heading as links to it see it, wherever it is. The text has no marks and no HTML tags.
+struct HeadingText {
+    int line = 0;
+    std::string text;
+};
+std::vector<HeadingText> FindHeadings(const Source& source, const References& references);
 
 // Styles only inline elements, without block syntax (for table cells).
 void StyleInline(std::string_view text, std::string& styles, const References& references);

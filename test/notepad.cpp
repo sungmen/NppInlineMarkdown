@@ -204,6 +204,7 @@ Notepad::Notepad(const Options& setup) {
         std::ofstream(dir_ / name, std::ios::binary) << setup.text;
         command += L" \"" + (dir_ / name).wstring() + L"\"";
     }
+    for (const auto& [name, text] : setup.others) std::ofstream(dir_ / name, std::ios::binary) << text;
     STARTUPINFOW si{sizeof si};
     std::wstring desktop = kDesktop;
     if (g_private) si.lpDesktop = desktop.data();
@@ -267,6 +268,12 @@ std::vector<Editor> Notepad::Editors() const {
     std::vector<Editor> editors;
     for (const HWND h : Children(L"Scintilla")) editors.emplace_back(h);
     return editors;
+}
+
+std::string Notepad::Title() const {
+    wchar_t title[1024] = {};
+    GetWindowTextW(main_, title, 1024);
+    return fs::path(title).string();
 }
 
 bool Notepad::HasOverlay() const { return !Children(L"NppInlineMarkdownTable").empty(); }

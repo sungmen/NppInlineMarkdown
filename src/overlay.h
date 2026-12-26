@@ -23,7 +23,9 @@ class Overlay {
 public:
     // settled is called when the mouse action is over and the line layout may change.
     // painted is called after the editor has painted.
-    void Attach(HWND editor, SciFnDirect fn, sptr_t ptr, void (*settled)(HWND), void (*painted)());
+    // linkClicked is called with the position that was double-clicked, which may be in a link.
+    void Attach(HWND editor, SciFnDirect fn, sptr_t ptr, void (*settled)(HWND), void (*painted)(),
+                void (*linkClicked)(HWND, Sci_Position));
     // While a button is down. If lines moved now, the range being selected by dragging would be wrong.
     bool IsMouseBusy() const { return mouseDown_ || settling_; }
     void SetActive(bool active, COLORREF line);
@@ -54,6 +56,7 @@ private:
     void TrackMouse(UINT msg, WPARAM w);
     void (*settled_)(HWND) = nullptr;
     void (*painted_)() = nullptr;
+    void (*linkClicked_)(HWND, Sci_Position) = nullptr;
     std::shared_ptr<const markdown::References> references_ = std::make_shared<markdown::References>();
     bool mouseDown_ = false, settling_ = false;
 
@@ -116,23 +119,27 @@ private:
     };
     static Ink MeasureInk(IDWriteTextLayout* layout);
     void DrawContent(const CellText& cell, const Placement& at, const D2D1_RECT_F& clip, COLORREF bg);
-    Sci_Position PositionAt(const CellText& cell, const Placement& at, POINT pt) const;
+    // on: position of the character at this point, or -1 beside the text
+    Sci_Position PositionAt(const CellText& cell, const Placement& at, POINT pt, Sci_Position& on) const;
 
     // --- Headings (overlay_heading.cpp) ---
     // Vertical range the text of this level can take. It is the same whatever the heading says, so text heights stay even.
     Ink HeadingInk(int level) const;
     bool LayoutHeading(Sci_Position line);
     void DrawHeading(const DrawnHeading& h);
-    bool HitHeading(POINT pt, Sci_Position& pos) const;
+    bool HitHeading(POINT pt, Sci_Position& pos, Sci_Position& on) const;
 
     // --- Checkboxes (overlay_checkbox.cpp) ---
     struct DrawnCheckbox {
+        Sci_Position pos = 0;
         int left = 0, top = 0, size = 0;
         bool checked = false;
         COLORREF fore = 0, back = 0;
     };
     void LayoutCheckbox(Sci_Position line);
     void DrawCheckbox(const DrawnCheckbox& box);
+    Sci_Position CheckboxAt(POINT pt) const;  // position of its '[', or -1
+    void ToggleCheckbox(Sci_Position pos);
 
     // --- Tables (overlay_table.cpp) ---
     int State(Sci_Position line) const;    // styles the line first if needed
@@ -143,7 +150,7 @@ private:
     Placement Place(const DrawnRow& row, size_t column, const CellText& cell) const;
     void LayoutRow(Sci_Position line);
     void DrawRow(const DrawnRow& row);
-    bool HitTable(POINT pt, Sci_Position& pos);
+    bool HitTable(POINT pt, Sci_Position& pos, Sci_Position& on);
     bool OnBackspace();
 
     // --- Window and common handling (overlay.cpp) ---
@@ -155,7 +162,7 @@ private:
     void Show();
     void Fill(float left, float top, float right, float bottom, COLORREF color);
     bool IsSource(Sci_Position line) const;
-    bool HitTest(POINT pt, Sci_Position& pos);
+    bool HitTest(POINT pt, Sci_Position& pos, Sci_Position& on);
     LRESULT Handle(UINT msg, WPARAM w, LPARAM l);
     static LRESULT CALLBACK Proc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
 
@@ -191,6 +198,7 @@ private:
         LONG time = 0;
         POINT at{};
         Sci_Position pos = 0;
+        Sci_Position on = -1;              // position of the character first clicked, or -1 beside the text
         POINT shown{};                     // where pos was shown just before the press
         bool ours = false;                 // whether it was handled here instead of being passed to Scintilla
     };
@@ -198,9 +206,13 @@ private:
         Sci_Position begin = 0, end = 0;
     };
     bool OnPress(POINT pt);
+    void OnRelease(POINT pt);
+    static bool IsNear(POINT a, POINT b);  // close enough for a double-click
     POINT PointOf(Sci_Position pos) const;
     Range Unit(Sci_Position pos) const;    // the position, word or line containing pos, by the number of clicks
     Clicks clicks_;
+    Sci_Position openAt_ = -1;             // where a double-click ended that may open a link
+    Sci_Position pressedBox_ = -1;         // checkbox on which the button was pressed
     Range dragAnchor_;                     // range that always stays selected while dragging
 };
 

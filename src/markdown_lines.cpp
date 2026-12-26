@@ -37,8 +37,25 @@ bool IsMath(std::string_view text, int state) {
     return text.size() > 4 && text.starts_with("$$") && text.ends_with("$$");
 }
 
+// The place whose link is looked for
+struct Place {
+    int line = 0;
+    Pos column = 0;
+    std::string address;
+};
+
+// Of a link and the image in it, the outer one counts, as on GitHub.
+void FindIn(const Links& links, Pos at, Place& place) {
+    Pos widest = 0;
+    for (const LinkSpan& link : links) {
+        if (at < link.begin || at >= link.end || link.end - link.begin <= widest) continue;
+        widest = link.end - link.begin;
+        place.address = link.address;
+    }
+}
+
 // Styles the inline syntax of a whole paragraph. level: 1 or 2 if it is an underlined heading.
-void StyleParagraph(std::vector<Pending>& lines, int level, const References& references) {
+void StyleParagraph(std::vector<Pending>& lines, int level, const References& references, Links* links) {
     const std::string joined = Join(lines);
     const Pos rest = SkipDefinitions(joined);
     const bool large = level && std::all_of(lines.begin(), lines.end(), [](const Pending& l) { return l.body.plain; });
@@ -47,7 +64,7 @@ void StyleParagraph(std::vector<Pending>& lines, int level, const References& re
     for (const bool raw : {false, true}) {
         if (std::none_of(lines.begin(), lines.end(), [&](const Pending& l) { return l.raw == raw; })) continue;
         styles[raw].assign(joined.size(), static_cast<char>(Dim));
-        Line line(joined, raw, styles[raw], references);
+        Line line(joined, raw, styles[raw], references, links);
         const bool other = line.Inline(rest, joined.size(), level ? Heading1 + level - 1 : -1);
         if (math && !other) line.Fill(rest, joined.size(), Text);
     }
@@ -63,10 +80,9 @@ void StyleParagraph(std::vector<Pending>& lines, int level, const References& re
     }
 }
 
-}  // namespace
-
-void StyleLines(const Source& source, int first, int last, const std::function<bool(int)>& isRaw, const References& references,
-                const std::function<void(int, const std::string&, int)>& write) {
+// place: if given, receives the address of the link there
+void StyleAndFind(const Source& source, int first, int last, const std::function<bool(int)>& isRaw, const References& references,
+                  const std::function<void(int, const std::string&, int)>& write, Place* place) {
     // A line can turn the line above it into a table header, and it can change the whole paragraph it belongs to.
     first = std::max(first - 1, 0);
     if (first > 0)
@@ -74,9 +90,18 @@ void StyleLines(const Source& source, int first, int last, const std::function<b
 
     std::vector<Pending> paragraph;
     int start = first;  // line number of the first line in paragraph
+    Links links;
+    Links* const wanted = place ? &links : nullptr;
     const auto finish = [&](int level) {
         if (paragraph.empty()) return;
-        StyleParagraph(paragraph, level, references);
+        links.clear();
+        StyleParagraph(paragraph, level, references, wanted);
+        if (const int index = place ? place->line - start : -1; index >= 0 && index < static_cast<int>(paragraph.size())) {
+            Pos at = 0;  // in the joined text
+            for (int i = 0; i < index; ++i) at += paragraph[static_cast<size_t>(i)].body.end - paragraph[static_cast<size_t>(i)].body.begin + 1;
+            const Body& body = paragraph[static_cast<size_t>(index)].body;
+            if (place->column >= body.begin && place->column < body.end) FindIn(links, at + place->column - body.begin, *place);
+        }
         for (const Pending& line : paragraph) write(start++, line.styles, line.state);
         paragraph.clear();
     };
@@ -89,11 +114,13 @@ void StyleLines(const Source& source, int first, int last, const std::function<b
         line.raw = isRaw(number);
         const auto style = [&](bool canUnderline) {
             line.body = {};
-            return StyleBlock(line.text, number, state, line.raw, line.styles, next, references, line.body, canUnderline);
+            links.clear();
+            return StyleBlock(line.text, number, state, line.raw, line.styles, next, references, line.body, canUnderline, wanted);
         };
         line.state = style(true);
         if (line.body.underline && OnlyDefinitions(Join(paragraph))) line.state = style(false);
         state = line.state;
+        if (place && number == place->line && !line.body.text) FindIn(links, place->column, *place);
         if (!line.body.text || !LineInParagraph(state)) finish(line.body.underline);
         if (number > last && paragraph.empty()) return;
         if (line.body.text) {
@@ -104,6 +131,24 @@ void StyleLines(const Source& source, int first, int last, const std::function<b
         }
     }
     finish(0);
+}
+
+}  // namespace
+
+void StyleLines(const Source& source, int first, int last, const std::function<bool(int)>& isRaw, const References& references,
+                const std::function<void(int, const std::string&, int)>& write) {
+    StyleAndFind(source, first, last, isRaw, references, write, nullptr);
+}
+
+std::string LinkAt(const Source& source, int line, size_t column, const References& references) {
+    Place place{line, column, {}};
+    StyleAndFind(source, line, line, [](int) { return false; }, references, [](int, const std::string&, int) {}, &place);
+    return PlainAddress(place.address, references.unicode);
+}
+
+bool References::LooksLike(const References& other) const {
+    return unicode == other.unicode && size() == other.size() &&
+           std::all_of(begin(), end(), [&](const auto& definition) { return other.contains(definition.first); });
 }
 
 References FindReferences(std::string_view document) {

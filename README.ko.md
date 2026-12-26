@@ -4,7 +4,7 @@
 
 별도 미리보기 창 없이 Notepad++ 편집창 안에서 마크다운을 바로 렌더링하는 플러그인입니다.
 커서가 있는 줄은 원문으로 보입니다. 숨겼던 기호(`**`, `` ` `` 등)가 흐리게 나타나고, 굵기, 기울임, 색은 그대로 남습니다.
-문서 내용은 바꾸지 않습니다.
+체크박스를 직접 누를 때를 빼고는 문서 내용을 바꾸지 않습니다.
 
 렌더링은 표준 규격인 [CommonMark](https://spec.commonmark.org/)와
 [GitHub Flavored Markdown](https://github.github.com/gfm/)(GFM)을 따릅니다. 규격에 없는 문법은 쓴 그대로 보입니다.
@@ -44,7 +44,9 @@
 **편집과 설정**
 
 - [x] 커서가 있는 줄과 선택한 줄은 원문으로 표시
-- [x] 문서 내용을 바꾸지 않음, 끄면 Notepad++의 원래 모습으로 복원
+- [x] 체크박스를 눌러 할 일의 완료 표시 전환
+- [x] 링크를 더블클릭해 웹 페이지나 파일 열기, 제목(`#이름`)으로 이동
+- [x] 체크박스를 누를 때만 문서 내용을 바꿈, 끄면 Notepad++의 원래 모습으로 복원
 - [x] Notepad++ 언어가 Markdown인 문서만 렌더링, 양쪽 창 지원
 - [x] Notepad++의 접기 여백과 메뉴를 그대로 쓰는 제목 단위 접기. 다시 시작하면 접은 상태는 기억하지 않음
 - [x] 밝은 화면과 어두운 화면, 기호·색·제목 크기를 바꾸는 Custom 창과 `rendercustom.json`
@@ -62,8 +64,6 @@
 
 **2. 편집을 돕는 기능** (사용자가 실행할 때만 문서를 바꿈)
 
-- [ ] 할 일 목록을 눌러 완료 표시 전환
-- [ ] 링크를 눌러 열기, 문서 안 제목으로 이동
 - [ ] 표 원문의 열 간격 자동 정리
 - [ ] 제목 목록(목차) 창
 
@@ -136,6 +136,22 @@ Notepad++에는 "Markdown (preinstalled)"이 들어 있고 `.md`와 `.markdown` 
 - 표는 인용문이나 목록 항목 안에 있을 수 있습니다. 인용문과 목록의 기호는 격자 왼쪽에 그대로 보입니다.
 
 2000행이 넘는 표는 원문으로 둡니다.
+
+## 체크박스와 링크
+
+체크박스를 누르면 `[ ]`와 `[x]`가 서로 바뀝니다. 커서는 움직이지 않고, 실행 취소로 되돌릴 수 있습니다.
+커서가 있는 줄은 원문으로 보이므로 누를 체크박스가 없습니다.
+
+링크나 그림을 더블클릭하면 주소가 열립니다. 한 번 누르면 커서만 옮겨집니다.
+
+| 주소 | 동작 |
+|---|---|
+| `https://...`, `http://...`, `mailto:...` | 브라우저나 메일 프로그램으로 엽니다 |
+| `docs/a.md` (문서 기준 상대 주소) | Notepad++로 엽니다. 폴더는 탐색기로, 그림과 PDF는 정해진 프로그램으로 엽니다 |
+| `#이름`, `docs/a.md#이름` | GitHub가 그 이름을 붙이는 제목으로 이동합니다 |
+| 그 밖의 `file:`, `C:\...`, `/...`, `\\server\...` 등 | 안전을 위해 열지 않고 상태 표시줄에 알립니다 |
+
+프로그램은 절대 실행하지 않습니다. 링크 안의 단어를 선택하려면 한 번 누른 뒤 키보드를 쓰거나 끌어서 선택하세요.
 
 ## 접기
 
@@ -263,9 +279,11 @@ ctest --test-dir build -C Release --output-on-failure
 | `custom_dialog.cpp` | `custom`, `custom::dialog` | Custom 창 |
 | `custom_items.cpp` | `custom`, `custom::items` | Custom 창의 항목과 기호 후보 |
 | `language.cpp` | `language`, `language::menu` | 문서의 언어가 Markdown인지 확인, 끌 때 Notepad++의 원래 언어 강조로 되돌리기 |
+| `link.cpp` | `link` | 링크 주소가 가리키는 곳과 GitHub가 제목에 붙이는 이름 |
+| `link_open.cpp` | `link` | 웹 주소, 파일, 제목 열기 |
 | `plugin.cpp` | `plugin` | Notepad++ 연결: 내보내는 함수, 메뉴, 알림 처리 |
 
-`markdown`, `table`, `theme`은 Scintilla에 의존하지 않아 `test`에서 따로 시험합니다.
+`markdown`, `table`, `theme`과 `link.cpp`는 Scintilla에 의존하지 않아 `test`에서 따로 시험합니다.
 
 ### 동작 규정과 테스트
 
@@ -278,7 +296,7 @@ pwsh test/run_tests.ps1 -NppExe "C:/Program Files/Notepad++/notepad++.exe"
 
 | 파일 | 확인하는 것 |
 |---|---|
-| `test/markdown_test.cpp`, `table_test.cpp`, `theme_test.cpp` | 문법 분석, 표 구조, 설정 (Notepad++ 없이 실행) |
+| `test/markdown_test.cpp`, `table_test.cpp`, `theme_test.cpp`, `link_test.cpp` | 문법 분석, 표 구조, 설정, 주소 (Notepad++ 없이 실행) |
 | `test/notepad_test.cpp` | 임시 폴더에 복사한 실제 Notepad++에서의 동작 |
 | `test/notepad.cpp` | Notepad++를 실행하고 조작하는 도구 |
 | `test/spec_test.cpp` | 규정과 테스트가 빠짐없이 짝을 이루는지, 영어판과 한국어판의 규정 목록이 같은지 |

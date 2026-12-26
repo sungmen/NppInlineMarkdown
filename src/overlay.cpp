@@ -6,6 +6,7 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <utility>
 
 #include "markdown.h"
 #include "overlay_color.h"
@@ -15,6 +16,7 @@ namespace overlay {
 namespace window {
 
 constexpr UINT_PTR kSettleTimer = 0x4D4B;  // a value that does not clash with the numbers Scintilla uses
+constexpr int kUrlIndicator = 8;           // URL_INDIC, with which Notepad++ marks the addresses that it opens itself
 constexpr wchar_t kOverlayClass[] = L"NppInlineMarkdownTable";
 
 LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
@@ -24,10 +26,12 @@ LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
 
 }  // namespace window
 
-void Overlay::Attach(HWND editor, SciFnDirect fn, sptr_t ptr, void (*settled)(HWND), void (*painted)()) {
+void Overlay::Attach(HWND editor, SciFnDirect fn, sptr_t ptr, void (*settled)(HWND), void (*painted)(),
+                     void (*linkClicked)(HWND, Sci_Position)) {
     if (editor_) return;
     settled_ = settled;
     painted_ = painted;
+    linkClicked_ = linkClicked;
     editor_ = editor;
     fn_ = fn;
     ptr_ = ptr;
@@ -223,8 +227,12 @@ void Overlay::Fill(float left, float top, float right, float bottom, COLORREF co
 }
 
 // Finds the source position if something drawn by the overlay was clicked. Leaves everything else to Scintilla.
-bool Overlay::HitTest(POINT pt, Sci_Position& pos) {
-    return pt.x >= clipLeft_ && (HitHeading(pt, pos) || HitTable(pt, pos));
+bool Overlay::HitTest(POINT pt, Sci_Position& pos, Sci_Position& on) {
+    return pt.x >= clipLeft_ && (HitHeading(pt, pos, on) || HitTable(pt, pos, on));
+}
+
+bool Overlay::IsNear(POINT a, POINT b) {
+    return std::abs(a.x - b.x) <= GetSystemMetrics(SM_CXDOUBLECLK) / 2 && std::abs(a.y - b.y) <= GetSystemMetrics(SM_CYDOUBLECLK) / 2;
 }
 
 void Overlay::TrackMouse(UINT msg, WPARAM w) {
@@ -272,11 +280,11 @@ Overlay::Range Overlay::Unit(Sci_Position pos) const {
 // Returns true if the press was handled here. Leaves everything else to Scintilla.
 // If the first click was handled here or the text moved after it, Scintilla would miss the repeated click or select other text.
 bool Overlay::OnPress(POINT pt) {
+    dragMoved_ = false;
     const LONG time = GetMessageTime();
     const bool again = clicks_.count > 0 && clicks_.count < 3 &&
                        static_cast<DWORD>(time) - static_cast<DWORD>(clicks_.time) <= GetDoubleClickTime() &&
-                       std::abs(pt.x - clicks_.at.x) <= GetSystemMetrics(SM_CXDOUBLECLK) / 2 &&
-                       std::abs(pt.y - clicks_.at.y) <= GetSystemMetrics(SM_CYDOUBLECLK) / 2;
+                       IsNear(pt, clicks_.at);
     if (again) {
         ++clicks_.count;
         const POINT now = PointOf(clicks_.pos);
@@ -284,8 +292,11 @@ bool Overlay::OnPress(POINT pt) {
     } else {
         clicks_.count = 1;
         clicks_.at = pt;
-        clicks_.ours = HitTest(pt, clicks_.pos);
-        if (!clicks_.ours) clicks_.pos = Sci(SCI_POSITIONFROMPOINT, static_cast<uptr_t>(pt.x), pt.y);
+        clicks_.ours = HitTest(pt, clicks_.pos, clicks_.on);
+        if (!clicks_.ours) {
+            clicks_.pos = Sci(SCI_POSITIONFROMPOINT, static_cast<uptr_t>(pt.x), pt.y);
+            clicks_.on = Sci(SCI_CHARPOSITIONFROMPOINTCLOSE, static_cast<uptr_t>(pt.x), pt.y);
+        }
         clicks_.shown = PointOf(clicks_.pos);
     }
     clicks_.time = time;
@@ -297,16 +308,23 @@ bool Overlay::OnPress(POINT pt) {
     else Sci(SCI_SETSEL, static_cast<uptr_t>(dragAnchor_.begin), dragAnchor_.end);
     SetCapture(editor_);
     dragging_ = true;
-    dragMoved_ = false;
     dragStart_ = pt;
     return true;
+}
+
+// A double-click on a link opens it. It is opened later, when Scintilla has processed the release too.
+void Overlay::OnRelease(POINT pt) {
+    if (clicks_.count != 2 || clicks_.on < 0 || dragMoved_ || !IsNear(pt, clicks_.at)) return;
+    // If Scintilla got the double-click, Notepad++ has already opened the address.
+    if (!clicks_.ours && Sci(SCI_INDICATORVALUEAT, window::kUrlIndicator, clicks_.pos)) return;
+    openAt_ = clicks_.on;
 }
 
 LRESULT Overlay::Handle(UINT msg, WPARAM w, LPARAM l) {
     TrackMouse(msg, w);
     const auto pass = [&] { return DefSubclassProc(editor_, msg, w, l); };
     const POINT pt{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
-    Sci_Position pos = 0;
+    Sci_Position pos = 0, on = -1;
     switch (msg) {
     case WM_PAINT: {
         const LRESULT result = pass();
@@ -317,28 +335,43 @@ LRESULT Overlay::Handle(UINT msg, WPARAM w, LPARAM l) {
     case WM_LBUTTONDOWN:
         if (!active_ || (w & (MK_SHIFT | MK_CONTROL)) || GetKeyState(VK_MENU) < 0 || pt.x < clipLeft_)
             clicks_.count = 0;
-        else if (OnPress(pt))
+        else if (pressedBox_ = CheckboxAt(pt); pressedBox_ >= 0) {
+            // Like a button, and without moving the caret, which would show the line as source
+            clicks_.count = 0;
+            SetFocus(editor_);
+            SetCapture(editor_);
+            return 0;
+        } else if (OnPress(pt))
             return 0;
         break;
     case WM_MOUSEMOVE:
+        if (pressedBox_ >= 0) return 0;
         if (!dragging_) break;
         if (!dragMoved_ && std::abs(pt.x - dragStart_.x) <= GetSystemMetrics(SM_CXDRAG) &&
             std::abs(pt.y - dragStart_.y) <= GetSystemMetrics(SM_CYDRAG))
             return 0;
         dragMoved_ = true;
-        if (!HitTest(pt, pos)) pos = Sci(SCI_POSITIONFROMPOINT, pt.x, pt.y);
+        if (!HitTest(pt, pos, on)) pos = Sci(SCI_POSITIONFROMPOINT, pt.x, pt.y);
         if (const Range to = Unit(pos); to.begin < dragAnchor_.begin)
             Sci(SCI_SETSEL, static_cast<uptr_t>(dragAnchor_.end), to.begin);
         else
             Sci(SCI_SETSEL, static_cast<uptr_t>(dragAnchor_.begin), std::max(dragAnchor_.end, to.end));
         return 0;
     case WM_LBUTTONUP:
+        if (pressedBox_ >= 0) {
+            const Sci_Position box = pressedBox_;
+            ReleaseCapture();
+            if (CheckboxAt(pt) == box) ToggleCheckbox(box);
+            return 0;
+        }
+        if (active_) OnRelease(pt);
         if (!dragging_) break;
         dragging_ = false;
         ReleaseCapture();
         return 0;
     case WM_CAPTURECHANGED:
         dragging_ = false;
+        pressedBox_ = -1;
         break;
     case WM_KEYDOWN:
         eatChar_ = false;
@@ -358,6 +391,7 @@ LRESULT Overlay::Handle(UINT msg, WPARAM w, LPARAM l) {
         KillTimer(editor_, window::kSettleTimer);
         settling_ = false;
         if (!mouseDown_ && settled_) settled_(editor_);
+        if (const Sci_Position link = std::exchange(openAt_, -1); link >= 0 && !mouseDown_ && active_) linkClicked_(editor_, link);
         return 0;
     case WM_NCDESTROY: {
         KillTimer(editor_, window::kSettleTimer);

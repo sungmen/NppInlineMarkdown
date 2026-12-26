@@ -99,9 +99,9 @@ size_t TableBegin(std::string_view s, int state) {
 }
 
 int StyleBlock(std::string_view full, int lineNumber, int prevState, bool raw, std::string& styles, std::string_view next,
-               const References& references, Body& body, bool canUnderline) {
+               const References& references, Body& body, bool canUnderline, Links* links) {
     styles.assign(full.size(), static_cast<char>(Text));
-    Line line(full, raw, styles, references);
+    Line line(full, raw, styles, references, links);
     Pos e = full.size();
     while (e > 0 && (full[e - 1] == '\n' || full[e - 1] == '\r')) --e;
     const auto s = full.substr(0, e);

@@ -62,11 +62,12 @@ std::string NormalizeLabel(std::string_view label) {
     return out;
 }
 
-Pos TargetEnd(std::string_view s, Pos p) {
+Pos TargetEnd(std::string_view s, Pos p, std::string_view& address) {
     if (p >= s.size() || s[p] != '(') return npos;
-    const Pos address = SkipWhite(s, p + 1);
-    Pos q = AddressEnd(s, address);
+    const Pos begin = SkipWhite(s, p + 1);
+    Pos q = AddressEnd(s, begin);
     if (q == npos) return npos;
+    address = s.substr(begin, q - begin);
     const Pos title = SkipWhite(s, q);
     if (title > q)
         if (const Pos end = TitleEnd(s, title); end != npos) q = end;
@@ -74,14 +75,15 @@ Pos TargetEnd(std::string_view s, Pos p) {
     return q < s.size() && s[q] == ')' ? q + 1 : npos;
 }
 
-Pos DefinitionEnd(std::string_view s, Pos p, std::string& label) {
+Pos DefinitionEnd(std::string_view s, Pos p, std::string& label, std::string_view& address) {
     const Pos close = LabelEnd(s, p);
     if (close == npos || close >= s.size() || s[close] != ':' || s[p + 1] == '^') return npos;  // [^1]: is a footnote
     label = NormalizeLabel(s.substr(p + 1, close - p - 2));
     if (label.empty()) return npos;
-    const Pos address = SkipWhite(s, close + 1);
-    const Pos end = AddressEnd(s, address);
-    if (end == npos || end == address || (end < s.size() && !IsWhite(s[end]))) return npos;
+    const Pos begin = SkipWhite(s, close + 1);
+    const Pos end = AddressEnd(s, begin);
+    if (end == npos || end == begin || (end < s.size() && !IsWhite(s[end]))) return npos;
+    address = s.substr(begin, end - begin);
     const auto lineEnd = [&](Pos q) {
         while (q < s.size() && IsSpace(s[q])) ++q;
         return q == s.size() || s[q] == '\n' ? q : npos;
@@ -92,13 +94,30 @@ Pos DefinitionEnd(std::string_view s, Pos p, std::string& label) {
     return lineEnd(end);  // without a title, or the next line is not one
 }
 
+std::string PlainAddress(std::string_view address, bool unicode) {
+    if (address.size() >= 2 && address.front() == '<') address = address.substr(1, address.size() - 2);
+    std::string out, glyph;
+    for (Pos p = 0; p < address.size(); ++p) {
+        if (address[p] == '\\' && p + 1 < address.size() && IsPunct(address[p + 1])) {
+            out += address[++p];
+        } else if (const Pos end = address[p] == '&' ? EntityEnd(address, p, address.size(), unicode, glyph) : npos; end != npos) {
+            out += glyph;
+            p = end - 1;
+        } else {
+            out += address[p];
+        }
+    }
+    return out;
+}
+
 Pos SkipDefinitions(std::string_view paragraph, References* found) {
     std::string label;
+    std::string_view address;
     Pos p = 0;
     while (p < paragraph.size()) {
-        const Pos end = DefinitionEnd(paragraph, p, label);
+        const Pos end = DefinitionEnd(paragraph, p, label, address);
         if (end == npos) break;
-        if (found) found->insert(label);
+        if (found) found->try_emplace(label, address);  // the first one counts
         p = std::min(end + 1, paragraph.size());
     }
     return p;

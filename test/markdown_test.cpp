@@ -399,6 +399,82 @@ TEST(Block, B05_LongLinesAreFast) {
     for (const char* part : {"*", "*a", "a*", "_a ", "**a* ", "[", "[a](", "`", "` ``", "<", "<a ", "~", "\\", "www.", "http://a_ ", "a@", "a@b.", "<!--", "<?", "<a b=\"", "<a b='", "&", "&amp;", "&a", "_http://a_", "[http://"}) Render(repeat(part, 5000));
 }
 
+// Address of the link at the '^' in one of these lines
+std::string LinkIn(std::vector<std::string> lines) {
+    int line = 0;
+    size_t column = std::string::npos;
+    std::string document;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        if (const size_t at = lines[i].find('^'); at != std::string::npos) {
+            line = static_cast<int>(i);
+            column = at;
+            lines[i].erase(at, 1);
+        }
+        document += lines[i] + "\n";
+    }
+    const References references = FindReferences(document);
+    const auto styled = StyleAll(lines, 0, 0, false, references);
+    const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)]; },
+                        [&](int l) { return styled[static_cast<size_t>(l)].state; }};
+    return LinkAt(source, line, column, references);
+}
+
+TEST(Text, T14_AddressAtAPosition) {
+    EXPECT_EQ(LinkIn({"a [^b](c.md) d"}), "c.md");
+    EXPECT_EQ(LinkIn({"a [b](c^.md \"t\") d"}), "c.md");
+    EXPECT_EQ(LinkIn({"a^ [b](c.md) d"}), "") << "before";
+    EXPECT_EQ(LinkIn({"a [b](c.md)^ d"}), "") << "after";
+    EXPECT_EQ(LinkIn({"[a](x) [**^b**](y)"}), "y");
+    EXPECT_EQ(LinkIn({"[b](<c d.md>)^"}), "");
+    EXPECT_EQ(LinkIn({"[^b](<c d.md>)"}), "c d.md");
+    EXPECT_EQ(LinkIn({"[^b](c\\_d?x=1&amp;y=2)"}), "c_d?x=1&y=2") << "escapes and character references";
+    EXPECT_EQ(LinkIn({"[![^i](i.png)](u)"}), "u") << "an image in a link";
+    EXPECT_EQ(LinkIn({"![^i](i.png)"}), "i.png");
+    EXPECT_EQ(LinkIn({"`[^b](c)`"}), "") << "code";
+    EXPECT_EQ(LinkIn({"[^b]()"}), "");
+}
+
+TEST(Text, T14_InEveryKindOfBlock) {
+    EXPECT_EQ(LinkIn({"x", "", "one [two", "thr^ee](u) four"}), "u") << "over two lines";
+    EXPECT_EQ(LinkIn({"one [t^wo", "three](u) four"}), "u");
+    EXPECT_EQ(LinkIn({"> - a", ">   [^b](u)"}), "u");
+    EXPECT_EQ(LinkIn({"# a [^b](u)"}), "u");
+    EXPECT_EQ(LinkIn({"[a](v)", "b [^c](u)", "==="}), "u") << "underlined heading";
+    EXPECT_EQ(LinkIn({"| [^a](u) | b |", "|---|---|"}), "u") << "table header";
+    EXPECT_EQ(LinkIn({"| a | b |", "|---|---|", "| [a](v) | [^b](u) |"}), "u");
+    EXPECT_EQ(LinkIn({"- [ ] [^b](u)"}), "u");
+    EXPECT_EQ(LinkIn({"```", "[^b](u)", "```"}), "");
+}
+
+TEST(Text, T14_AddressesWithoutBrackets) {
+    EXPECT_EQ(LinkIn({"a <https://^x.y> b"}), "https://x.y");
+    EXPECT_EQ(LinkIn({"a <m^e@x.y> b"}), "mailto:me@x.y");
+    EXPECT_EQ(LinkIn({"a https://^x.y/z. b"}), "https://x.y/z");
+    EXPECT_EQ(LinkIn({"a www.^x.y b"}), "http://www.x.y");
+    EXPECT_EQ(LinkIn({"a m^e@x.y b"}), "mailto:me@x.y");
+    EXPECT_EQ(LinkIn({"a mailto:m^e@x.y b"}), "mailto:me@x.y");
+}
+
+TEST(Text, T14_AddressOfALabel) {
+    EXPECT_EQ(LinkIn({"[^a][L]", "", "[l]: u 't'", "[l]: v"}), "u") << "the first definition counts";
+    EXPECT_EQ(LinkIn({"[^a]", "", "[a]: <u v>"}), "u v");
+    EXPECT_EQ(LinkIn({"[^a]", "", "[b]: u"}), "");
+}
+
+TEST(Text, T16_TextOfHeadings) {
+    const auto texts = [](std::vector<std::string> lines) {
+        const References references;
+        std::string out;
+        const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)] + "\r\n"; }, [](int) { return 0; }};
+        for (const HeadingText& h : FindHeadings(source, references)) out += std::to_string(h.line) + ":" + h.text + "|";
+        return out;
+    };
+    EXPECT_EQ(texts({"# a **b** `c<d>` ##", "x", "## [e](u) f"}), "0:a b c<d>|2:e f|");
+    EXPECT_EQ(texts({"# a", "# b", "```", "# c", "```", "> # d", "- ## e"}), "0:a|1:b|5:d|6:e|");
+    EXPECT_EQ(texts({"a", "b", "===", "c", "---", "#"}), "0:a b|3:c|5:|") << "underlined headings";
+    EXPECT_EQ(texts({"# <a name=\"x\"></a>a &amp; b"}), "0:a & b|") << "tags and character references";
+}
+
 TEST(Text, T11_CharacterReferences) {
     EXPECT_EQ(Render("&copy; &amp; &lt;b&gt; &#35;&#x1F600;&#X22; &nbsp;|"), "\xC2\xA9 & <b> #\xF0\x9F\x98\x80\" \xC2\xA0|");
     EXPECT_EQ(Render("&#0;&#xD800;&#x110000;"), "\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF\xBD");

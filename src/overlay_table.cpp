@@ -168,7 +168,8 @@ void Overlay::DrawRow(const DrawnRow& row) {
 }
 
 // Finds the source position if a rendered row or a border was clicked. Leaves everything else to Scintilla.
-bool Overlay::HitTable(POINT pt, Sci_Position& pos) {
+bool Overlay::HitTable(POINT pt, Sci_Position& pos, Sci_Position& on) {
+    on = -1;
     const int slack = 3 * stroke_;
     const auto inside = [&](const DrawnRow& r) { return pt.x >= r.left && pt.x <= r.bars.back() + stroke_; };
     for (const DrawnRow& r : drawn_) {
@@ -202,7 +203,8 @@ bool Overlay::HitTable(POINT pt, Sci_Position& pos) {
             pos = start + static_cast<Sci_Position>(std::min(cell.source.rawBegin + 1, cell.source.rawEnd));
             return true;
         }
-        pos = start + PositionAt(cell, Place(r, c, cell), pt);
+        pos = start + PositionAt(cell, Place(r, c, cell), pt, on);
+        if (on >= 0) on += start;
         return true;
     }
     return false;

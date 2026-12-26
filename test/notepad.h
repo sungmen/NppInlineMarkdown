@@ -80,6 +80,7 @@ struct Options {
     std::string settings;  // saved as rendercustom.json unless empty
     std::vector<std::string> files = {"a.md"};
     std::string text;
+    std::map<std::string, std::string> others;  // more files in the same folder that are not opened, with their text
 };
 
 class Notepad {
@@ -93,6 +94,7 @@ public:
     bool Close();  // true if it ended by itself
     std::vector<Editor> Editors() const;
     HWND Main() const { return main_; }
+    std::string Title() const;  // of the window, with the path of the document shown
     bool HasOverlay() const;
     void Resize(int width, int height) const { MoveWindow(main_, 0, 0, width, height, TRUE); }
     void Command(UINT id) const { SendMessageW(main_, WM_COMMAND, id, 0); }

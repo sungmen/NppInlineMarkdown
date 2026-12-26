@@ -129,11 +129,12 @@ void Overlay::DrawContent(const CellText& cell, const Placement& at, const D2D1_
 }
 
 // Byte position in the source line of the character at the given screen coordinates
-Sci_Position Overlay::PositionAt(const CellText& cell, const Placement& at, POINT pt) const {
+Sci_Position Overlay::PositionAt(const CellText& cell, const Placement& at, POINT pt, Sci_Position& on) const {
     BOOL trailing = FALSE, onText = FALSE;
     DWRITE_HIT_TEST_METRICS m{};
     cell.layout->HitTestPoint((static_cast<float>(pt.x) - at.x) / at.scale, (static_cast<float>(pt.y) - at.y) / at.scale,
                               &trailing, &onText, &m);
+    on = onText && m.textPosition < cell.src.size() ? static_cast<Sci_Position>(cell.src[m.textPosition]) : -1;
     const size_t i = m.textPosition + (trailing ? m.length : 0);
     return static_cast<Sci_Position>(i < cell.src.size() ? cell.src[i] : cell.source.end);
 }

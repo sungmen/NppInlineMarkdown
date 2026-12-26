@@ -110,10 +110,12 @@ void Overlay::DrawHeading(const DrawnHeading& h) {
     }
 }
 
-bool Overlay::HitHeading(POINT pt, Sci_Position& pos) const {
+bool Overlay::HitHeading(POINT pt, Sci_Position& pos, Sci_Position& on) const {
     for (const DrawnHeading& h : headings_) {
         if (pt.y < h.top || pt.y >= h.bottom) continue;
-        pos = Sci(SCI_POSITIONFROMLINE, h.line) + PositionAt(h.text, h.at, pt);
+        const Sci_Position start = Sci(SCI_POSITIONFROMLINE, h.line);
+        pos = start + PositionAt(h.text, h.at, pt, on);
+        if (on >= 0) on += start;
         return true;
     }
     return false;

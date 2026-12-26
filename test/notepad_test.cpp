@@ -585,6 +585,52 @@ TEST_F(RealTextEdit, B07_Checkboxes) {
     EXPECT_TRUE(Eventually([&] { return pixels(1, markdown::Checked) > size * size / 3; })) << "rendered on the caret line";
 }
 
+TEST_F(RealTextEdit, B10_ClickingACheckbox) {
+    const std::string text = "- [ ] a\n- [x] b\n> 1. [X] c\n\nd";
+    // The document is typed with Notepad++'s own line endings.
+    Show(text);
+    const std::string before = e.Text();
+    const auto changed = [&](const std::string& from, const std::string& to) {
+        std::string want = before;
+        return want.replace(want.find(from), from.size(), to);
+    };
+    const int middle = e.LineHeight() / 2, half = e.LineHeight() * 35 / 100;
+    const auto x = [&](sptr_t line, sptr_t column) {
+        return static_cast<int>(e(SCI_POINTXFROMPOSITION, 0, e(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line)) + column)) + half;
+    };
+    ASSERT_TRUE(Eventually([&] { return !e.IsSource(0); }));
+    const auto caret = e(SCI_GETCURRENTPOS);
+    e.Click(x(0, 2), e.LineTop(0) + middle);
+    EXPECT_EQ(e.Text(), changed("[ ]", "[x]"));
+    EXPECT_EQ(e(SCI_GETCURRENTPOS), caret);
+    e(SCI_UNDO);
+    EXPECT_EQ(e.Text(), before) << "one undo";
+    e.GoTo(4);
+    ASSERT_TRUE(Eventually([&] { return !e.IsSource(0); }));
+    e.Click(x(1, 2), e.LineTop(1) + middle);
+    EXPECT_EQ(e.Text(), changed("[x]", "[ ]"));
+    e.Click(x(1, 2), e.LineTop(1) + middle);
+    EXPECT_EQ(e.Text(), before) << "a quick second click";
+    e.Click(x(2, 5), e.LineTop(2) + middle);
+    EXPECT_EQ(e.Text(), changed("[X]", "[ ]")) << "in a quote";
+    e(SCI_UNDO);
+    e.GoTo(4);
+    ASSERT_TRUE(Eventually([&] { return !e.IsSource(0) && !e.IsSource(2); }));
+
+    e.MouseDown(x(0, 2), e.LineTop(0) + middle);
+    EXPECT_EQ(e.Text(), before) << "not before the release";
+    e.MouseUp(x(0, 2) + 200, e.LineTop(0) + middle);
+    EXPECT_EQ(e.Text(), before) << "released elsewhere";
+    e(SCI_SETREADONLY, 1);
+    e.Click(x(0, 2), e.LineTop(0) + middle);
+    e(SCI_SETREADONLY, 0);
+    EXPECT_EQ(e.Text(), before) << "read-only";
+    e.GoTo(0);
+    ASSERT_TRUE(Eventually([&] { return e.IsSource(0); }));
+    e.Click(x(0, 2), e.LineTop(0) + middle);
+    EXPECT_EQ(e.Text(), before) << "source line";
+}
+
 TEST_F(RealTextEdit, T11_CharacterReferencesAreReplaced) {
     // Whether another character is shown instead of the character reference at this position. Which one is checked by the unit test.
     const auto shown = [&](sptr_t line, sptr_t column) {
@@ -656,6 +702,99 @@ TEST_F(RealText, T07_RepeatedClicksSelectWhatWasClicked) {
     Sleep(DoubleClickTime() + 100);
     e.Clicks(x, y, 3);
     EXPECT_EQ(e.Selected(), "text **bold** *italic* ~~old~~ [link](https://example.com)\n");
+}
+
+// Links that lead to other places of the document or to other files. Web addresses are not opened here, because a browser would appear.
+class RealTextLinks : public testing::Test {
+protected:
+    enum { First, Text, HeadingLink, Table = 4, Far = 8, Program = 10, Target = 70 };
+    void SetUp() override {
+        std::string text = "first\nsee [**this** file](b.md) x\n# To [there](#the-place)\n\n| a |\n|---|\n| [cell](b.md#second-one) |\n\n"
+                           "[label][l] and https://example.com\n\n[no](c.exe:x) [none](missing.md)\n\n[l]: b.md\n";
+        for (int i = 13; i < Target; ++i) text += "line\n";
+        text += "## The *place*\n";
+        for (int i = 0; i < 80; ++i) text += "line\n";
+        std::string other = "# First one\n";
+        for (int i = 0; i < 60; ++i) other += "line\n";
+        other += "# Second one\n";
+        for (int i = 0; i < 80; ++i) other += "line\n";
+        npp_ = std::make_unique<Notepad>(Options{.text = text, .others = {{"b.md", other}}});
+        ASSERT_TRUE(npp_->Started());
+        e = npp_->Editors()[0];
+        ASSERT_TRUE(Eventually([&] { return !e.IsSource(Text) && npp_->HasOverlay(); }));
+        text_ = text;
+    }
+    void TearDown() override {
+        if (npp_ && npp_->Started()) {
+            if (HasFailure()) SaveFailure(*npp_);
+            EXPECT_EQ(e(SCI_GETMODIFY), 0) << "opening a link changed a document";
+        }
+    }
+    int X(sptr_t line, const std::string& part) const {
+        const auto start = static_cast<size_t>(e(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line)));
+        return static_cast<int>(e(SCI_POINTXFROMPOSITION, 0, static_cast<sptr_t>(text_.find(part, start)))) + 4;
+    }
+    int Y(sptr_t line) const { return e.LineTop(line) + e.LineHeight() / 2; }
+    bool Shows(const char* file) const { return npp_->Title().find(file) != std::string::npos; }
+
+    std::unique_ptr<Notepad> npp_;
+    Editor e;
+    std::string text_;
+};
+
+TEST_F(RealTextLinks, T14_DoubleClickOpens) {
+    e.Click(X(Text, "file]"), Y(Text));
+    Sleep(DoubleClickTime() + 100);
+    EXPECT_TRUE(Shows("a.md")) << "one click only moves the caret";
+    EXPECT_EQ(e.CaretLine(), Text);
+    e.GoTo(First);
+    Sleep(200);
+    e.Clicks(X(Text, " x"), Y(Text), 2);
+    Sleep(300);
+    EXPECT_TRUE(Shows("a.md")) << "beside the link";
+    e.GoTo(First);
+    Sleep(DoubleClickTime() + 100);
+    e.Clicks(X(Text, "file]"), Y(Text), 2, X(Text, "file]") + 60);
+    Sleep(300);
+    EXPECT_TRUE(Shows("a.md")) << "dragging";
+    e.GoTo(First);
+    Sleep(DoubleClickTime() + 100);
+    e.Clicks(X(Text, "file]"), Y(Text), 2);
+    EXPECT_TRUE(Eventually([&] { return Shows("b.md"); }));
+}
+
+TEST_F(RealTextLinks, T14_LabelsAndSourceLines) {
+    // The mark by which the plugin knows that Notepad++ opens an address itself
+    EXPECT_TRUE(Eventually([&] { return e(SCI_INDICATORVALUEAT, 8, static_cast<sptr_t>(text_.find("https://")) + 3) != 0; }));
+    EXPECT_EQ(e(SCI_INDICATORVALUEAT, 8, static_cast<sptr_t>(text_.find("label"))), 0);
+    e.GoTo(Far);
+    ASSERT_TRUE(Eventually([&] { return e.IsSource(Far); }));
+    e.Clicks(X(Far, "abel]"), Y(Far), 2);
+    EXPECT_TRUE(Eventually([&] { return Shows("b.md"); }));
+}
+
+TEST_F(RealTextLinks, T15_WhatIsNotOpened) {
+    for (const char* part : {"no]", "none]"}) {
+        e.GoTo(First);
+        Sleep(DoubleClickTime() + 100);
+        e.Clicks(X(Program, part), Y(Program), 2);
+        Sleep(300);
+        EXPECT_TRUE(Shows("a.md")) << part;
+        EXPECT_EQ(e.CaretLine(), Program);
+    }
+}
+
+TEST_F(RealTextLinks, T16_HeadingInTheDocument) {
+    // The heading is enlarged, so the link is further right than in the source.
+    const int x = e.TextLeft() + e.LineHeight() * 6, y = e.LineTop(HeadingLink) + e.LineHeight();
+    e.Clicks(x, y, 2);
+    EXPECT_TRUE(Eventually([&] { return e.CaretLine() == Target; })) << e.CaretLine();
+    EXPECT_NEAR(e.LineTop(Target), 0, 2 * e.LineHeight());
+}
+
+TEST_F(RealTextLinks, T16_HeadingInAnotherFile) {
+    e.Clicks(e.TextLeft() + e.LineHeight(), Y(Table + 2), 2);
+    EXPECT_TRUE(Eventually([&] { return Shows("b.md") && e.CaretLine() == 61; })) << e.CaretLine();
 }
 
 // --- Tables ---
@@ -825,6 +964,16 @@ TEST(RealSettings, S08_FileIsApplied) {
     EXPECT_TRUE(Eventually([&] { return e.ExtraRows(Heading2) == 1; }));
     EXPECT_EQ(e.ExtraRows(Heading1), 0);
     EXPECT_EQ(e(SCI_STYLEGETFORE, markdown::Heading1), RGB(1, 2, 3));
+    if (testing::Test::HasFailure()) SaveFailure(npp);
+}
+
+TEST(RealSettings, B10_CheckboxShownAsACharacter) {
+    const Notepad npp(Options{.settings = "{\"custom\": {\"taskUnchecked\": {\"glyph\": \"o\"}}}", .text = "a\n\n- [ ] b\n"});
+    ASSERT_TRUE(npp.Started());
+    const Editor e = npp.Editors()[0];
+    ASSERT_TRUE(Eventually([&] { return !e.IsSource(2); }));
+    e.Click(static_cast<int>(e(SCI_POINTXFROMPOSITION, 0, 5)) + 3, e.LineTop(2) + e.LineHeight() / 2);
+    EXPECT_EQ(e.Text(), "a\n\n- [x] b\n");
     if (testing::Test::HasFailure()) SaveFailure(npp);
 }
 

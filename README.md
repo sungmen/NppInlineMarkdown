@@ -4,7 +4,7 @@ English | [한국어](README.ko.md)
 
 A Notepad++ plugin that renders Markdown directly in the editor, without a separate preview pane.
 The line containing the caret is shown as source: its hidden marks (`**`, `` ` `` and so on) appear, dimmed, while bold,
-italic and colors stay. The document text is never modified.
+italic and colors stay. The document text is modified only when you click a checkbox.
 
 Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 [GitHub Flavored Markdown](https://github.github.com/gfm/) (GFM). Syntax outside them is shown as written.
@@ -44,7 +44,9 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 **Editing and settings**
 
 - [x] The line containing the caret and selected lines are shown as source
-- [x] The document text is never modified, and turning rendering off restores Notepad++'s own look
+- [x] Click a checkbox to mark a task done or not done
+- [x] Double-click a link to open its web page or file, or to go to a heading (`#name`)
+- [x] The document text is modified only by clicking a checkbox, and turning rendering off restores Notepad++'s own look
 - [x] Only documents whose Notepad++ language is Markdown are rendered, in both views
 - [x] Folding by heading with Notepad++'s own fold margin and menu; folded headings are not remembered after a restart
 - [x] Light and dark screens; a Custom window and `rendercustom.json` for symbols, colors and heading sizes
@@ -62,8 +64,6 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 
 **2. Editing help** (changes the document only when the user asks for it)
 
-- [ ] Click a task to mark it done or not done
-- [ ] Click a link to open it or to go to a heading in the document
 - [ ] Tidy the column spacing of a table's source
 - [ ] A window listing the headings (table of contents)
 
@@ -139,6 +139,22 @@ Tables follow the [GitHub Flavored Markdown spec](https://github.github.com/gfm/
 - A table can be inside a quote or a list item, whose marks stay visible to the left of the grid.
 
 Tables longer than 2000 rows are left as source.
+
+## Checkboxes and links
+
+Clicking a checkbox changes `[ ]` to `[x]` or back, without moving the caret; Undo takes it back. On the caret line, which is
+shown as source, there is no checkbox to click.
+
+Double-clicking a link or image opens its address. A single click only moves the caret.
+
+| Address | What happens |
+|---|---|
+| `https://...`, `http://...`, `mailto:...` | Opens in the browser or mail program |
+| `docs/a.md` (relative to the document) | Opens in Notepad++; a folder opens in Explorer, a picture or PDF in its own program |
+| `#name`, `docs/a.md#name` | Goes to the heading that GitHub gives this name |
+| Anything else, such as `file:`, `C:\...`, `/...` or `\\server\...` | Not opened, for safety; the status bar says so |
+
+Programs are never run. To select a word in a link, click it once and use the keyboard, or drag.
 
 ## Folding
 
@@ -266,9 +282,11 @@ Namespaces have the same names as the groups. To change headings, for example, l
 | `custom_dialog.cpp` | `custom`, `custom::dialog` | The Custom window |
 | `custom_items.cpp` | `custom`, `custom::items` | Items and symbol choices of the Custom window |
 | `language.cpp` | `language`, `language::menu` | Checks whether a document's language is Markdown, and restores Notepad++'s own highlighting when rendering is turned off |
+| `link.cpp` | `link` | Where the address of a link leads, and the names GitHub gives headings |
+| `link_open.cpp` | `link` | Opening web addresses, files and headings |
 | `plugin.cpp` | `plugin` | Connection to Notepad++: exported functions, menu, notifications |
 
-`markdown`, `table` and `theme` do not depend on Scintilla, so `test` tests them on their own.
+`markdown`, `table`, `theme` and `link.cpp` do not depend on Scintilla, so `test` tests them on their own.
 
 ### Behavior rules and tests
 
@@ -282,7 +300,7 @@ pwsh test/run_tests.ps1 -NppExe "C:/Program Files/Notepad++/notepad++.exe"
 
 | File | What it checks |
 |---|---|
-| `test/markdown_test.cpp`, `table_test.cpp`, `theme_test.cpp` | Syntax analysis, table structure, settings (run without Notepad++) |
+| `test/markdown_test.cpp`, `table_test.cpp`, `theme_test.cpp`, `link_test.cpp` | Syntax analysis, table structure, settings, addresses (run without Notepad++) |
 | `test/notepad_test.cpp` | Behavior in a real Notepad++ copied to a temporary folder |
 | `test/notepad.cpp` | Tools for running and controlling Notepad++ |
 | `test/spec_test.cpp` | That rules and tests are fully matched, and that the English and Korean versions list the same rules |

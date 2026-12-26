@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Headings
+#include "html.h"
 #include "markdown_internal.h"
 
 namespace markdown {
@@ -25,6 +26,36 @@ int StyleHeading(Line& line, std::string_view full, Pos b, Pos e) {
     }
     line.Inline(b + level, end, text);
     return static_cast<int>(level);
+}
+
+std::vector<HeadingText> FindHeadings(const Source& source, const References& references) {
+    std::vector<HeadingText> found;
+    if (source.count <= 0) return found;
+    bool above = false;  // whether the line above is a heading
+    StyleLines(source, 0, source.count - 1, [](int) { return false; }, references, [&](int number, const std::string& styles, int state) {
+        const std::string line = source.line(number);
+        std::string text;
+        bool heading = false, code = false;
+        for (Pos p = 0; p < line.size() && p < styles.size(); ++p) {
+            const int style = static_cast<unsigned char>(styles[p]);
+            const Entity* entity = EntityOf(style);
+            const int look = entity ? entity->base : style;
+            if (look >= Heading1 && look < Callout1) heading = true;
+            // The marks of inline code are the only '`' that are hidden.
+            if (line[p] == '`' && style == Hidden && (p == 0 || line[p - 1] != '`' || styles[p - 1] != styles[p])) code = !code;
+            if (look < Heading1 || look >= HeadingIcon1 || line[p] == '\r' || line[p] == '\n') continue;
+            if (const Pos tag = line[p] == '<' && !code ? html::TagEnd(line, p) : npos; tag != npos) p = tag - 1;
+            else if (entity) text += entity->glyph;
+            else text += line[p];
+        }
+        const Pos begin = text.find_first_not_of(" \t");
+        text = begin == npos ? "" : text.substr(begin, text.find_last_not_of(" \t") - begin + 1);
+        // An underlined heading can have several lines.
+        if (heading && above && (state & Paragraph) && (state >> LineCountShift & LineCountMax)) found.back().text += ' ' + text;
+        else if (heading) found.push_back({number, text});
+        above = heading;
+    });
+    return found;
 }
 
 int SetextLevel(std::string_view s) {

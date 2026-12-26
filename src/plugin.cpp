@@ -11,6 +11,7 @@
 #include "PluginInterface.h"
 #include "custom_dialog.h"
 #include "language.h"
+#include "link.h"
 #include "markdown.h"
 #include "overlay.h"
 #include "settings.h"
@@ -126,6 +127,20 @@ void UpdateHeadingSpace(int i) {
 void OnMouseSettled(HWND editor) {
     for (int i = 0; i < 2; ++i)
         if (g_views[i].hwnd == editor && g_views[i].active) UpdateHeadingSpace(i);
+}
+
+void OnLinkClicked(HWND editor, Sci_Position pos) {
+    for (int i = 0; i < 2; ++i) {
+        const view::View& v = g_views[i];
+        if (v.hwnd != editor || !v.active) continue;
+        const auto line = v(SCI_LINEFROMPOSITION, static_cast<uptr_t>(pos));
+        const std::string address = markdown::LinkAt(view::SourceOf(v), static_cast<int>(line),
+                                                     static_cast<size_t>(pos - v(SCI_POSITIONFROMLINE, line)), *v.references);
+        if (address.empty()) return;
+        v(SCI_SETSEL, static_cast<uptr_t>(pos), pos);  // as Notepad++ does, do not leave the word selected
+        link::Open(g_npp._nppHandle, g_views, i, address);
+        return;
+    }
 }
 
 void OnSelectionChanged(view::View& v) {
@@ -261,7 +276,7 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
     if (n->nmhdr.hwndFrom == g_npp._nppHandle) {
         switch (n->nmhdr.code) {
         case NPPN_READY:
-            for (int i = 0; i < 2; ++i) g_overlays[i].Attach(g_views[i].hwnd, g_views[i].fn, g_views[i].ptr, OnMouseSettled, OnPainted);
+            for (int i = 0; i < 2; ++i) g_overlays[i].Attach(g_views[i].hwnd, g_views[i].fn, g_views[i].ptr, OnMouseSettled, OnPainted, OnLinkClicked);
             Refresh();
             break;
         case NPPN_BUFFERACTIVATED:

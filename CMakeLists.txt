@@ -21,6 +21,7 @@ add_library(NppInlineMarkdown SHARED
   ${MARKDOWN_SOURCES}
   src/view.cpp src/view_text.cpp src/view_heading.cpp src/view_fold.cpp src/view_rule.cpp
   src/overlay.cpp src/overlay_text.cpp src/overlay_heading.cpp src/overlay_table.cpp src/overlay_checkbox.cpp
+  src/link.cpp src/link_open.cpp
   src/custom_dialog.cpp src/custom_items.cpp src/custom_dialog.rc
   ${CMAKE_CURRENT_BINARY_DIR}/version.rc)
 target_link_libraries(NppInlineMarkdown PRIVATE comctl32 comdlg32 d2d1 dwrite)
@@ -49,6 +50,7 @@ if(BUILD_TESTING)
   add_unit_test(markdown ${MARKDOWN_SOURCES})
   add_unit_test(theme src/theme.cpp)
   add_unit_test(table src/table.cpp src/html.cpp)
+  add_unit_test(link src/link.cpp)
   add_unit_test(spec)
   target_compile_definitions(spec_test PRIVATE SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 

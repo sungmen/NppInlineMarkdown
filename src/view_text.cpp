@@ -105,20 +105,25 @@ bool UpdateReferences(View& v) {
     const auto* text = reinterpret_cast<const char*>(v(SCI_GETCHARACTERPOINTER));
     auto found = markdown::FindReferences({text, length});
     found.unicode = CodePage(v) == CP_UTF8;
-    if (found == *v.references) return false;
+    const bool same = found.LooksLike(*v.references);
     v.references = std::make_shared<markdown::References>(std::move(found));
-    return true;
+    return !same;
 }
 
-void StyleLines(const View& v, Sci_Position first, Sci_Position last) {
+markdown::Source SourceOf(const View& v) {
     markdown::Source source;
     source.count = static_cast<int>(v(SCI_GETLINECOUNT));
-    source.line = [&](int line) {
+    source.line = [&v](int line) {
         std::string text(static_cast<size_t>(v(SCI_LINELENGTH, line)), '\0');
         if (!text.empty()) v(SCI_GETLINE, line, reinterpret_cast<sptr_t>(text.data()));
         return text;
     };
-    source.state = [&](int line) { return static_cast<int>(v(SCI_GETLINESTATE, line)); };
+    source.state = [&v](int line) { return static_cast<int>(v(SCI_GETLINESTATE, line)); };
+    return source;
+}
+
+void StyleLines(const View& v, Sci_Position first, Sci_Position last) {
+    const markdown::Source source = SourceOf(v);
     bool started = false;
     Sci_Position from = first, to = first;
     markdown::StyleLines(source, static_cast<int>(first), static_cast<int>(last), [&](int line) { return IsRaw(v, line); }, *v.references,

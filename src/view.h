@@ -62,6 +62,7 @@ void DefineStyles(View& v);
 void DefineEntities(View& v);
 // Collects the reference definitions again if the text has changed. Returns true if they are different now.
 bool UpdateReferences(View& v);
+markdown::Source SourceOf(const View& v);
 // Styles these lines and the paragraphs they are in.
 void StyleLines(const View& v, Sci_Position first, Sci_Position last);
 

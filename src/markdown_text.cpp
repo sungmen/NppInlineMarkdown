@@ -210,9 +210,9 @@ template <class Matched> void Line::Emphasis(std::vector<Run>& runs, int rawMark
     }
 }
 
-Pos Line::LinkEnd(Pos text, Pos close, Pos e) const {
+Pos Line::LinkEnd(Pos text, Pos close, Pos e, std::string_view& address) const {
     const auto s = s_.substr(0, e);
-    if (const Pos end = TargetEnd(s, close + 1); end != npos) return end;
+    if (const Pos end = TargetEnd(s, close + 1, address); end != npos) return end;
     if (references_.empty()) return npos;
     // [text][label], [label][] or [label]
     auto label = s.substr(text, close - text);
@@ -223,7 +223,11 @@ Pos Line::LinkEnd(Pos text, Pos close, Pos e) const {
         if (second.empty() || second.find_first_not_of(" \t\n") != npos) end = labelEnd;
         if (!second.empty() && end == labelEnd) label = second;
     }
-    return label.size() <= kMaxLabel && references_.contains(NormalizeLabel(label)) ? end : npos;
+    if (label.size() > kMaxLabel) return npos;
+    const auto found = references_.find(NormalizeLabel(label));
+    if (found == references_.end()) return npos;
+    address = found->second;
+    return end;
 }
 
 bool Line::Inline(Pos b, Pos e, int fixed) {
@@ -290,6 +294,8 @@ bool Line::Inline(Pos b, Pos e, int fixed) {
                 Fill(p + 1, link - 1, inner(Link));
                 Mark(link - 1, link, Hidden, rawMark);
                 finish(p, link);
+                const auto address = s_.substr(p + 1, link - p - 2);
+                AddLink(p, link, address, address.find(':') == npos ? "mailto:" : "");
                 other = true;
                 p = link;
             } else {
@@ -329,7 +335,8 @@ bool Line::Inline(Pos b, Pos e, int fixed) {
         } else if (c == ']' && !brackets.empty()) {
             const Bracket open = brackets.back();
             brackets.pop_back();
-            const Pos end = open.active ? LinkEnd(open.text, p, e) : npos;
+            std::string_view address;
+            const Pos end = open.active ? LinkEnd(open.text, p, e, address) : npos;
             if (end == npos) {
                 ++p;
                 continue;
@@ -348,6 +355,7 @@ bool Line::Inline(Pos b, Pos e, int fixed) {
             Mark(p, p + 1, image || fixed >= 0 ? Hidden : LinkIcon, rawMark);
             Mark(p + 1, end, Hidden, rawMark);
             finish(open.at, end);
+            AddLink(open.at, end, address);
             other |= !image;
             // A link cannot contain another link; the inner one wins.
             for (auto it = brackets.rbegin(); !image && it != brackets.rend(); ++it) {
@@ -383,6 +391,7 @@ bool Line::Inline(Pos b, Pos e, int fixed) {
             }
             Fill(p, end, inner(Link));
             finish(p, end);
+            AddLink(p, end, s_.substr(p, end - p), c == 'w' ? "http://" : "");
             other = true;
             p = end;
         } else {
@@ -423,6 +432,8 @@ bool Line::Inline(Pos b, Pos e, int fixed) {
         }
         if (end == npos) continue;
         Fill(begin, end, Link);
+        const auto address = s_.substr(begin, end - begin);
+        AddLink(begin, end, address, s_[p] == 'w' ? "http://" : s_[p] == '@' && address.find(':') == npos ? "mailto:" : "");
         other = true;
         last = end;
     }
