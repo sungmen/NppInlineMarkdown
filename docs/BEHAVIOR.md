@@ -64,14 +64,16 @@ Neither CommonMark nor GFM defines folding. What a heading is follows them; the 
 | T-14 | Double-clicking a link or image opens its address, wherever it is written: in the text, a heading, a table or a definition used by `[text][label]`. In an image inside a link, the link counts. An address is opened only once, also where Notepad++ opens it by itself. Double-clicking beside the text or dragging opens nothing. | Unit, Real |
 | T-15 | `http`, `https` and `mailto` addresses open in the program Windows uses for them. An address relative to the document opens that file in Notepad++, a folder in Explorer, and a picture or PDF in its own program. Nothing is ever run: other schemes, drives, absolute and network paths are not opened, and the status bar says so. | Unit, Real |
 | T-16 | An address with `#name` goes to the heading that GitHub gives this name, in this document or in the file that is opened: small letters, no punctuation, `-` for each space, and `-1`, `-2` for repeated headings. | Unit, Real |
+| T-17 | A footnote `[^label]` that is defined anywhere by `[^label]: text` is shown as a number such as `[1]`, both at the reference and at its text. As on GitHub, the numbers follow the order of the first references, and the case of A to Z does not matter. They change at once when the document does. Without a definition the reference stays as written, and a definition without a reference is only dimmed. The text goes on in lines indented by 4 columns and can contain other blocks. | Unit, Real |
+| T-18 | Double-clicking a footnote number moves the caret to the text of the footnote, and double-clicking the number there moves it back to the first reference. | Unit, Real |
 
 ## Blocks (B)
 
 | No. | Rule | Check |
 |---|---|---|
 | B-01 | The marks of bullet lists and task lists (`[ ]`, `[x]`) are replaced with symbols. List items can contain quotes, headings and other blocks. | Unit |
-| B-02 | Quote marks and GitHub's five kinds of callout are handled. The callout mark must be alone on its line. Anything else is left as it is. | Unit |
-| B-03 | Markdown is not interpreted inside a code block. Only a line with the same character, repeated at least as many times, closes the block. A code block in a quote also ends with the quote. | Unit |
+| B-02 | Quote marks and GitHub's five kinds of callout are handled. As on GitHub, the callout mark must be alone on the first line with text of a quote that is not inside another quote or a list, and the quote must go on below it. Anything else is left as it is. | Unit |
+| B-03 | Markdown is not interpreted inside a code block. Only a line with the same character, repeated at least as many times, closes the block. A code block in a quote or list item also ends with it. | Unit |
 | B-04 | `---` on the first line starts front matter; any other `---` that is not below text is a horizontal rule. A horizontal rule does not affect the next line. | Unit |
 | B-05 | Unfinished syntax and empty lines never cause a hang, and every byte gets exactly one style. | Unit |
 | B-06 | A line indented 4 or more columns is a code block, unless it continues a paragraph. In a list, the columns are counted from the text of the item. | Unit |
@@ -79,6 +81,7 @@ Neither CommonMark nor GFM defines folding. What a heading is follows them; the 
 | B-08 | A document looks the same with Windows (CRLF) and Unix (LF) line endings. | Unit |
 | B-09 | An HTML block follows CommonMark: Markdown is not interpreted in it, and only its tags and comments are dimmed. It starts with a block tag such as `<div>`, a tag alone on its line, a comment, `<pre>`, `<script>` and so on. It ends at a blank line, or at its closing mark for comments, `<pre>` and the like, and also with the quote or list item it is in. | Unit |
 | B-10 | Clicking a checkbox changes `[ ]` to `[x]` or back when the button is released on it. Nothing else in the document changes, the caret does not move, and one Undo takes it back. On a line shown as source, and in a read-only document, a click changes nothing. | Real |
+| B-11 | The bar of a callout has the color of its kind down to the end of the quote, also next to blank lines, lists, code and tables in it. The text keeps its color, and quotes inside the callout keep the usual bar. | Unit, Real |
 
 ## Tables (G)
 

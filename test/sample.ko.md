@@ -37,4 +37,8 @@ int main() { return 0; }  // **그대로**
 
 ![그림](a.png) 끝
 
+각주가 있는 문장[^note]
+
+[^note]: *각주*의 내용
+
 [site]: https://example.com

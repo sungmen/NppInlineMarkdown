@@ -250,9 +250,10 @@ const std::vector<Binding>& Bindings() {
         };
         for (int i = 0; i < 6; ++i)
             list.push_back({"heading" + std::to_string(i + 1), {Heading1 + i, HeadingIcon1 + i}, {HeadingIcon1 + i}});
+        // The bar has the color of the callout and the symbol of a quote bar.
         const char* callouts[] = {"calloutNote", "calloutTip", "calloutImportant", "calloutWarning", "calloutCaution"};
         for (int i = 0; i < 5; ++i)
-            list.push_back({callouts[i], {Callout1 + i, CalloutIcon1 + i}, {CalloutIcon1 + i}});
+            list.push_back({callouts[i], {Callout1 + i, CalloutIcon1 + i, CalloutBar1 + i}, {CalloutIcon1 + i}});
         return list;
     }();
     return bindings;

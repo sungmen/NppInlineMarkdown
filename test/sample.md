@@ -37,4 +37,8 @@ int main() { return 0; }  // **unchanged**
 
 ![Image](a.png) end
 
+A sentence with a footnote[^note]
+
+[^note]: Text of the *footnote*
+
 [site]: https://example.com

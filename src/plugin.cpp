@@ -134,11 +134,12 @@ void OnLinkClicked(HWND editor, Sci_Position pos) {
         const view::View& v = g_views[i];
         if (v.hwnd != editor || !v.active) continue;
         const auto line = v(SCI_LINEFROMPOSITION, static_cast<uptr_t>(pos));
-        const std::string address = markdown::LinkAt(view::SourceOf(v), static_cast<int>(line),
-                                                     static_cast<size_t>(pos - v(SCI_POSITIONFROMLINE, line)), *v.references);
-        if (address.empty()) return;
+        const auto target = markdown::LinkAt(view::SourceOf(v), static_cast<int>(line),
+                                              static_cast<size_t>(pos - v(SCI_POSITIONFROMLINE, line)), *v.references);
+        if (target.address.empty() && target.line < 0) return;
         v(SCI_SETSEL, static_cast<uptr_t>(pos), pos);  // as Notepad++ does, do not leave the word selected
-        link::Open(g_npp._nppHandle, g_views, i, address);
+        if (target.line < 0) link::Open(g_npp._nppHandle, g_views, i, target.address);
+        else link::GoTo(v, target.line, target.column);
         return;
     }
 }

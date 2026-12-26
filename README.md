@@ -26,6 +26,7 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 - [x] Addresses: `<https://...>`, `https://...`, `www....`, and email addresses such as `me@example.com`
 - [x] Character references such as `&copy;` and `&#169;`, shown as their character
 - [x] Math stays as written where GitHub sees it as math: `$$ ... $$` paragraphs, `` $`...`$ `` and `math` code blocks
+- [x] Footnotes `[^1]`, numbered as on GitHub; double-click a number to go to its text and back
 - [-] Strikethrough: a line is drawn in tables and enlarged headings; body text is only dimmed
 - [-] HTML tags and comments: dimmed, not hidden
 
@@ -38,7 +39,7 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 - [x] Quotes, headings and code blocks inside lists and quotes; indented code blocks
 - [x] HTML blocks, in which Markdown is not interpreted, and comments that contain blank lines
 - [x] Tables as in GFM: grid, fitted column widths, alignment, wrapping to the window width; also inside quotes and list items
-- [-] Five kinds of callout: only the first line is colored; the following lines look like a normal quote
+- [x] Five kinds of callout, with the bar in the color of the kind
 - [-] Code blocks: only the background and language name are shown, without syntax highlighting
 
 **Editing and settings**
@@ -57,8 +58,6 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 **1. Can be added to the current structure**
 
 - [ ] Keep the on/off state of the menu options after a restart
-- [ ] Footnotes `[^1]`
-- [ ] Color the whole body of a callout
 - [ ] Draw a real line through strikethrough in body text
 - [ ] Default shortcuts for the menu commands
 
@@ -152,6 +151,7 @@ Double-clicking a link or image opens its address. A single click only moves the
 | `https://...`, `http://...`, `mailto:...` | Opens in the browser or mail program |
 | `docs/a.md` (relative to the document) | Opens in Notepad++; a folder opens in Explorer, a picture or PDF in its own program |
 | `#name`, `docs/a.md#name` | Goes to the heading that GitHub gives this name |
+| A footnote number | Goes to the text of the footnote, or from there back to the first reference |
 | Anything else, such as `file:`, `C:\...`, `/...` or `\\server\...` | Not opened, for safety; the status bar says so |
 
 Programs are never run. To select a word in a link, click it once and use the keyboard, or drag.

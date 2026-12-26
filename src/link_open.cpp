@@ -67,6 +67,11 @@ bool OpenFile(HWND npp, const view::View (&views)[2], int which, const Target& t
 
 }  // namespace
 
+void GoTo(const view::View& v, int line, int column) {
+    v(SCI_ENSUREVISIBLE, static_cast<uptr_t>(line));
+    v(SCI_GOTOPOS, static_cast<uptr_t>(v(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line)) + column));
+}
+
 void Open(HWND npp, const view::View (&views)[2], int which, const std::string& address) {
     const std::wstring wide = Wide(address, view::CodePage(views[which]));
     const Target target = Parse(wide);

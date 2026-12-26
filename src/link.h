@@ -34,5 +34,7 @@ int FindHeading(const std::vector<std::wstring>& headings, const std::wstring& n
 // --- link_open.cpp ---
 // Opens the address of a link in the document shown in views[which]. Says so on the status bar if it cannot be opened.
 void Open(HWND npp, const view::View (&views)[2], int which, const std::string& address);
+// Moves the caret there, for footnotes.
+void GoTo(const view::View& v, int line, int column);
 
 }  // namespace link

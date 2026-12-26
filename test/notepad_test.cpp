@@ -585,6 +585,57 @@ TEST_F(RealTextEdit, B07_Checkboxes) {
     EXPECT_TRUE(Eventually([&] { return pixels(1, markdown::Checked) > size * size / 3; })) << "rendered on the caret line";
 }
 
+TEST_F(RealTextEdit, B11_BarOfACallout) {
+    Show("> [!TIP]\n> a\n\n> b\n\nc");
+    const auto bar = [&](sptr_t line) { return static_cast<int>(e(SCI_GETSTYLEAT, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line)))) & 0xFF); };
+    ASSERT_TRUE(Eventually([&] { return bar(1) == markdown::CalloutBar1 + 1 && bar(3) == markdown::QuoteBar; })) << bar(1) << " " << bar(3);
+    const auto color = [&](int style) { return e(SCI_STYLEGETFORE, static_cast<uptr_t>(style)); };
+    EXPECT_EQ(color(bar(1)), color(markdown::Callout1 + 1));
+    EXPECT_NE(color(bar(1)), color(bar(3)));
+    EXPECT_EQ(e(SCI_STYLEGETVISIBLE, static_cast<uptr_t>(bar(1))), 0) << "shown as the symbol of a bar";
+    // The lines below follow when the mark changes.
+    e(SCI_DELETERANGE, 5, 1);
+    EXPECT_TRUE(Eventually([&] { return bar(1) == markdown::QuoteBar; }));
+    e(SCI_UNDO);
+    e.GoTo(5);
+    EXPECT_TRUE(Eventually([&] { return bar(1) == markdown::CalloutBar1 + 1; }));
+}
+
+TEST_F(RealTextEdit, T17_NumbersFollowTheDocument) {
+    Show("a[^x]\n\n[^x]: b\n\nc");
+    // What is shown for the footnote at the start of the text of line 2
+    const auto shown = [&]() -> std::string {
+        const auto style = static_cast<uptr_t>(e(SCI_GETSTYLEAT, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, 2))) & 0xFF);
+        return e(SCI_STYLEGETVISIBLE, style) ? "" : std::to_string(style);
+    };
+    ASSERT_TRUE(Eventually([&] { return !shown().empty(); })) << "no number";
+    const std::string first = shown();
+    // Another footnote before it takes the number 1.
+    e(SCI_GOTOPOS, static_cast<uptr_t>(e(SCI_GETLENGTH)));
+    e(SCI_NEWLINE);
+    e(SCI_NEWLINE);
+    for (const char c : std::string("[^y]: d")) SendMessageW(e.Handle(), WM_CHAR, static_cast<WPARAM>(c), 1);
+    e(SCI_GOTOPOS, 0);
+    for (const char c : std::string("[^y]")) SendMessageW(e.Handle(), WM_CHAR, static_cast<WPARAM>(c), 1);
+    EXPECT_TRUE(Eventually([&] { return !shown().empty() && shown() != first; })) << "the number did not change";
+}
+
+TEST_F(RealTextEdit, T18_DoubleClickingANumber) {
+    Show("a [^note] b\n\n[^note]: text\n\nc");
+    ASSERT_TRUE(Eventually([&] { return !e.IsSource(0) && !e.IsSource(2); }));
+    const auto click = [&](sptr_t line, sptr_t column) {
+        Sleep(DoubleClickTime() + 100);
+        const int x = static_cast<int>(e(SCI_POINTXFROMPOSITION, 0, e(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line)) + column)) + 5;
+        e.Clicks(x, e.LineTop(line) + e.LineHeight() / 2, 2);
+    };
+    click(0, 2);
+    EXPECT_TRUE(Eventually([&] { return e.CaretLine() == 2; }));
+    e.GoTo(4);
+    ASSERT_TRUE(Eventually([&] { return !e.IsSource(2); }));
+    click(2, 0);
+    EXPECT_TRUE(Eventually([&] { return e(SCI_GETCURRENTPOS) == 2; })) << e(SCI_GETCURRENTPOS);
+}
+
 TEST_F(RealTextEdit, B10_ClickingACheckbox) {
     const std::string text = "- [ ] a\n- [x] b\n> 1. [X] c\n\nd";
     // The document is typed with Notepad++'s own line endings.

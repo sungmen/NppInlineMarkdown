@@ -296,9 +296,43 @@ TEST(Block, B01_Lists) {
 TEST(Block, B02_QuotesAndCallouts) {
     EXPECT_EQ(Render("> > q"), "@ @ q");
     for (const std::string name : {"NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"})
-        EXPECT_EQ(Render("> [!" + name + "]"), "@ @" + name);
-    EXPECT_EQ(Render("> [!note]"), "@ @note");
+        EXPECT_EQ(RenderAll({"> [!" + name + "]", "> *a*"}), "@ @" + name + "\n@ a\n");
+    EXPECT_EQ(RenderAll({"> [!note]", "a"}), "@ @note\na\n") << "text without the mark of the quote";
+    EXPECT_EQ(RenderAll({">", "> [!TIP]", ">", "> a"}), "@\n@ @TIP\n@\n@ a\n");
     for (const char* plain : {"[!nope]", "[!INFO]", "[!NOTE] t"}) EXPECT_EQ(Render(std::string("> ") + plain), std::string("@ ") + plain);
+    // Only GitHub's own places: the start of a quote that is not inside another block and goes on below.
+    for (const std::vector<std::string>& none : std::vector<std::vector<std::string>>{
+             {"> [!TIP]"}, {"> [!TIP]", ""}, {"> [!TIP]", "- a"}, {"> [!TIP]", "> ==="}, {"> [!TIP]", "> |---|"}, {"- > [!TIP]", "  > a"}, {"> > [!TIP]", "> > a"},
+             {"> a", ">", "> [!TIP]", "> a"}, {"> # a", "> [!TIP]", "> a"}, {"> - [!TIP]", ">   a"}, {"- a", "", "  > [!TIP]", "  > a"}})
+        EXPECT_NE(RenderAll(none).find("[!TIP]"), std::string::npos) << none[0];
+}
+
+TEST(Block, B11_BarOfACallout) {
+    // For each line, the kind of the callout from 1, or '-' for the bar of another quote and '.' if there is none
+    const auto bars = [](const std::vector<std::string>& lines) {
+        std::string out;
+        for (const Styled& s : StyleAll(lines)) {
+            char bar = '.';
+            for (const char c : s.styles) {
+                if (bar != '.') break;
+                if (c == static_cast<char>(QuoteBar)) bar = '-';
+                else if (c >= static_cast<char>(CalloutBar1) && c < static_cast<char>(CalloutBar1 + 5)) bar = static_cast<char>('1' + c - static_cast<char>(CalloutBar1));
+            }
+            out += bar;
+        }
+        return out;
+    };
+    EXPECT_EQ(bars({"> [!NOTE]", "> a", ">", "> b", "c", "> d", "", "> e"}), "1111.1.-");
+    EXPECT_EQ(bars({"> [!CAUTION]", "> - a", "> ```", "> > b", "> ```", "> c", "> | d |", "> |---|", "> <div>", ">", "> # e"}), "55555555555");
+    EXPECT_EQ(bars({"> [!TIP]", "> a", "> [!NOTE]", "> b"}), "2222") << "a second mark is text";
+    EXPECT_EQ(bars({"> a", "> [!NOTE]", "> b"}), "---");
+    EXPECT_EQ(bars({"> [!TIP]", "> a", "# b", "> c"}), "22.-");
+    EXPECT_EQ(bars({"- > [!TIP]", "  > a", "```", "> b", "```"}), "--...");
+    EXPECT_EQ(bars({"- > a", "> b", "> [!TIP]", "> c"}), "----") << "a new quote after the list";
+    EXPECT_EQ(bars({"- > a", "", "> [!TIP]", "> c"}), "-.22");
+    const auto styled = StyleAll({"> [!TIP]", "> > a"});
+    EXPECT_EQ(styled[1].styles.substr(0, 3), (std::string{static_cast<char>(CalloutBar1 + 1), Text, static_cast<char>(QuoteBar)})) << "a quote inside";
+    EXPECT_EQ(StyleAll({"> [!TIP]", "> a"}, 0, 5, true)[1].styles[0], static_cast<char>(Dim)) << "source";
 }
 
 TEST(Block, B03_CodeFence) {
@@ -311,6 +345,13 @@ TEST(Block, B03_CodeFence) {
     EXPECT_EQ(s & ModeMask, InFence) << "another character must not close";
     EXPECT_EQ(Render("````\n", s, 9, false, &s), "\n");
     EXPECT_EQ(s, None);
+}
+
+TEST(Block, B03_FenceInListItem) {
+    EXPECT_EQ(RenderAll({"- ```", "  *a*", "", "  *b*", "*c*"}), "@ \n  *a*\n\n  *b*\nc\n");
+    EXPECT_EQ(RenderAll({"1. x", "", "   ~~~", "   *a*", "- *c*"}), "1. x\n\n   \n   *a*\n@ c\n");
+    EXPECT_EQ(RenderAll({"[^n]: ~~~", "    *a*", "*c*"}), "[^n]: \n    *a*\nc\n") << "footnote";
+    EXPECT_EQ(RenderAll({"- a", "```", "*b*", "```", "*c*"}), "@ a\n\n*b*\n\nc\n") << "not in the item";
 }
 
 TEST(Block, B03_FenceInQuote) {
@@ -399,13 +440,13 @@ TEST(Block, B05_LongLinesAreFast) {
     for (const char* part : {"*", "*a", "a*", "_a ", "**a* ", "[", "[a](", "`", "` ``", "<", "<a ", "~", "\\", "www.", "http://a_ ", "a@", "a@b.", "<!--", "<?", "<a b=\"", "<a b='", "&", "&amp;", "&a", "_http://a_", "[http://"}) Render(repeat(part, 5000));
 }
 
-// Address of the link at the '^' in one of these lines
-std::string LinkIn(std::vector<std::string> lines) {
+// Address of the link at the mark in one of these lines, or the line and column where a footnote leads
+std::string LinkIn(std::vector<std::string> lines, char mark = '^') {
     int line = 0;
     size_t column = std::string::npos;
     std::string document;
     for (size_t i = 0; i < lines.size(); ++i) {
-        if (const size_t at = lines[i].find('^'); at != std::string::npos) {
+        if (const size_t at = lines[i].find(mark); at != std::string::npos) {
             line = static_cast<int>(i);
             column = at;
             lines[i].erase(at, 1);
@@ -416,7 +457,8 @@ std::string LinkIn(std::vector<std::string> lines) {
     const auto styled = StyleAll(lines, 0, 0, false, references);
     const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)]; },
                         [&](int l) { return styled[static_cast<size_t>(l)].state; }};
-    return LinkAt(source, line, column, references);
+    const LinkTarget target = LinkAt(source, line, column, references);
+    return target.line < 0 ? target.address : std::to_string(target.line) + ":" + std::to_string(target.column);
 }
 
 TEST(Text, T14_AddressAtAPosition) {
@@ -459,6 +501,41 @@ TEST(Text, T14_AddressOfALabel) {
     EXPECT_EQ(LinkIn({"[^a][L]", "", "[l]: u 't'", "[l]: v"}), "u") << "the first definition counts";
     EXPECT_EQ(LinkIn({"[^a]", "", "[a]: <u v>"}), "u v");
     EXPECT_EQ(LinkIn({"[^a]", "", "[b]: u"}), "");
+}
+
+TEST(Text, T17_NumbersOfFootnotes) {
+    EXPECT_EQ(RenderAll({"a[^x] b[^1] c[^X] d[^no]", "", "[^1]: one", "[^x]: *two*"}), "a[1] b[2] c[1] d[^no]\n\n[2]: one\n[1]: two\n");
+    EXPECT_EQ(RenderAll({"# a[^n]", "", "**b[^n]**[^*m*]", "[^n]: x", "[^*m*]:y"}), "@ a[1]\n\nb[1][2]\n[1]: x\n[2]:y\n");
+    EXPECT_EQ(RenderAll({"| a[^n] |", "|---|", "[^m]: x", "[^n]: y[^m]"}), "@ a[^n] @\n@@@@@\n[2]: x\n[1]: y[2]\n") << "in a table, and a table ends at a footnote";
+    EXPECT_EQ(RenderAll({"`[^n]` \\[^n] ![^n] [^n](u) [^n][l] [^ n] [^]", "", "[^n]: x", "", "[l]: u"}).substr(0, 41), "[^n] [^n] ![1] ^n@ ^n@ [^ n] [^]\n\n[1]: x\n");
+    EXPECT_EQ(RenderAll({"a[^n]", "", "    [^n]: x"}), "a[^n]\n\n    [^n]: x\n") << "code";
+    EXPECT_EQ(RenderAll({"[^n]: x"}), "[^n]: x\n") << "no reference";
+    EXPECT_EQ(RenderAll({"a [^b c]", "", "[^b c]: u"}), "a ^b c@\n\n[^b c]: u\n") << "with a space it is a link";
+    // Shown as source, nothing is replaced.
+    const std::string document = "a[^x]\n\n[^x]: b\n";
+    const auto raw = StyleAll({"a[^x]", "", "[^x]: b"}, 0, 1, true, FindReferences(document));
+    EXPECT_EQ(Visible("a[^x]", raw[0].styles, true), "a[^x]");
+    EXPECT_EQ(Visible("[^x]: b", raw[2].styles, true), "[^x]: b");
+}
+
+TEST(Block, T17_TextOfAFootnote) {
+    EXPECT_EQ(RenderAll({"[^n]: a", "    *b*", "", "    *c*", "", "    - *d*", "", "        *e*", "", "f[^n]"}), "[1]: a\n    b\n\n    c\n\n    @ d\n\n        e\n\nf[1]\n");
+    EXPECT_TRUE(LastIsCode({"[^n]: a", "", "        b"}));
+    EXPECT_TRUE(LastIsCode({"[^n]: a", "", "b", "", "    c"})) << "after the footnote";
+    EXPECT_EQ(RenderAll({"[^n]: > q", "", "> [^m]: r[^n]"}), "[1]: @ q\n\n@ [^m]: r[1]\n");
+    const auto table = StyleAll({"[^n]: | a |", "    |---|", "    | b |"});
+    for (const Styled& s : table) EXPECT_TRUE(IsTable(s.state));
+    EXPECT_EQ(TableBegin("[^n]: | a |", table[0].state), 6u);
+}
+
+TEST(Text, T18_WhereFootnotesLead) {
+    EXPECT_EQ(LinkIn({"a [@^n] b", "", "> [^n]: x"}, '@'), "2:2");
+    EXPECT_EQ(LinkIn({"b", "cd[^n]", "", "[@^n]: x[^n]"}, '@'), "1:2") << "back to the first reference";
+    EXPECT_EQ(LinkIn({"- b[^n]", "", "[^n@]: x"}, '@'), "0:3");
+    EXPECT_EQ(LinkIn({"| a[^n] |", "|---|", "", "[@^n]: x"}, '@'), "0:3");
+    EXPECT_EQ(LinkIn({"[a[@^n]](u)", "", "[^n]: x"}, '@'), "2:0") << "in a link";
+    EXPECT_EQ(LinkIn({"[@^n]: x"}, '@'), "") << "no reference";
+    EXPECT_EQ(LinkIn({"a [@^n]"}, '@'), "") << "no definition";
 }
 
 TEST(Text, T16_TextOfHeadings) {

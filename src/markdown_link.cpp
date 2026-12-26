@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The parts of links: addresses, titles, labels and reference definitions
 #include "markdown_internal.h"
+#include "table.h"
 
 namespace markdown {
 namespace {
@@ -77,7 +78,7 @@ Pos TargetEnd(std::string_view s, Pos p, std::string_view& address) {
 
 Pos DefinitionEnd(std::string_view s, Pos p, std::string& label, std::string_view& address) {
     const Pos close = LabelEnd(s, p);
-    if (close == npos || close >= s.size() || s[close] != ':' || s[p + 1] == '^') return npos;  // [^1]: is a footnote
+    if (close == npos || close >= s.size() || s[close] != ':' || table::FootnoteMark(s.substr(p))) return npos;
     label = NormalizeLabel(s.substr(p + 1, close - p - 2));
     if (label.empty()) return npos;
     const Pos begin = SkipWhite(s, close + 1);

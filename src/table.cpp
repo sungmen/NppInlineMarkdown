@@ -60,12 +60,18 @@ size_t Indent(std::string_view line) {
     return columns;
 }
 
+size_t FootnoteMark(std::string_view s) {
+    if (!s.starts_with("[^")) return 0;
+    const size_t end = s.find_first_of("] \t\r\n", 2);
+    return end != row::npos && end > 2 && s.substr(end, 2) == "]:" ? end + 2 : 0;
+}
+
 bool IsRow(std::string_view line) {
     const auto s = row::Trim(line);
     if (s.empty() || s == "|" || s[0] == '>') return false;
     if (const size_t n = row::Run(s, '#'); n >= 1 && n <= 6 && (n == s.size() || row::IsSpace(s[n]))) return false;
     if (const size_t n = row::Run(s, '`'); n >= 3 && s.find('`', n) == row::npos) return false;
-    return row::Run(s, '~') < 3 && !row::IsHorizontalRule(s) && !row::Marker(s) && !html::BlockStart(s);
+    return row::Run(s, '~') < 3 && !row::IsHorizontalRule(s) && !row::Marker(s) && !FootnoteMark(s) && !html::BlockStart(s);
 }
 
 bool IsRowAt(std::string_view line, size_t content) {

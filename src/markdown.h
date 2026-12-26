@@ -28,7 +28,8 @@ enum Style : uint8_t {
     HeadingIcon1 = Heading1 + 6,       // HeadingIcon1..6
     Callout1 = HeadingIcon1 + 6,       // Note, Tip, Important, Warning, Caution
     CalloutIcon1 = Callout1 + 5,
-    StyleEnd = CalloutIcon1 + 5        // the styles from here on are for character references
+    CalloutBar1 = CalloutIcon1 + 5,    // mark of the quote that is a callout
+    StyleEnd = CalloutBar1 + 5         // the styles from here on are for character references
 };
 
 // A character reference such as &amp; is replaced with its character, which keeps the look of the text around it.
@@ -68,8 +69,16 @@ enum State : int {
     ListShift = 19,          // bits 19 to 25: column where the text of the current list item starts, or 0
     ListMax = 0x7F,
     QuoteShift = 26,         // bits 26 to 28: how many quotes the line is inside of
-    QuoteMax = 7
+    QuoteMax = 7,
+    OutermostShift = 29      // bits 29 to 31: what the quote around the line is, if it is not inside a list. See Outermost.
 };
+enum Outermost {
+    NoQuote = 0,
+    CalloutQuote1 = 1,       // the five kinds of callout
+    EmptyQuote = 6,          // without any text yet, so that it can still become a callout
+    PlainQuote = 7
+};
+inline int OutermostQuote(int state) { return state >> OutermostShift & 7; }
 // Level of a heading to enlarge, or 0
 inline int HeadingLevel(int state) {
     return (state & ModeMask) == None && !(state & SmallHeading) ? (state & HeadingMask) >> HeadingShift : 0;
@@ -85,9 +94,18 @@ inline bool IsTable(int state) { return (state & ModeMask) == None && (state & I
 // Position where the cells start in a line of a table, after the marks of quotes and lists
 size_t TableBegin(std::string_view line, int state);
 
+// A footnote. Lines are counted from 0, and columns are in bytes.
+struct Footnote {
+    int number = 0;                         // in the order of the first references, or 0 if there is no reference
+    int line = 0, column = 0;               // the definition ([^label]: text)
+    int usedLine = 0, usedColumn = 0;       // the first reference ([^label])
+    bool operator==(const Footnote&) const = default;
+};
+
 // What has to be known of the whole document: the labels of its reference definitions ([label]: address), with the addresses as written
 struct References : std::unordered_map<std::string, std::string> {
     bool unicode = true;  // whether the document can contain any character. If not, only ASCII character references are replaced.
+    std::unordered_map<std::string, Footnote> footnotes;  // the defined ones, by label without the '^'
     bool operator==(const References&) const = default;
     // Whether the document looks the same with both. The addresses do not matter.
     bool LooksLike(const References& other) const;
@@ -107,8 +125,14 @@ struct Source {
 void StyleLines(const Source& source, int first, int last, const std::function<bool(int)>& isRaw, const References& references,
                 const std::function<void(int, const std::string&, int)>& write);
 
-// Address of the link or image at this byte of a line, or an empty string. The lines above must already be styled.
-std::string LinkAt(const Source& source, int line, size_t column, const References& references);
+// Where a link leads
+struct LinkTarget {
+    std::string address;   // empty if there is no link
+    int line = -1;         // for a footnote, its place in the document instead: the text, or from there the first reference
+    int column = 0;
+};
+// The link, image or footnote at this byte of a line. The lines above must already be styled.
+LinkTarget LinkAt(const Source& source, int line, size_t column, const References& references);
 
 // A heading as links to it see it, wherever it is. The text has no marks and no HTML tags.
 struct HeadingText {

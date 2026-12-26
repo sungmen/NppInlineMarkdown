@@ -62,6 +62,7 @@ void DefineStyles(View& v) {
         const std::string glyph = g_options.theme.Glyph(binding.element);
         const std::string rep = glyph == theme::Theme::kBox ? BoxSpace(v) : Encode(glyph, g_options.theme.Fallback(binding.element), cp);
         for (const int s : binding.icons) conceal(s, rep);
+        for (int i = 0; i < 5 && binding.element == "quoteBar"; ++i) conceal(CalloutBar1 + i, rep);
     }
 
     v(SCI_STYLESETBOLD, Bold, TRUE);

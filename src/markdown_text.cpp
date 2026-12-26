@@ -230,6 +230,14 @@ Pos Line::LinkEnd(Pos text, Pos close, Pos e, std::string_view& address) const {
     return end;
 }
 
+const Footnote* Line::FootnoteAt(Pos p, Pos close) const {
+    if (references_.footnotes.empty() || s_[p + 1] != '^' || close == p + 2) return nullptr;
+    const auto label = s_.substr(p + 2, close - p - 2);
+    if (label.find_first_of(" \t\n") != npos) return nullptr;
+    const auto found = references_.footnotes.find(NormalizeLabel(label));
+    return found == references_.footnotes.end() ? nullptr : &found->second;
+}
+
 bool Line::Inline(Pos b, Pos e, int fixed) {
     const int rawMark = fixed >= 0 ? fixed : Dim;
     const auto inner = [&](int style) { return fixed >= 0 ? fixed : style; };
@@ -250,7 +258,7 @@ bool Line::Inline(Pos b, Pos e, int fixed) {
         std::string glyph;
     };
     std::vector<Reference> entities;
-    // The text around a character reference has its style only after everything else is styled.
+    // They are shown as other text, as are the labels of footnotes. The text around a character reference has its style only after everything else is styled.
     const auto replaceEntities = [&] {
         for (const Reference& x : entities) {
             const int style = EntityStyle(static_cast<unsigned char>(out_[x.at]), x.glyph);
@@ -337,6 +345,23 @@ bool Line::Inline(Pos b, Pos e, int fixed) {
             brackets.pop_back();
             std::string_view address;
             const Pos end = open.active ? LinkEnd(open.text, p, e, address) : npos;
+            if (const Pos at = open.text - 1; end == npos && open.active)
+                if (const Footnote* note = FootnoteAt(at, p)) {
+                    runs.resize(open.runs);  // there is no emphasis in a label
+                    const std::string number = std::to_string(note->number);
+                    Fill(at, p + 1, inner(Link));
+                    if (raw_) {
+                        Fill(at, at + 2, rawMark);
+                        Fill(p, p + 1, rawMark);
+                    } else if (s_.substr(at + 2, p - at - 2) == number) {
+                        Fill(at + 1, at + 2, Hidden);
+                    } else if (note->number) {
+                        entities.push_back({at, p + 1, "[" + number + "]"});
+                    }
+                    finish(at, p + 1);
+                    if (links_) links_->push_back({at, p + 1, std::string(s_.substr(at + 2, p - at - 2)), LinkSpan::FootnoteReference});
+                    other = true;
+                }
             if (end == npos) {
                 ++p;
                 continue;

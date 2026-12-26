@@ -16,10 +16,12 @@ inline bool IsSpace(char c) { return c == ' ' || c == '\t'; }
 inline bool IsWhite(char c) { return IsSpace(c) || c == '\n'; }
 inline bool IsPunct(char c) { return (c >= '!' && c <= '/') || (c >= ':' && c <= '@') || (c >= '[' && c <= '`') || (c >= '{' && c <= '~'); }
 
-// A link or image, including its marks, and its address as written
+// A link, image or footnote, including its marks
 struct LinkSpan {
+    enum Kind { Address, FootnoteReference, FootnoteDefinition };
     Pos begin = 0, end = 0;
-    std::string address;
+    std::string address;  // as written, or the label of the footnote
+    Kind kind = Address;
 };
 using Links = std::vector<LinkSpan>;
 
@@ -53,8 +55,10 @@ private:
     // End of the link whose text is from text to close, or npos
     Pos LinkEnd(Pos text, Pos close, Pos e, std::string_view& address) const;
     void AddLink(Pos b, Pos e, std::string_view address, const char* scheme = "") {
-        if (links_) links_->push_back({b, e, scheme + std::string(address)});
+        if (links_) links_->push_back({b, e, scheme + std::string(address), LinkSpan::Address});
     }
+    // The defined footnote whose reference is from the '[' at p to the ']' at close, or null
+    const Footnote* FootnoteAt(Pos p, Pos close) const;
     // Hides the marks of matching runs and calls matched(begin, end, kind) for the text between them.
     template <class Matched> void Emphasis(std::vector<Run>& runs, int rawMark, Matched matched);
 
