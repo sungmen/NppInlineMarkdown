@@ -127,7 +127,7 @@ void StyleLines(const View& v, Sci_Position first, Sci_Position last) {
     const markdown::Source source = SourceOf(v);
     bool started = false;
     Sci_Position from = first, to = first;
-    markdown::StyleLines(source, static_cast<int>(first), static_cast<int>(last), [&](int line) { return IsRaw(v, line); }, *v.references,
+    markdown::StyleLines(source, static_cast<int>(first), static_cast<int>(last), [&](int line) { return RevealOf(v, line); }, *v.references,
         [&](int line, const std::string& styles, int state) {
             if (!started) v(SCI_STARTSTYLING, v(SCI_POSITIONFROMLINE, line)), from = line;
             started = true;

@@ -13,7 +13,7 @@ int StyleHeading(Line& line, std::string_view full, Pos b, Pos e) {
     const int text = Heading1 + static_cast<int>(level) - 1;
     const int icon = HeadingIcon1 + static_cast<int>(level) - 1;
     line.Fill(b, full.size(), text);
-    line.Mark(b, b + level, icon, text);
+    line.Mark(b, b + level, icon, line.ShowsAny(), text);
     // A closing run of '#' after a space is not part of the heading.
     Pos end = e;
     while (end > b + level && IsSpace(s[end - 1])) --end;
@@ -21,7 +21,7 @@ int StyleHeading(Line& line, std::string_view full, Pos b, Pos e) {
     while (close > b + level && s[close - 1] == '#') --close;
     if (close < end && IsSpace(s[close - 1])) {
         while (close > b + level && IsSpace(s[close - 1])) --close;
-        line.Mark(close, end, Hidden, text);
+        line.Mark(close, end, Hidden, line.ShowsAny(), text);
         end = close;
     }
     line.Inline(b + level, end, text);

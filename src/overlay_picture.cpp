@@ -93,7 +93,7 @@ float Overlay::Arrange(const Block& block, std::vector<Placed>& placed, float ro
     return top + height;
 }
 
-Overlay::Sized Overlay::Measure(const Block& block, bool draw) {
+Overlay::Sized Overlay::Measure(const Block& block, bool draw, bool below) {
     Sized sized;
     const auto back = static_cast<COLORREF>(Sci(SCI_STYLEGETBACK, STYLE_DEFAULT));
     const int points = std::max(1, static_cast<int>(Sci(SCI_STYLEGETSIZE, STYLE_DEFAULT)));
@@ -127,7 +127,16 @@ Overlay::Sized Overlay::Measure(const Block& block, bool draw) {
         }
         placed.push_back(std::move(one));
     }
-    if (!sized.known || !any || (block.kind == Block::Math && !all)) return sized;
+    if (block.kind == Block::Math && !all) {
+        // While a formula is being typed it is often not valid, so keep the last one instead of moving the text below each time.
+        if (below && &block != &lastMath_ && lastMath_.first == block.first && !lastMath_.items.empty()) {
+            lastMath_.last = block.last;
+            lastMath_.columns = block.columns;
+            return Measure(lastMath_, false, true);
+        }
+        return sized;
+    }
+    if (!sized.known || !any) return sized;
     for (size_t i = 0; i < placed.size(); ++i) {
         Placed& one = placed[i];
         if (one.picture) continue;
@@ -139,19 +148,20 @@ Overlay::Sized Overlay::Measure(const Block& block, bool draw) {
         one.text->GetMetrics(&metrics);
         one.width = std::max(1.f, metrics.widthIncludingTrailingWhitespace);
     }
+    if (block.kind == Block::Math && draw && below) lastMath_ = block;
     sized.height = Arrange(block, placed, sized.room);
     sized.placed = std::move(placed);
     for (Sci_Position l = block.first; l <= block.last; ++l) sized.rows += static_cast<int>(Sci(SCI_WRAPCOUNT, static_cast<uptr_t>(l)));
     const int height = static_cast<int>(sized.height) + 2 * pad_;
-    sized.space = std::max(0, (height + lineHeight_ - 1) / lineHeight_ - sized.rows);
+    sized.space = std::max(0, (height + lineHeight_ - 1) / lineHeight_ - (below ? 0 : sized.rows));
     return sized;
 }
 
 int Overlay::SpaceBelow(Sci_Position line, Sci_Position from, Sci_Position to) {
     if (!active_ || !size_.cx) return -1;
     const Block* block = FindBlock(line);
-    if (!block || line != block->last || block->items.empty() || (block->Compact() && from <= block->last && to >= block->first)) return 0;
-    const Sized sized = Measure(*block, false);
+    if (!block || line != block->last || block->items.empty()) return 0;
+    const Sized sized = Measure(*block, false, block->kind != Block::Diagram && from <= block->last && to >= block->first);
     return sized.known ? sized.space : -1;
 }
 
@@ -163,28 +173,36 @@ Sci_Position Overlay::BlockEnd(Sci_Position line) {
 Sci_Position Overlay::LayoutPicture(Sci_Position line) {
     Block* block = FindBlock(line);
     if (!block || (!block->code && block->items.empty())) return -1;
-    // While the caret is in the block, its source is shown.
-    const bool shown = IsSource(block->first, block->last);
-    if (shown && block->Compact()) block->asked = -1;  // its space is taken away meanwhile
-    if (block->items.empty() || shown) return block->last;
+    // While the caret is in the block, its source is shown, and formulas and images are below it.
+    bool below = IsSource(block->first, block->last);
+    if (block->items.empty() || (below && block->kind == Block::Diagram)) return block->last;
     for (Sci_Position l = block->first; l <= block->last; ++l)
         if (!Sci(SCI_GETLINEVISIBLE, static_cast<uptr_t>(l))) return block->last;
-    const Sized sized = Measure(*block, true);
+    Sized sized = Measure(*block, true, below);
     if (sized.placed.empty()) return block->last;
     const int space = Sci(SCI_ANNOTATIONGETVISIBLE) ? space::Rows(fn_, ptr_, block->last) : 0;
-    if (space != sized.space && block->asked != sized.space) {
+    if (space != sized.space) {
         // Make the space first. If that is not possible, such as in the other view of the document, the pictures are made to fit.
+        const bool ask = block->asked != sized.space;
         block->asked = sized.space;
-        if (!IsMouseBusy()) settling_ = SetTimer(editor_, kSettleTimer, USER_TIMER_MINIMUM, nullptr) != 0;
-        return block->last;
+        if (ask && !IsMouseBusy()) settling_ = SetTimer(editor_, kSettleTimer, USER_TIMER_MINIMUM, nullptr) != 0;
+        // Until then, such as while a mouse button is down, and while the caret is there in the other view, they stay where they are.
+        Sized other = block->kind == Block::Diagram ? Sized{} : Measure(*block, true, !below);
+        if (!other.placed.empty() && other.space == space) {
+            sized = std::move(other);
+            below = !below;
+        } else if (ask) {
+            return block->last;
+        }
     }
-    if (block->Compact() && !space && sized.space) return block->last;  // the caret is there in the other view
+    if (below && !space) return block->last;
     DrawnPicture drawn;
     drawn.first = block->first;
     drawn.last = block->last;
     const Sci_Position start = Sci(SCI_POSITIONFROMLINE, static_cast<uptr_t>(block->first));
-    drawn.top = static_cast<int>(Sci(SCI_POINTYFROMPOSITION, 0, start));
-    drawn.bottom = drawn.top + (sized.rows + std::max(0, space)) * lineHeight_;
+    const int first = static_cast<int>(Sci(SCI_POINTYFROMPOSITION, 0, start));
+    drawn.top = first + (below ? sized.rows : 0) * lineHeight_;
+    drawn.bottom = first + (sized.rows + std::max(0, space)) * lineHeight_;
     const float scale = std::min(1.f, static_cast<float>(drawn.bottom - drawn.top) / sized.height);
     const auto left = static_cast<float>(Sci(SCI_POINTXFROMPOSITION, 0, start + block->columns[0]));
     const int free = drawn.bottom - drawn.top - static_cast<int>(sized.height * scale);
@@ -201,7 +219,7 @@ Sci_Position Overlay::LayoutPicture(Sci_Position line) {
     }
     // The marks of a quote or list to the left stay visible.
     int y = drawn.top;
-    for (Sci_Position l = block->first; l <= block->last; ++l) {
+    for (Sci_Position l = block->first; l <= block->last && !below; ++l) {
         drawn.covers.push_back({y, y + lineHeight_, SourceLeft(*block, l)});
         const int next = y + lineHeight_ * static_cast<int>(Sci(SCI_WRAPCOUNT, static_cast<uptr_t>(l)));
         drawn.covers.push_back({y + lineHeight_, next, clipLeft_});

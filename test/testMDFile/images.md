@@ -1,4 +1,4 @@
-The caret is on this line. Move it to an image to see only its source, and double-click an image to open its address.
+The caret is on this line. Move it to an image to see its source above it, and double-click an image to open its address.
 
 # Images
 

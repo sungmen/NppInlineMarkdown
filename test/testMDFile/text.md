@@ -1,4 +1,4 @@
-The caret is on this line: **source**
+The caret is on this line. Move it into **this** to see the marks.
 
 # Text and links
 

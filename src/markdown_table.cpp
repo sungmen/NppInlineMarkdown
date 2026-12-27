@@ -10,13 +10,14 @@ void StyleTable(Line& line, std::string_view s, Pos b, Pos e) {
     const auto row = s.substr(b, last - b);
     const bool delimiter = row.find('-') != npos && row.find_first_not_of("|-: \t") == npos;
 
+    const bool shown = line.ShowsAny();
     // A run of the same style is merged into one character, so alternate between A and B.
     if (delimiter) {
         for (Pos p = b; p < last; ++p) {
             int style = (p - b) % 2 ? TableLineA : TableLineB;
             if (s[p] == '|') style = p == b ? TableLeft : p + 1 == last ? TableRight : TableCross;
             else if (s[p] == ':') style = TableAlign;
-            line.Mark(p, p + 1, style);
+            line.Mark(p, p + 1, style, shown);
         }
         return;
     }
@@ -27,7 +28,7 @@ void StyleTable(Line& line, std::string_view s, Pos b, Pos e) {
     for (Pos p = b; p <= last; ++p) {
         if (p < last && (s[p] != '|' || (p > b && s[p - 1] == '\\'))) continue;
         if (cell < p) cells.Inline(cell, p);
-        if (p < last) line.Mark(p, p + 1, bars++ % 2 ? TableBarA : TableBarB);
+        if (p < last) line.Mark(p, p + 1, bars++ % 2 ? TableBarA : TableBarB, shown);
         cell = p + 1;
     }
 }

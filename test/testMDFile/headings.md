@@ -1,4 +1,4 @@
-The caret is on this line. Move it to a heading to see its source.
+The caret is on this line. Move it to a heading to see its marks.
 
 # Heading 1
 

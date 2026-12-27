@@ -116,17 +116,17 @@ struct Quote {
     int callout = -1;   // kind of the callout that starts in this line
 };
 
-int StyleInQuote(std::string_view full, int lineNumber, int prevState, bool raw, std::string& styles, std::string_view next,
+int StyleInQuote(std::string_view full, int lineNumber, int prevState, Reveal reveal, std::string& styles, std::string_view next,
                  const References& references, Body& body, bool canUnderline, Links* links, Quote& quote) {
     styles.assign(full.size(), static_cast<char>(Text));
-    Line line(full, raw, styles, references, links);
+    Line line(full, reveal, styles, references, links);
     Pos e = full.size();
     while (e > 0 && (full[e - 1] == '\n' || full[e - 1] == '\r')) --e;
     const auto s = full.substr(0, e);
     const int mode = prevState & ModeMask;
     const auto quoteMark = [&](Pos p) {
         if (quote.bar == npos) quote.bar = p;
-        line.Mark(p, p + 1, QuoteBar);
+        line.Mark(p, p + 1, QuoteBar, line.Shows(p, p + 1));
     };
     const auto skipSpaces = [&](Pos p) {
         while (p < e && IsSpace(s[p])) ++p;
@@ -160,7 +160,7 @@ int StyleInQuote(std::string_view full, int lineNumber, int prevState, bool raw,
         const bool tilde = (prevState & TildeFence) != 0;
         if (length > 0 && length >= static_cast<Pos>(prevState >> FenceLenShift & FenceLenMax) && (s[b] == '~') == tilde &&
             block::Column(s, b) < list + 4 + static_cast<int>(code ? code + 1 : 0) && skipSpaces(b + length) == e) {
-            line.Mark(code, e, CodeHidden, CodeMark);
+            line.Mark(code, e, CodeHidden, line.ShowsAny(), CodeMark);
             return list << ListShift;
         }
         return prevState & ~IsRule;
@@ -248,6 +248,7 @@ int StyleInQuote(std::string_view full, int lineNumber, int prevState, bool raw,
             const auto label = rest.substr(2, mark - 4);
             const auto note = references.footnotes.find(NormalizeLabel(label));
             const std::string number = std::to_string(note == references.footnotes.end() ? 0 : note->second.number);
+            const bool raw = line.Shows(b, b + mark);
             line.Fill(b, b + mark, Dim);
             if (number != "0") {
                 const int style = raw || label == number ? 0 : EntityStyle(Link, "[" + number + "]");
@@ -278,12 +279,13 @@ int StyleInQuote(std::string_view full, int lineNumber, int prevState, bool raw,
         if (quotes) columnInQuote = block::Column(s.substr(inside), text - inside);
         const bool box = text + 3 < e && s[text] == '[' && s[text + 2] == ']' && IsSpace(s[text + 3]) &&
                          (s[text + 1] == ' ' || s[text + 1] == 'x' || s[text + 1] == 'X');
-        if (bullet && box) line.Mark(b, text, Hidden);
-        else if (bullet) line.Mark(b, b + 1, Bullet1 + (quotes ? 0 : column / 2 % 4));
+        const bool shown = line.Shows(b, box ? text + 3 : b + marker);
+        if (bullet && box) line.Mark(b, text, Hidden, shown);
+        else if (bullet) line.Mark(b, b + 1, Bullet1 + (quotes ? 0 : column / 2 % 4), shown);
         else line.Fill(b, b + marker, Ordered);
         b = text;
         if (box) {
-            line.Mark(text, text + 3, s[text + 1] == ' ' ? Unchecked : Checked);
+            line.Mark(text, text + 3, s[text + 1] == ' ' ? Unchecked : Checked, shown);
             return textFrom(text + 3);
         }
         if (text < e && spaces > 4) {
@@ -297,7 +299,7 @@ int StyleInQuote(std::string_view full, int lineNumber, int prevState, bool raw,
 
     if (paragraph && !item && quotes == quotesAbove && !outside() && SetextLevel(rest)) {
         if (!canUnderline) return textFrom(b);
-        line.Mark(b, e, Hidden);
+        line.Mark(b, e, Hidden, line.ShowsAny());
         body.underline = SetextLevel(rest);
         return stateOf(None);
     }
@@ -306,16 +308,17 @@ int StyleInQuote(std::string_view full, int lineNumber, int prevState, bool raw,
         if (const int kind = block::CalloutKind(rest); kind >= 0 && block::QuoteGoesOn(next)) {
             quote.callout = kind;
             const Pos close = s.find(']', b);
-            line.Mark(b, b + 2, CalloutIcon1 + kind);
+            const bool shown = line.Shows(b, close + 1);
+            line.Mark(b, b + 2, CalloutIcon1 + kind, shown);
             line.Fill(b + 2, close, Callout1 + kind);
-            line.Mark(close, close + 1, Hidden);
+            line.Mark(close, close + 1, Hidden, shown);
             return stateOf(Paragraph);  // the text below it is the same paragraph to GitHub
         }
     }
     const Pos fence = fenceAt(b);
     if (fence >= 3 && (s[b] == '~' || s.find('`', b + fence) == npos)) {
         line.Fill(plain ? 0 : b, full.size(), Code);
-        line.Mark(b, b + fence, CodeHidden, CodeMark);
+        line.Mark(b, b + fence, CodeHidden, line.ShowsAny(), CodeMark);
         line.Fill(b + fence, e, CodeLang);
         const int length = static_cast<int>(std::min<Pos>(fence, FenceLenMax));
         return stateOf(InFence | (s[b] == '~' ? TildeFence : 0) | (length << FenceLenShift));
@@ -334,7 +337,7 @@ int StyleInQuote(std::string_view full, int lineNumber, int prevState, bool raw,
     }
     if (block::IsHorizontalRule(rest)) {
         // No line is drawn for a horizontal rule inside a quote or list, so keep the source.
-        if (plain) line.Mark(b, e, Hidden);
+        if (plain) line.Mark(b, e, Hidden, line.ShowsAny());
         else line.Fill(b, e, Dim);
         return stateOf(plain ? IsRule : 0);
     }
@@ -353,10 +356,10 @@ int StyleInQuote(std::string_view full, int lineNumber, int prevState, bool raw,
 
 }  // namespace
 
-int StyleBlock(std::string_view full, int lineNumber, int prevState, bool raw, std::string& styles, std::string_view next,
+int StyleBlock(std::string_view full, int lineNumber, int prevState, Reveal reveal, std::string& styles, std::string_view next,
                const References& references, Body& body, bool canUnderline, Links* links) {
     Quote quote;
-    const int state = StyleInQuote(full, lineNumber, prevState, raw, styles, next, references, body, canUnderline, links, quote);
+    const int state = StyleInQuote(full, lineNumber, prevState, reveal, styles, next, references, body, canUnderline, links, quote);
     // Text without a mark can go on with the paragraph in the quote.
     const bool lazy = quote.bar == npos && body.text && (state >> QuoteShift & QuoteMax) && (state >> LineCountShift & LineCountMax);
     const int list = std::min(state >> ListShift & ListMax, prevState >> ListShift & ListMax);
@@ -367,7 +370,8 @@ int StyleBlock(std::string_view full, int lineNumber, int prevState, bool raw, s
         if (quote.callout >= 0) kind = CalloutQuote1 + quote.callout;
         else if ((kind == NoQuote || kind == EmptyQuote) && !lazy) kind = full.find_first_not_of(" \t\r\n", quote.bar + 1) == npos ? EmptyQuote : PlainQuote;
     }
-    if (outermost && !raw && kind >= CalloutQuote1 && kind < EmptyQuote) styles[quote.bar] = static_cast<char>(CalloutBar1 + kind - CalloutQuote1);
+    const bool shown = outermost && Line(full, reveal, styles, references).Shows(quote.bar, quote.bar + 1);
+    if (outermost && !shown && kind >= CalloutQuote1 && kind < EmptyQuote) styles[quote.bar] = static_cast<char>(CalloutBar1 + kind - CalloutQuote1);
     return static_cast<int>((static_cast<unsigned>(state) & ~(7u << OutermostShift)) | static_cast<unsigned>(kind) << OutermostShift);
 }
 

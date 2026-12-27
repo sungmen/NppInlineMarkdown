@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Tables in the overlay: drawn as a grid with fitted column widths.
 #include <algorithm>
+#include <cmath>
 #include <numeric>
 
 #include "markdown.h"
@@ -15,10 +16,10 @@ constexpr Sci_Position kMaxRows = 2000;  // longer tables are not rendered
 
 }  // namespace grid
 
-Overlay::CellText Overlay::BuildCell(const std::string& line, const table::Cell& cell, bool header) const {
+Overlay::CellText Overlay::BuildCell(const std::string& line, const table::Cell& cell, bool header, bool source) const {
     std::string styles;
-    markdown::StyleInline(std::string_view(line).substr(cell.begin, cell.end - cell.begin), styles, *references_);
-    return BuildText(line, cell, styles, header, true);
+    markdown::StyleInline(std::string_view(line).substr(cell.begin, cell.end - cell.begin), styles, *references_, source);
+    return BuildText(line, cell, styles, header, !source);
 }
 
 int Overlay::State(Sci_Position line) const {
@@ -68,7 +69,7 @@ void Overlay::Measure(Table& t) {
             for (table::Cell cell : table::Split(std::string_view(text).substr(begin))) {
                 if (row.size() == columns) break;
                 for (size_t* p : {&cell.rawBegin, &cell.rawEnd, &cell.begin, &cell.end}) *p += begin;
-                row.push_back(BuildCell(text, cell, l == t.first));
+                row.push_back(BuildCell(text, cell, l == t.first, false));
             }
         }
         t.rows.push_back(std::move(row));
@@ -82,6 +83,10 @@ void Overlay::Measure(Table& t) {
 // Columns narrower than an equal share stay as they are; the others share the remaining width in proportion to their content.
 std::vector<int> Overlay::FitWidths(const Table& t, int available) const {
     std::vector<int> widths = t.widths;
+    if (edited_.table == &t && edited_.column >= 0) {
+        int& width = widths[static_cast<size_t>(edited_.column)];
+        width = std::max(width, edited_.text.width + pad_ * 2 + stroke_);  // with room for the caret
+    }
     if (Sci(SCI_GETWRAPMODE) == SC_WRAP_NONE || std::accumulate(widths.begin(), widths.end(), 0) <= available)
         return widths;
     const int fair = available / static_cast<int>(widths.size());
@@ -92,10 +97,56 @@ std::vector<int> Overlay::FitWidths(const Table& t, int available) const {
     return widths;
 }
 
+// Which cell has all of these positions of a row: its index, or kBefore or kAfter if they are outside the cells.
+// kElsewhere if they are in several cells or in one that is not shown.
+int Overlay::CellAt(const Table& t, Sci_Position line, size_t from, size_t to) const {
+    const Row& cells = t.rows[static_cast<size_t>(line - t.first)];
+    for (size_t c = 0; c < cells.size(); ++c)
+        if (from >= cells[c].source.rawBegin && to <= cells[c].source.rawEnd) return static_cast<int>(c);
+    if (from != to || cells.empty()) return kElsewhere;
+    if (to < cells[0].source.rawBegin) return kBefore;
+    const std::string text = LineText(line);
+    return from > cells.back().source.rawEnd && text.find_first_not_of(" \t\r\n", cells.back().source.rawEnd + 1) == std::string::npos ? kAfter : kElsewhere;
+}
+
+// Where the caret goes in an empty cell, or else where the content of the cell starts
+static size_t Home(const table::Cell& cell) {
+    return cell.begin < cell.end ? cell.begin : std::min(cell.rawBegin + 1, cell.rawEnd);
+}
+static size_t End(const table::Cell& cell) { return cell.begin < cell.end ? cell.end : Home(cell); }
+
+// Finds the row with the caret and builds the source of its cell. Called before the rows of the table are laid out.
+void Overlay::FindEdited(const Table& t) {
+    if (edited_.table == &t) return;
+    size_t from = 0, to = 0;
+    const Sci_Position line = Sci(SCI_LINEFROMPOSITION, static_cast<uptr_t>(Sci(SCI_GETCURRENTPOS)));
+    if (line < t.first || line > t.last || line == t.first + 1 || !IsEdited(line, from, to)) return;
+    const int column = CellAt(t, line, from, to);
+    if (column == kElsewhere) return;
+    edited_ = {&t, line, column, {}};
+    if (column < 0) return;
+    // Spaces around the content count as far as the caret is in them.
+    table::Cell cell = t.rows[static_cast<size_t>(line - t.first)][static_cast<size_t>(column)].source;
+    if (cell.begin >= cell.end) cell.begin = cell.end = Home(cell);
+    cell.begin = std::min(cell.begin, from);
+    cell.end = std::max(cell.end, to);
+    edited_.text = BuildCell(LineText(line), cell, line == t.first, reveal_);
+}
+
+const Overlay::CellText& Overlay::CellOf(const DrawnRow& row, size_t column) const {
+    const bool edited = edited_.table == row.table && edited_.line == row.line && edited_.column == static_cast<int>(column);
+    return edited ? edited_.text : row.table->rows[static_cast<size_t>(row.line - row.table->first)][column];
+}
+
 Overlay::Placement Overlay::Place(const DrawnRow& row, size_t c, const CellText& cell) const {
     const int left = row.bars[c] + pad_, room = row.bars[c + 1] - pad_ - left - cell.width;
     const auto height = static_cast<float>(row.bottom - row.top);
     const bool wrap = room < 0;  // the columns were narrowed because of word wrap
+    if (!cell.layout) {
+        const auto align = row.table->aligns[c];
+        return {static_cast<float>(left + (align == table::Align::Left ? 0 : align == table::Align::Right ? room : room / 2)),
+                static_cast<float>(row.top) + std::floor((height - static_cast<float>(lineHeight_)) / 2), 1};
+    }
     cell.layout->SetWordWrapping(wrap ? DWRITE_WORD_WRAPPING_CHARACTER : DWRITE_WORD_WRAPPING_NO_WRAP);
     Placement out;
     float used = 0;
@@ -115,7 +166,25 @@ Overlay::Placement Overlay::Place(const DrawnRow& row, size_t c, const CellText&
 
 void Overlay::LayoutRow(Sci_Position line) {
     const Table* t = Find(line);
-    if (!t || IsSource(line) || !Sci(SCI_GETLINEVISIBLE, line)) return;
+    if (!t || !Sci(SCI_GETLINEVISIBLE, line)) return;
+    FindEdited(*t);
+    const bool edited = edited_.table == t && edited_.line == line;
+    if (!edited && IsSource(line)) return;
+    DrawnRow row = MakeRow(*t, line);
+    if (edited && edited_.column >= 0) {
+        const auto c = static_cast<size_t>(edited_.column);
+        LayoutCaret(edited_.text, Place(row, c, edited_.text), static_cast<size_t>(Sci(SCI_GETCURRENTPOS) - Sci(SCI_POSITIONFROMLINE, line)));
+    } else if (const auto at = static_cast<size_t>(Sci(SCI_GETCURRENTPOS) - Sci(SCI_POSITIONFROMLINE, line));
+               edited && at >= markdown::TableBegin(LineText(line), State(line))) {  // before that, the editor shows it at the mark of a quote or list
+        const int gap = 2 * stroke_;
+        caret_ = DrawnCaret{static_cast<float>(edited_.column == kBefore ? std::max(clipLeft_, row.left - gap) : row.bars.back() + stroke_ + gap),
+                            static_cast<float>(row.top), 0, static_cast<float>(lineHeight_)};
+    }
+    drawn_.push_back(std::move(row));
+}
+
+Overlay::DrawnRow Overlay::MakeRow(const Table& table, Sci_Position line) const {
+    const Table* t = &table;
     DrawnRow row;
     row.line = line;
     row.table = t;
@@ -126,35 +195,37 @@ void Overlay::LayoutRow(Sci_Position line) {
     };
     row.left = x0(t->first, t->begin);
     row.cover = std::min(row.left, x0(line, markdown::TableBegin(LineText(line), State(line))));
-    // The row with the caret has no lines above or below it. The delimiter's line is inside its own row, so always draw it.
+    // A row shown as source has no lines above or below it. The delimiter's line is inside its own row, so always draw it.
     const bool delimiter = line == t->first + 1;
-    row.topBorder = line == t->first || delimiter || (line > t->first + 2 && !IsSource(line - 1));
+    row.topBorder = line == t->first || delimiter || (line > t->first + 2 && (edited_.line == line - 1 || !IsSource(line - 1)));
     row.bottomBorder = line == t->last && !delimiter;
     int x = row.left;
     row.bars.push_back(x);
     for (const int w : FitWidths(*t, size_.cx - row.left - stroke_)) row.bars.push_back(x += w);
-    drawn_.push_back(std::move(row));
+    return row;
 }
 
 void Overlay::DrawRow(const DrawnRow& row) {
     const Table& t = *row.table;
     const auto bg = static_cast<COLORREF>(Sci(SCI_STYLEGETBACK, STYLE_DEFAULT));
+    const bool edited = edited_.table == row.table && edited_.line == row.line;
     const auto fg = static_cast<COLORREF>(Sci(SCI_STYLEGETFORE, STYLE_DEFAULT));
     const bool header = row.line == t.first, delimiter = row.line == t.first + 1;
     const auto fill = [&](int l, int top, int r, int b, COLORREF color) {
         Fill(static_cast<float>(l), static_cast<float>(top), static_cast<float>(r), static_cast<float>(b), color);
     };
     const int right = row.bars.back() + stroke_;
-    fill(clipLeft_, row.top, size_.cx, row.bottom, bg);
+    fill(clipLeft_, row.top, size_.cx, row.bottom, edited ? LineBack() : bg);
     if (header) fill(row.left, row.top, right, row.bottom, theme::Mix(bg, fg, 7));
 
     const Row& cells = t.rows[static_cast<size_t>(row.line - t.first)];
     for (size_t c = 0; c < cells.size(); ++c) {
-        const CellText& cell = cells[c];
+        const CellText& cell = CellOf(row, c);
         if (!cell.layout) continue;
         DrawContent(cell, Place(row, c, cell),
                     D2D1::RectF(static_cast<float>(row.bars[c] + stroke_), static_cast<float>(row.top),
-                                static_cast<float>(row.bars[c + 1]), static_cast<float>(row.bottom)), bg);
+                                static_cast<float>(row.bars[c + 1]), static_cast<float>(row.bottom)), bg,
+                    edited && edited_.column == static_cast<int>(c) ? Sci(SCI_POSITIONFROMLINE, static_cast<uptr_t>(row.line)) : -1);
     }
 
     const int middle = (row.top + row.bottom) / 2;
@@ -198,14 +269,92 @@ bool Overlay::HitTable(POINT pt, Sci_Position& pos, Sci_Position& on) {
             pos = Sci(SCI_GETLINEENDPOSITION, r.line);
             return true;
         }
-        const CellText& cell = cells[c];
+        const CellText& cell = CellOf(r, c);
         if (!cell.layout) {
-            pos = start + static_cast<Sci_Position>(std::min(cell.source.rawBegin + 1, cell.source.rawEnd));
+            pos = start + static_cast<Sci_Position>(Home(cells[c].source));
             return true;
         }
         pos = start + PositionAt(cell, Place(r, c, cell), pt, on);
         if (on >= 0) on += start;
         return true;
+    }
+    return false;
+}
+
+// The '|' between cells are not visible, so the arrow keys move from cell to cell, and nothing deletes one unseen.
+bool Overlay::OnTableKey(WPARAM key) {
+    if ((key != VK_LEFT && key != VK_RIGHT && key != VK_UP && key != VK_DOWN && key != VK_BACK && key != VK_DELETE) || Sci(SCI_AUTOCACTIVE) ||
+        Sci(SCI_GETSELECTIONS) != 1 || !Sci(SCI_GETSELECTIONEMPTY) || !Prepare())
+        return false;
+    const Sci_Position caret = Sci(SCI_GETCURRENTPOS), line = Sci(SCI_LINEFROMPOSITION, static_cast<uptr_t>(caret));
+    const Sci_Position start = Sci(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line));
+    const Table* t = Find(line);
+    if (!t) return false;
+    const auto at = static_cast<size_t>(caret - start);
+    if (line == t->first + 1) {  // up and down stay in the column
+        const Sci_Position target = line + (key == VK_UP ? -1 : 1);
+        if ((key != VK_UP && key != VK_DOWN) || target > t->last || !Sci(SCI_GETLINEVISIBLE, static_cast<uptr_t>(target))) return false;
+        const std::string delimiter = LineText(line);
+        const size_t begin = markdown::TableBegin(delimiter, State(line));
+        const auto marks = table::Split(std::string_view(delimiter).substr(begin));
+        const auto mark = std::find_if(marks.begin(), marks.end(), [&](const table::Cell& cell) { return at <= begin + cell.rawEnd; });
+        const Row& cells = t->rows[static_cast<size_t>(target - t->first)];
+        const auto c = static_cast<size_t>(mark - marks.begin());
+        if (c >= cells.size()) return false;
+        Sci(SCI_GOTOPOS, static_cast<uptr_t>(Sci(SCI_POSITIONFROMLINE, static_cast<uptr_t>(target)) + static_cast<Sci_Position>(Home(cells[c].source))));
+        Sci(SCI_CHOOSECARETX);
+        return true;
+    }
+    const int column = CellAt(*t, line, at, at);
+    const Row& cells = t->rows[static_cast<size_t>(line - t->first)];
+    if (column == kElsewhere || cells.empty()) return false;
+    const std::string text = LineText(line);
+    const auto blank = [&](size_t from, size_t to) { return text.find_first_not_of(" \t", from) >= to; };
+    const auto goTo = [&](Sci_Position pos) {
+        Sci(SCI_GOTOPOS, static_cast<uptr_t>(pos));
+        Sci(SCI_CHOOSECARETX);
+        return true;
+    };
+    if (key == VK_UP || key == VK_DOWN) {
+        const Sci_Position target = line + (key == VK_UP ? -1 : 1);
+        if (column < 0 || target < t->first || target > t->last || !Sci(SCI_GETLINEVISIBLE, static_cast<uptr_t>(target))) return false;
+        const Sci_Position there = Sci(SCI_POSITIONFROMLINE, static_cast<uptr_t>(target));
+        const auto c = static_cast<size_t>(column);
+        if (target == t->first + 1) {  // the delimiter row is shown as source
+            const std::string delimiter = LineText(target);
+            const size_t begin = markdown::TableBegin(delimiter, State(target));
+            const auto marks = table::Split(std::string_view(delimiter).substr(begin));
+            return c < marks.size() && goTo(there + static_cast<Sci_Position>(begin + marks[c].begin));
+        }
+        const Row& others = t->rows[static_cast<size_t>(target - t->first)];
+        if (c >= others.size()) return goTo(Sci(SCI_GETLINEENDPOSITION, static_cast<uptr_t>(target)));
+        const CellText& other = others[c];
+        if (!other.layout) return goTo(there + static_cast<Sci_Position>(Home(other.source)));
+        // Several keys can come before the next paint, so find out again where the caret is.
+        edited_ = {};
+        FindEdited(*t);
+        LayoutCaret(edited_.text, Place(MakeRow(*t, line), c, edited_.text), at);
+        const DrawnRow row = MakeRow(*t, target);
+        Sci_Position on = -1;
+        return goTo(there + PositionAt(other, Place(row, c, other), {static_cast<LONG>(caret_->left), (row.top + row.bottom) / 2}, on));
+    }
+    if (column < 0) {
+        if (key == VK_LEFT && column == kAfter) return goTo(start + static_cast<Sci_Position>(End(cells.back().source)));
+        if (key == VK_RIGHT && column == kBefore && at >= markdown::TableBegin(text, State(line))) return goTo(start + static_cast<Sci_Position>(Home(cells[0].source)));
+        return false;
+    }
+    const auto c = static_cast<size_t>(column);
+    const table::Cell& cell = cells[c].source;
+    if ((key == VK_LEFT || key == VK_BACK) && blank(cell.rawBegin, at)) {
+        if (cell.rawBegin == 0 || (cell.rawBegin <= markdown::TableBegin(text, State(line)))) return false;  // no '|' before it
+        if (key == VK_BACK) return true;
+        return goTo(start + static_cast<Sci_Position>(c ? End(cells[c - 1].source) : cell.rawBegin - 1));
+    }
+    if ((key == VK_RIGHT || key == VK_DELETE) && blank(at, cell.rawEnd)) {
+        const Sci_Position end = Sci(SCI_GETLINEENDPOSITION, static_cast<uptr_t>(line));
+        if (start + static_cast<Sci_Position>(cell.rawEnd) >= end) return false;  // no '|' after it
+        if (key == VK_DELETE) return true;
+        return goTo(c + 1 < cells.size() ? start + static_cast<Sci_Position>(Home(cells[c + 1].source)) : end);
     }
     return false;
 }

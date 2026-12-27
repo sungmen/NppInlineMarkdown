@@ -8,12 +8,11 @@ namespace view {
 
 Options g_options;
 
-static Sci_Position CaretLine(const View& v) {
-    return v(SCI_LINEFROMPOSITION, v(SCI_GETCURRENTPOS));
-}
-
 void ReadSelection(View& v) {
-    v.caretLine = CaretLine(v);
+    const auto caret = v(SCI_GETCURRENTPOS);
+    v.caretLine = v(SCI_LINEFROMPOSITION, static_cast<uptr_t>(caret));
+    v.from = v.to = static_cast<size_t>(caret - v(SCI_POSITIONFROMLINE, static_cast<uptr_t>(v.caretLine)));
+    v.several = v(SCI_GETSELECTIONS) > 1;
     v.selFirst = 0;
     v.selLast = -1;
     if (v(SCI_GETSELECTIONEMPTY)) return;
@@ -24,11 +23,22 @@ void ReadSelection(View& v) {
     }
     v.selFirst = v(SCI_LINEFROMPOSITION, begin);
     v.selLast = v(SCI_LINEFROMPOSITION, end);
+    if (v.selFirst != v.selLast) return;
+    const auto start = v(SCI_POSITIONFROMLINE, static_cast<uptr_t>(v.selFirst));
+    v.from = static_cast<size_t>(begin - start);
+    v.to = static_cast<size_t>(end - start);
 }
 
 bool IsRaw(const View& v, Sci_Position line) {
-    // Scintilla cannot delete a selection containing hidden characters, so always show selected lines as source.
-    return (g_options.revealCaret && line == v.caretLine) || (line >= v.selFirst && line <= v.selLast);
+    return RevealOf(v, line) != markdown::Reveal();
+}
+
+markdown::Reveal RevealOf(const View& v, Sci_Position line) {
+    // Scintilla cannot delete a selection containing hidden characters, so always show the marks in it.
+    const bool selected = line >= v.selFirst && line <= v.selLast;
+    if (selected && v.selFirst != v.selLast) return true;
+    if (selected || (g_options.revealCaret && line == v.caretLine)) return {v.from, v.to};
+    return {};
 }
 
 std::pair<Sci_Position, Sci_Position> CompactLines(const View& v) {

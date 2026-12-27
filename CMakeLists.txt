@@ -32,12 +32,12 @@ add_library(NppInlineMarkdown SHARED
   src/plugin.cpp src/language.cpp src/settings.cpp src/theme.cpp
   ${MARKDOWN_SOURCES}
   src/view.cpp src/view_text.cpp src/view_space.cpp src/view_fold.cpp src/view_rule.cpp
-  src/overlay.cpp src/overlay_text.cpp src/overlay_heading.cpp src/overlay_table.cpp src/overlay_checkbox.cpp
+  src/overlay.cpp src/overlay_text.cpp src/overlay_heading.cpp src/overlay_table.cpp src/overlay_checkbox.cpp src/overlay_caret.cpp
   src/overlay_picture.cpp src/picture.cpp src/image.cpp src/web.cpp src/browser.cpp src/browser.rc
   src/link.cpp src/link_open.cpp
   src/custom_dialog.cpp src/custom_items.cpp src/custom_dialog.rc
   ${CMAKE_CURRENT_BINARY_DIR}/version.rc)
-target_link_libraries(NppInlineMarkdown PRIVATE comctl32 comdlg32 d2d1 dwrite windowscodecs shlwapi ole32 version crypt32 winhttp
+target_link_libraries(NppInlineMarkdown PRIVATE comctl32 comdlg32 imm32 d2d1 dwrite windowscodecs shlwapi ole32 version crypt32 winhttp
   ${webview2_SOURCE_DIR}/build/native/x64/WebView2LoaderStatic.lib)
 target_include_directories(NppInlineMarkdown SYSTEM PRIVATE third_party ${webview2_SOURCE_DIR}/build/native/include)
 set_property(SOURCE src/browser.rc PROPERTY OBJECT_DEPENDS

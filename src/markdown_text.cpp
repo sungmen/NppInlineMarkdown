@@ -196,8 +196,10 @@ template <class Matched> void Line::Emphasis(std::vector<Run>& runs, int rawMark
         const Pos n = closer.c == '~' ? closer.length : opener.length >= 2 && closer.length >= 2 ? 2 : 1;
         opener.length -= n;
         const Pos from = opener.at + opener.length;
-        Mark(from, from + n, Hidden, rawMark);
-        Mark(closer.at, closer.at + n, Hidden, rawMark);
+        // Marks next to each other, as in ***text***, appear together.
+        const bool shown = Shows(opener.at, closer.at + closer.length);
+        Mark(from, from + n, Hidden, shown, rawMark);
+        Mark(closer.at, closer.at + n, Hidden, shown, rawMark);
         matched(from, from + n, closer.at, closer.at + n, closer.c == '~' ? StrikeKind : n == 2 ? StrongKind : WeakKind);
         closer.at += n;
         closer.length -= n;
@@ -274,7 +276,7 @@ bool Line::Inline(Pos b, Pos e, int fixed) {
     for (Pos p = b; p < e;) {
         const char c = s_[p];
         if (c == '\\' && p + 1 < e && (IsPunct(s_[p + 1]) || s_[p + 1] == '\n')) {
-            Mark(p, p + 1, Hidden, rawMark);
+            Mark(p, p + 1, Hidden, Shows(p, s_[p + 1] == '\n' ? p + 1 : p + 2), rawMark);
             finish(p, p + 1);
             p += 2;
         } else if (c == '`') {
@@ -290,17 +292,19 @@ bool Line::Inline(Pos b, Pos e, int fixed) {
             const bool padded = code.size() > 2 && IsWhite(code.front()) && IsWhite(code.back()) && code.front() != '\t' &&
                                 code.back() != '\t' && code.find_first_not_of(" \n") != npos;
             if (padded) ++from, --to;
-            Mark(p, from, Hidden, rawMark);
+            const bool shown = Shows(p, end);
+            Mark(p, from, Hidden, shown, rawMark);
             Fill(from, to, inner(InlineCode));
-            Mark(to, end, Hidden, rawMark);
+            Mark(to, end, Hidden, shown, rawMark);
             finish(p, end);
             other = true;
             p = end;
         } else if (c == '<') {
             if (const Pos link = text::AutolinkEnd(s_, p, e); link != npos) {
-                Mark(p, p + 1, Hidden, rawMark);
+                const bool shown = Shows(p, link);
+                Mark(p, p + 1, Hidden, shown, rawMark);
                 Fill(p + 1, link - 1, inner(Link));
-                Mark(link - 1, link, Hidden, rawMark);
+                Mark(link - 1, link, Hidden, shown, rawMark);
                 finish(p, link);
                 const auto address = s_.substr(p + 1, link - p - 2);
                 AddLink(p, link, address, address.find(':') == npos ? "mailto:" : "");
@@ -327,8 +331,8 @@ bool Line::Inline(Pos b, Pos e, int fixed) {
             }
         } else if (c == '&') {
             std::string glyph;
-            const Pos end = raw_ ? npos : EntityEnd(s_, p, e, references_.unicode, glyph);
-            if (end == npos) {
+            const Pos end = EntityEnd(s_, p, e, references_.unicode, glyph);
+            if (end == npos || Shows(p, end)) {
                 ++p;
                 continue;
             }
@@ -350,7 +354,7 @@ bool Line::Inline(Pos b, Pos e, int fixed) {
                     runs.resize(open.runs);  // there is no emphasis in a label
                     const std::string number = std::to_string(note->number);
                     Fill(at, p + 1, inner(Link));
-                    if (raw_) {
+                    if (Shows(at, p + 1)) {
                         Fill(at, at + 2, rawMark);
                         Fill(p, p + 1, rawMark);
                     } else if (s_.substr(at + 2, p - at - 2) == number) {
@@ -375,10 +379,11 @@ bool Line::Inline(Pos b, Pos e, int fixed) {
                 const int style = static_cast<unsigned char>(out_[q]);
                 Fill(q, q + 1, style == Hidden || style == LinkIcon || style == ImageIcon ? Hidden : inner(Link));
             }
-            Mark(open.at, open.text, image && fixed < 0 ? ImageIcon : Hidden, rawMark);
+            const bool shown = Shows(open.at, end);
+            Mark(open.at, open.text, image && fixed < 0 ? ImageIcon : Hidden, shown, rawMark);
             // Put the icon only on the single ']'. It would be drawn several times if Notepad++'s URL marking split the range.
-            Mark(p, p + 1, image || fixed >= 0 ? Hidden : LinkIcon, rawMark);
-            Mark(p + 1, end, Hidden, rawMark);
+            Mark(p, p + 1, image || fixed >= 0 ? Hidden : LinkIcon, shown, rawMark);
+            Mark(p + 1, end, Hidden, shown, rawMark);
             finish(open.at, end);
             AddLink(open.at, end, address);
             other |= !image;
@@ -466,9 +471,9 @@ bool Line::Inline(Pos b, Pos e, int fixed) {
     return other;
 }
 
-void StyleInline(std::string_view text, std::string& styles, const References& references) {
+void StyleInline(std::string_view text, std::string& styles, const References& references, bool source) {
     styles.assign(text.size(), static_cast<char>(Text));
-    Line(text, false, styles, references).Inline(0, text.size());
+    Line(text, source, styles, references).Inline(0, text.size());
 }
 
 }  // namespace markdown

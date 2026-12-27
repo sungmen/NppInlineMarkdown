@@ -107,6 +107,7 @@ void Refresh() {
         g_overlays[i].SetCheckboxes(drawn("taskUnchecked"), drawn("taskChecked"));
         g_overlays[i].SetFolder(link::Folder(g_npp._nppHandle, i));
         g_overlays[i].SetWebImages(g_webImages);
+        g_overlays[i].SetReveal(view::g_options.revealCaret);
         g_overlays[i].SetActive(true, static_cast<COLORREF>(v(SCI_STYLEGETFORE, markdown::TableLineA)));
         for (int level = 1; level <= 6; ++level)
             v.headingSpace[static_cast<size_t>(level - 1)] = g_overlays[i].NeedsHeadingSpace(level);
@@ -168,13 +169,13 @@ void OnLinkClicked(HWND editor, Sci_Position pos) {
 void OnSelectionChanged(view::View& v) {
     const view::View old = v;
     view::ReadSelection(v);
-    if (v.caretLine == old.caretLine && v.selFirst == old.selFirst && v.selLast == old.selLast) return;
+    if (v.caretLine == old.caretLine && v.from == old.from && v.to == old.to && v.selFirst == old.selFirst && v.selLast == old.selLast) return;
     // Restyle only those styled lines whose display changed, and put the end of styling back where it was.
     const auto styled = v(SCI_GETENDSTYLED);
     const auto styledLine = v(SCI_LINEFROMPOSITION, styled);
     Sci_Position touched = -1;
     const auto restyle = [&](Sci_Position first, Sci_Position last) {
-        const auto changed = [&](Sci_Position l) { return view::IsRaw(old, l) != view::IsRaw(v, l); };
+        const auto changed = [&](Sci_Position l) { return view::RevealOf(old, l) != view::RevealOf(v, l); };
         for (auto l = std::max<Sci_Position>(first, 0); l <= last; ++l) {
             if (!changed(l)) continue;
             const auto from = l;

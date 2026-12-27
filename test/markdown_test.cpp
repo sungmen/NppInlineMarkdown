@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -277,6 +278,93 @@ TEST(Text, T03_LinksAndImages) {
 TEST(Text, T04_RawLineShowsSource) {
     for (const char* line : {"## **x** [a](b) #", "- [ ] `a`", "> [!NOTE]", "| a | b |", "---"})
         EXPECT_EQ(Render(line, 0, 5, true), line);
+}
+
+// The line with the caret at each '|' of these texts, or the text between two '|' selected
+TEST(Text, T04_OnlyWhatTheCaretTouches) {
+    const auto show = [](std::string text) {
+        const size_t from = text.find('|');
+        text.erase(from, 1);
+        const size_t second = text.find('|');
+        if (second != std::string::npos) text.erase(second, 1);
+        const size_t to = second == std::string::npos ? from : second;
+        // Show the hidden characters as '.' and the others as they are.
+        std::vector<std::string> lines(1), out;
+        std::vector<size_t> starts = {0};
+        for (size_t i = 0; i < text.size(); ++i) {
+            lines.back() += text[i];
+            if (text[i] == '\n') lines.emplace_back(), starts.push_back(i + 1);
+        }
+        const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)]; }, [](int) { return 0; }};
+        const auto reveal = [&](int l) -> Reveal {
+            const size_t start = starts[static_cast<size_t>(l)], end = start + lines[static_cast<size_t>(l)].size();
+            return from >= start && (from < end || end == text.size()) ? Reveal(from - start, to - start) : Reveal();
+        };
+        std::string all;
+        StyleLines(source, 0, source.count - 1, reveal, FindReferences(text), [&](int l, const std::string& styles, int) {
+            all += Visible(lines[static_cast<size_t>(l)], styles);
+        });
+        return all;
+    };
+    EXPECT_EQ(show("a| **b** *c*"), "a b c");
+    EXPECT_EQ(show("a |**b** *c*"), "a **b** c") << "right before it";
+    EXPECT_EQ(show("a **b|** *c*"), "a **b** c");
+    EXPECT_EQ(show("a **b**| *c*"), "a **b** c") << "right after it";
+    EXPECT_EQ(show("a **b** |*c*"), "a b *c*");
+    EXPECT_EQ(show("|***a***"), "***a***") << "marks next to each other";
+    EXPECT_EQ(show("**a *b|***"), "**a *b***");
+    EXPECT_EQ(show("**a| *b* c**"), "**a b c**") << "not what is inside";
+    EXPECT_EQ(show("[a|](b) `c` [d](e)"), "[a](b) c d@");
+    EXPECT_EQ(show("[a](b) `c|` ![d](e)"), "a@ `c` @d");
+    EXPECT_EQ(show("&lt;| &gt; \\*"), "&lt; > *");
+    EXPECT_EQ(show("&lt; \\*|"), "< \\*");
+    EXPECT_EQ(show("**a\nb|** *c*"), "**a\nb** c") << "over two lines";
+    EXPECT_EQ(show("a|\n*b*\n"), "a\nb\n");
+    EXPECT_EQ(show("*a* *|b* *c|* *d*"), "a *b* *c* d") << "selected";
+    EXPECT_EQ(show("- a| *b*"), "@ a b");
+    EXPECT_EQ(show("|- *b*"), "- b");
+    EXPECT_EQ(show("- [ ]| a"), "- [ ] a");
+    EXPECT_EQ(show("- [ ] |a"), "@ a");
+    EXPECT_EQ(show(">| a"), "> a");
+    EXPECT_EQ(show("> a|"), "@ a");
+    EXPECT_EQ(show("> [!N|OTE]\n> a"), "@ [!NOTE]\n@ a");
+    EXPECT_EQ(show("# a| *b* #"), "# a b #") << "the marks of a heading as long as the caret is in it";
+    EXPECT_EQ(show("```c|\nx\n```"), "```c\nx\n");
+    EXPECT_EQ(show("-|--"), "---");
+    EXPECT_EQ(show("a[^x]|\n\n[^x]: b"), "a[^x]\n\n[1]: b");
+}
+
+// Scintilla moves the caret over hidden characters next to it and does not delete them, so there must be none.
+TEST(Text, T04_NothingHiddenNextToTheCaret) {
+    const char* pieces[] = {"*", "**", "_", "~~", "`", "``", "[", "](u)", "![", "]", "[x]", "[^n]", "&lt;", "\\*", "\\", "<http://a.b>", "<b>", "a", " ", "b c",
+                            "\n", "\n\n", "\n- ", "\n- [ ] ", "\n> ", "\n1. ", "\n# ", " #", "\n---\n", "\n===\n", "\n```\n", "\n> [!NOTE]\n", "$$", "|", "\n|-|\n"};
+    unsigned seed = 1;
+    const auto random = [&](size_t n) { return (seed = seed * 1103515245 + 12345) / 65536 % n; };
+    for (int round = 0; round < 20000; ++round) {
+        std::string text;
+        for (size_t i = 0, n = 1 + random(14); i < n; ++i) text += pieces[random(std::size(pieces))];
+        const References references = FindReferences(text += "\n\n[x]: u\n[^n]: v\n");
+        std::vector<std::string> lines(1);
+        for (const char c : text) {
+            lines.back() += c;
+            if (c == '\n') lines.emplace_back();
+        }
+        const int line = static_cast<int>(random(lines.size()));
+        const std::string& own = lines[static_cast<size_t>(line)];
+        const size_t caret = random(own.size() + (own.ends_with('\n') ? 0 : 1));
+        const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)]; }, [](int) { return 0; }};
+        StyleLines(source, 0, source.count - 1, [&](int l) { return l == line ? Reveal(caret, caret) : Reveal(); }, references, [&](int l, const std::string& styles, int) {
+            if (l != line) return;
+            for (const size_t p : {caret - 1, caret}) {
+                if (p >= own.size()) continue;
+                const int s = static_cast<unsigned char>(styles[p]);
+                const bool hidden = s == Hidden || s == CodeHidden || s == LinkIcon || s == ImageIcon || (s >= Bullet1 && s <= Bullet4) ||
+                                    (s >= Unchecked && s <= TableRight) || (s >= HeadingIcon1 && s < Callout1) || s >= CalloutIcon1;
+                ASSERT_FALSE(hidden) << text << "line " << line << ", caret " << caret << ", style " << s;
+            }
+        });
+        if (HasFatalFailure()) return;
+    }
 }
 
 TEST(Block, B01_Lists) {

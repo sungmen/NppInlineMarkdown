@@ -122,10 +122,18 @@ struct Source {
     std::function<int(int)> state;              // state after a line that is already styled
 };
 
+// Which marks of a line are shown as source: all of them, or those of the elements that the caret or the selected text is in or next to.
+struct Reveal {
+    Reveal(bool all = false) : all(all) {}
+    Reveal(size_t from, size_t to) : all(false), from(from), to(to) {}
+    bool all;
+    size_t from = std::string_view::npos, to = 0;  // in bytes from the start of the line. Both are the same for a caret; from is npos without one.
+    bool operator==(const Reveal&) const = default;
+};
+
 // Styles the lines from first to last and passes them to write in order: line number, a style for each byte, state.
 // Lines before and after them are included if they are part of the same paragraph.
-// isRaw: whether the marks of a line are shown.
-void StyleLines(const Source& source, int first, int last, const std::function<bool(int)>& isRaw, const References& references,
+void StyleLines(const Source& source, int first, int last, const std::function<Reveal(int)>& reveal, const References& references,
                 const std::function<void(int, const std::string&, int)>& write);
 
 // A fenced code block. Lines are counted from 0.
@@ -180,7 +188,7 @@ struct HeadingText {
 };
 std::vector<HeadingText> FindHeadings(const Source& source, const References& references);
 
-// Styles only inline elements, without block syntax (for table cells).
-void StyleInline(std::string_view text, std::string& styles, const References& references);
+// Styles only inline elements, without block syntax (for table cells). source: whether to show their marks.
+void StyleInline(std::string_view text, std::string& styles, const References& references, bool source = false);
 
 }  // namespace markdown

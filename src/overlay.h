@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Draws tables, large headings, checkboxes, diagrams and images in a transparent window over the editor, except rows with the caret or a selection.
+// Draws tables, large headings, checkboxes, diagrams and images in a transparent window over the editor, except where several lines are selected.
 // The document and line layout do not change, so borders have no line numbers.
 #pragma once
 #include <windows.h>
@@ -10,6 +10,7 @@
 #include <array>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -48,8 +49,10 @@ public:
     void SetFolder(const std::wstring& folder) { folder_ = folder; }
     // Whether to load images from the web. Call before SetActive.
     void SetWebImages(bool on) { webImages_ = on; }
+    // Whether the marks next to the caret are shown
+    void SetReveal(bool on) { reveal_ = on; }
     // Rows of space needed below a line for the diagram, formula or image that ends there, or -1 if that is not known yet.
-    // Formulas and images need none if one of the lines from..to, which show their source, is theirs.
+    // Formulas and images are below their source, not in place of it, if one of the lines from..to is theirs.
     int SpaceBelow(Sci_Position line, Sci_Position from, Sci_Position to);
     // Last line of the diagram, formula or images with this line, or the line itself
     Sci_Position BlockEnd(Sci_Position line);
@@ -60,12 +63,14 @@ public:
     // Call when the document text has changed.
     void Invalidate() {
         tables_.clear();
+        edited_ = {};
+        drawn_.clear();
         blocks_.clear();
         clicks_.count = 0;
     }
 
 private:
-    static constexpr UINT_PTR kSettleTimer = 0x4D4B;  // a value that does not clash with the numbers Scintilla uses
+    static constexpr UINT_PTR kSettleTimer = 0x4D4B, kCaretTimer = 0x4D4C;  // values that do not clash with the numbers Scintilla uses
     void TrackMouse(UINT msg, WPARAM w);
     void (*settled_)(HWND) = nullptr;
     void (*painted_)() = nullptr;
@@ -122,7 +127,7 @@ private:
         int top = 0, bottom = 0;
         int bandTop = 0, bandBottom = 0;   // range painted in the background color; the rest keeps the body background
         COLORREF back = 0;
-        bool folded = false;
+        bool folded = false, edited = false;  // edited: whether it has the caret
         CellText text;
         Placement at;
     };
@@ -131,9 +136,31 @@ private:
         float top = 0, bottom = 0;
     };
     static Ink MeasureInk(IDWriteTextLayout* layout);
-    void DrawContent(const CellText& cell, const Placement& at, const D2D1_RECT_F& clip, COLORREF bg);
+    // start: where the line starts in the document if its selected text is to be marked
+    void DrawContent(const CellText& cell, const Placement& at, const D2D1_RECT_F& clip, COLORREF bg, Sci_Position start = -1);
     // on: position of the character at this point, or -1 beside the text
     Sci_Position PositionAt(const CellText& cell, const Placement& at, POINT pt, Sci_Position& on) const;
+
+    // --- Caret and selected text (overlay_caret.cpp) ---
+    struct DrawnCaret {
+        float left = 0, top = 0;
+        float next = 0;                    // width of the character after it, or 0
+        float height = 0;
+    };
+    struct Range {
+        Sci_Position begin = 0, end = 0;
+    };
+    // Whether the only caret, or all of the selected text, is in this line. from and to receive its columns.
+    bool IsEdited(Sci_Position line, size_t& from, size_t& to) const;
+    bool HasFocus() const;
+    COLORREF LineBack() const;             // background of the line with the caret
+    void LayoutCaret(const CellText& cell, const Placement& at, size_t column);
+    void DrawSelected(const CellText& cell, Sci_Position start);
+    bool IsComposing() const;
+    void DrawCaret();
+    bool UpdateCaret();
+    bool ScrollToCaret();
+    void PlaceInputMethod() const;
 
     // --- Headings (overlay_heading.cpp) ---
     // Vertical range the text of this level can take. It is the same whatever the heading says, so text heights stay even.
@@ -158,13 +185,26 @@ private:
     int State(Sci_Position line) const;    // styles the line first if needed
     const Table* Find(Sci_Position line);
     void Measure(Table& t);
-    CellText BuildCell(const std::string& line, const table::Cell& cell, bool header) const;
+    CellText BuildCell(const std::string& line, const table::Cell& cell, bool header, bool source) const;
     std::vector<int> FitWidths(const Table& t, int available) const;
     Placement Place(const DrawnRow& row, size_t column, const CellText& cell) const;
+    static constexpr int kBefore = -1, kAfter = -2, kElsewhere = -3;
+    int CellAt(const Table& t, Sci_Position line, size_t from, size_t to) const;
+    // The row with the caret. The cell with it shows its source, and the others stay rendered.
+    struct Edited {
+        const Table* table = nullptr;
+        Sci_Position line = -1;
+        int column = kBefore;              // or kAfter
+        CellText text;                     // of the cell
+    };
+    void FindEdited(const Table& t);
+    const CellText& CellOf(const DrawnRow& row, size_t column) const;
+    DrawnRow MakeRow(const Table& t, Sci_Position line) const;
     void LayoutRow(Sci_Position line);
     void DrawRow(const DrawnRow& row);
     bool HitTable(POINT pt, Sci_Position& pos, Sci_Position& on);
     bool OnBackspace();
+    bool OnTableKey(WPARAM key);
 
     // --- Diagrams, formulas and images (overlay_picture.cpp) ---
     struct Item {
@@ -183,7 +223,6 @@ private:
         std::vector<int> columns;          // where the text of each line starts. For code, only that of the first.
         std::vector<Item> items;           // one diagram, or the formulas or images. Empty if there is nothing to show, as for other code.
         int asked = -1;                    // rows of space that were already asked for
-        bool Compact() const { return kind != Diagram; }  // whether its space goes while its source is shown
     };
     // A picture, or the text of an image that is missing
     struct Placed {
@@ -209,7 +248,8 @@ private:
     };
     Block* FindBlock(Sci_Position line);
     int SourceLeft(const Block& block, Sci_Position line) const;  // x coordinate where the marks of its quote or list end
-    Sized Measure(const Block& block, bool draw);
+    // below: whether the pictures are shown below the source instead of in its place
+    Sized Measure(const Block& block, bool draw, bool below);
     // Puts the pictures side by side as in a web page, and returns their height.
     float Arrange(const Block& block, std::vector<Placed>& placed, float room) const;
     Sci_Position LayoutPicture(Sci_Position line);  // last line of the block, or -1 if the line is not in one
@@ -236,7 +276,7 @@ private:
     sptr_t ptr_ = 0;
     bool active_ = false;
     std::wstring folder_;
-    bool webImages_ = false;
+    bool webImages_ = false, reveal_ = true;
     COLORREF lineColor_ = 0;
 
     HDC dc_ = nullptr;
@@ -252,11 +292,16 @@ private:
     ComPtr<ID2D1SolidColorBrush> brush_;
     std::map<Sci_Position, Table> tables_;
     std::vector<DrawnRow> drawn_;
+    Edited edited_;
     std::vector<DrawnHeading> headings_;
     std::vector<DrawnCheckbox> checkboxes_;
     std::map<Sci_Position, Block> blocks_;
     std::vector<DrawnPicture> pictures_;
+    Block lastMath_;                       // the last formulas that were valid, shown while they are being edited
     std::map<std::shared_ptr<const picture::Picture>, ComPtr<ID2D1Bitmap>> bitmaps_;  // of the pictures on screen
+    std::optional<DrawnCaret> caret_;      // if the overlay shows it
+    Range caretAt_{-1, -1};                // the anchor and the caret when it was last drawn
+    bool caretOn_ = true, blinking_ = false;
     bool drawUnchecked_ = false, drawChecked_ = false;
     std::array<int, 6> headingScales_{100, 100, 100, 100, 100, 100};
 
@@ -271,9 +316,6 @@ private:
         Sci_Position on = -1;              // position of the character first clicked, or -1 beside the text
         POINT shown{};                     // where pos was shown just before the press
         bool ours = false;                 // whether it was handled here instead of being passed to Scintilla
-    };
-    struct Range {
-        Sci_Position begin = 0, end = 0;
     };
     bool OnPress(POINT pt);
     void OnRelease(POINT pt);

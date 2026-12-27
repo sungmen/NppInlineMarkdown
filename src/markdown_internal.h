@@ -29,16 +29,19 @@ using Links = std::vector<LinkSpan>;
 class Line {
 public:
     // links: receives the links if it is given
-    Line(std::string_view text, bool raw, std::string& out, const References& references, Links* links = nullptr)
-        : s_(text), raw_(raw), out_(out), references_(references), links_(links) {}
+    Line(std::string_view text, Reveal reveal, std::string& out, const References& references, Links* links = nullptr)
+        : s_(text), reveal_(reveal), out_(out), references_(references), links_(links) {}
 
     Line AsRaw() const { return Line(s_, true, out_, references_, links_); }
 
     void Fill(Pos b, Pos e, int style) {
         for (; b < e; ++b) out_[b] = static_cast<char>(style);
     }
-    // Uses style when rendering, and rawStyle in source mode.
-    void Mark(Pos b, Pos e, int style, int rawStyle = Dim) { Fill(b, e, raw_ ? rawStyle : style); }
+    // Whether the element from b to e shows its marks. The caret right before or after it counts too, so it never jumps over hidden marks.
+    bool Shows(Pos b, Pos e) const { return reveal_.all || (reveal_.from != npos && reveal_.to >= b && reveal_.from <= e); }
+    bool ShowsAny() const { return Shows(0, s_.size()); }
+    // Styles a mark with style, or with rawStyle if the element that it belongs to shows its marks.
+    void Mark(Pos b, Pos e, int style, bool shown, int rawStyle = Dim) { Fill(b, e, shown ? rawStyle : style); }
 
     Pos RunLength(Pos p, Pos e) const {
         Pos n = p;
@@ -63,7 +66,7 @@ private:
     template <class Matched> void Emphasis(std::vector<Run>& runs, int rawMark, Matched matched);
 
     std::string_view s_;
-    bool raw_;
+    Reveal reveal_;
     std::string& out_;
     const References& references_;
     Links* links_;
@@ -83,7 +86,7 @@ struct Body {
 // Styles one line, except the text of paragraphs, and returns the state after it.
 // next: the line below, which can make this line the header of a table.
 // canUnderline: false if the paragraph above has only reference definitions, so that it cannot become a heading.
-int StyleBlock(std::string_view line, int lineNumber, int prevState, bool raw, std::string& styles, std::string_view next,
+int StyleBlock(std::string_view line, int lineNumber, int prevState, Reveal reveal, std::string& styles, std::string_view next,
                const References& references, Body& body, bool canUnderline = true, Links* links = nullptr);
 
 // --- markdown_html.cpp ---

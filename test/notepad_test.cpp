@@ -371,39 +371,127 @@ TEST_F(RealHeading, H05_BandIsCentered) {
     }
 }
 
-TEST_F(RealHeading, H06_CaretHeadingTakesOneRow) {
-    e.GoTo(Blank);
+// The heading as drawn: everything in its rows that is not in the color of the background at the right end
+struct Ink {
+    int left = 0, right = 0, top = 0, bottom = 0;
+};
+Ink InkOf(const Editor& e, sptr_t line) {
+    const Image image = e.Picture();
+    const int end = image.width - 40, top = e.LineTop(line);
+    Ink ink{end, 0, top + 2 * e.LineHeight(), 0};
+    for (int y = top; y < top + (1 + e.ExtraRows(line)) * e.LineHeight(); ++y)
+        for (int x = e.TextLeft(); x < end; ++x)
+            if (image.At(x, y) != image.At(end, y)) ink = {std::min(ink.left, x), std::max(ink.right, x), std::min(ink.top, y), std::max(ink.bottom, y)};
+    return ink;
+}
+
+TEST_F(RealHeading, H06_CaretHeadingStaysLarge) {
+    e(SCI_SETCARETPERIOD, 0);
+    ASSERT_TRUE(Eventually([&] { return npp_->HasOverlay(); }));
+    const Ink before = InkOf(e, Heading2);
+    ASSERT_GT(before.bottom - before.top, e.LineHeight() * 8 / 10);
+    const double width = static_cast<double>(e(SCI_POINTXFROMPOSITION, 0, 10) - e.TextLeft()) / 10;
+    e.GoTo(Body);
     e.Key(VK_DOWN);
-    // With the keyboard there is no wait for the double-click time.
-    ASSERT_TRUE(Eventually([&] { return e.CaretLine() == Heading1 && e.ExtraRows(Heading1) == 0; }, DoubleClickTime() / 2));
-    EXPECT_EQ(e.LineTop(Body) - e.LineTop(Heading1), e.LineHeight());
-    EXPECT_EQ(e.ExtraRows(Heading2), 1) << "other headings keep two rows";
+    ASSERT_TRUE(Eventually([&] { return e.CaretLine() == Heading2; }));
+    // Only its mark appears, in the size of the text: "##" instead of the default symbol "#".
+    EXPECT_TRUE(Eventually([&] { return std::abs(InkOf(e, Heading2).right - before.right - 1.6 * width) < 3; })) << InkOf(e, Heading2).right << " after " << before.right;
+    EXPECT_EQ(e.ExtraRows(Heading2), 1);
+    EXPECT_EQ(e.LineTop(Heading2 + 1) - e.LineTop(Heading2), 2 * e.LineHeight());
+    // A heading keeps the marks inside it hidden.
+    e.GoTo(Heading2);
+    const auto bold = e(SCI_POSITIONFROMLINE, Heading2) + 18;
+    EXPECT_TRUE(Eventually([&] { return !e.IsSource(Heading2) && e(SCI_STYLEGETVISIBLE, static_cast<uptr_t>(e(SCI_GETSTYLEAT, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, Heading2))))); }));
+    e(SCI_GOTOPOS, static_cast<uptr_t>(bold));
+    EXPECT_TRUE(Eventually([&] { return e.IsSource(Heading2); }));
+    e.GoTo(Body);
+    EXPECT_TRUE(Eventually([&] { return InkOf(e, Heading2).right == before.right; })) << "the mark is hidden again";
+    e(SCI_SETCARETPERIOD, 500);
 }
 
-TEST_F(RealHeading, H07_RowComesBackWhenCaretLeaves) {
-    e.GoTo(Heading1);
-    ASSERT_TRUE(Eventually([&] { return e.ExtraRows(Heading1) == 0; }));
-    e.Key(VK_DOWN);
-    EXPECT_TRUE(Eventually([&] { return e.CaretLine() == Body && e.ExtraRows(Heading1) == 1; }));
+TEST_F(RealHeading, H07_LinesStayWhereTheyAre) {
+    const int top = e.LineTop(Heading6);
+    for (const sptr_t line : {Heading1, Body, Heading2, Heading3, Blank}) {
+        e.GoTo(line);
+        Sleep(200);
+        EXPECT_EQ(e.LineTop(Heading6), top) << line;
+    }
 }
 
-TEST_F(RealHeading, H07_RowComesBackOffScreen) {
-    e.GoTo(Heading1);
-    ASSERT_TRUE(Eventually([&] { return e.ExtraRows(Heading1) == 0; }));
-    e.GoTo(Last);
-    e(SCI_SCROLLCARET);
-    EXPECT_TRUE(Eventually([&] { return e.ExtraRows(Heading1) == 1; }));
-    EXPECT_GT(e(SCI_GETFIRSTVISIBLELINE), 5) << "the heading must be off screen for this test";
+TEST_F(RealHeading, H07_WholeHeadingAtTheBottom) {
+    npp_->Resize(700, 420);
+    Sleep(200);
+    e.GoTo(30);
+    const auto rows = e(SCI_LINESONSCREEN);
+    e(SCI_SETFIRSTVISIBLELINE, static_cast<uptr_t>(e(SCI_VISIBLEFROMDOCLINE, 40) - rows + 1));  // its first row is the last on screen
+    e(SCI_GOTOPOS, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, 40)));
+    EXPECT_TRUE(Eventually([&] { return e.LineTop(40) + 2 * e.LineHeight() <= rows * e.LineHeight() && e.LineTop(40) >= 0; })) << e.LineTop(40);
 }
 
-TEST_F(RealHeading, H08_ClickMovesLinesOnRelease) {
-    const int x = e.TextLeft() + 60, y = e.LineTop(Heading2) + e.LineHeight() / 2;
+TEST_F(RealHeading, H08_ClickMovesNothing) {
+    const int x = e.TextLeft() + 60, y = e.LineTop(Heading2) + e.LineHeight() / 2, below = e.LineTop(Heading3);
     e.MouseDown(x, y);
-    Sleep(DoubleClickTime() + 200);
+    Sleep(200);
     EXPECT_EQ(e.CaretLine(), Heading2);
-    EXPECT_EQ(e.ExtraRows(Heading2), 1) << "lines moved while the button was down";
+    EXPECT_EQ(e.LineTop(Heading3), below);
     e.MouseUp(x, y);
-    EXPECT_TRUE(Eventually([&] { return e.ExtraRows(Heading2) == 0; }, DoubleClickTime() / 2));
+    Sleep(DoubleClickTime() + 200);
+    EXPECT_EQ(e.LineTop(Heading3), below);
+}
+
+TEST_F(RealHeading, H16_CaretAndSelectionInTheEnlargedText) {
+    const double width = static_cast<double>(e(SCI_POINTXFROMPOSITION, 0, 10) - e.TextLeft()) / 10;
+    const auto start = e(SCI_POSITIONFROMLINE, Heading1);
+    ASSERT_TRUE(Eventually([&] { return e(SCI_GETFOCUS) != 0; }));
+    e(SCI_SETCARETPERIOD, 0);
+    const auto old = e(SCI_GETCARETFORE);
+    const COLORREF mine = RGB(200, 20, 220);
+    e(SCI_SETCARETFORE, mine);
+    // Where this color is in the heading
+    const auto area = [&](COLORREF color) {
+        const Image image = e.Picture();
+        RECT found{image.width, image.height, 0, 0};
+        for (LONG y = e.LineTop(Heading1); y < e.LineTop(Body); ++y)
+            for (LONG x = e.TextLeft() - 1; x < image.width - 40; ++x)
+                if (image.At(x, y) == color) found = {std::min(found.left, x), std::min(found.top, y), std::max(found.right, x + 1), std::max(found.bottom, y + 1)};
+        return found;
+    };
+    for (const int column : {0, 2, 6, 11}) {
+        e(SCI_GOTOPOS, static_cast<uptr_t>(start + column));
+        EXPECT_TRUE(Eventually([&] {
+            const RECT caret = area(mine);
+            return caret.right > caret.left && std::abs(caret.left - e.TextLeft() - width * 1.8 * column) < 3 && caret.bottom - caret.top > e.LineHeight() * 3 / 2;
+        })) << column << ": " << area(mine).left - e.TextLeft();
+    }
+    // It blinks.
+    e(SCI_SETCARETPERIOD, 300);
+    e(SCI_GOTOPOS, static_cast<uptr_t>(start + 6));
+    EXPECT_TRUE(Eventually([&] { return area(mine).right == 0; }));
+    EXPECT_TRUE(Eventually([&] { return area(mine).right != 0; }));
+    e(SCI_SETCARETPERIOD, 0);
+    // Selected text
+    e(SCI_SETSEL, static_cast<uptr_t>(start + 2), start + 9);
+    const auto back = static_cast<COLORREF>(e(SCI_GETELEMENTCOLOUR, SC_ELEMENT_SELECTION_BACK) & 0xFFFFFF);
+    EXPECT_TRUE(Eventually([&] {
+        const RECT found = area(back);
+        return std::abs(found.left - e.TextLeft() - width * 1.8 * 2) < 3 && std::abs(found.right - e.TextLeft() - width * 1.8 * 9) < 4;
+    })) << area(back).left - e.TextLeft() << "-" << area(back).right - e.TextLeft();
+    EXPECT_EQ(e.ExtraRows(Heading1), 1);
+    // Shift with a click extends it. The key state is not sent, so only the message has it.
+    SendMessageW(e.Handle(), WM_LBUTTONDOWN, MK_LBUTTON | MK_SHIFT, MAKELPARAM(e.TextLeft() + static_cast<int>(width * 1.8 * 4.2), e.LineTop(Heading1) + e.LineHeight()));
+    e.MouseUp(e.TextLeft() + static_cast<int>(width * 1.8 * 4.2), e.LineTop(Heading1) + e.LineHeight());
+    EXPECT_EQ(e.Selected(), "He");
+    // Typed text
+    e(SCI_GOTOPOS, static_cast<uptr_t>(start + 11));
+    Sleep(100);
+    const int right = InkOf(e, Heading1).right;
+    for (const wchar_t c : {L'x', L'\xAC00', L'y'}) SendMessageW(e.Handle(), WM_CHAR, c, 1);
+    EXPECT_NE(e.Text().find("# Heading 1x\xEA\xB0\x80y\n"), std::string::npos);
+    EXPECT_TRUE(Eventually([&] { return InkOf(e, Heading1).right > right + width * 1.8 * 3; }));
+    EXPECT_TRUE(Eventually([&] { return std::abs(area(mine).left - InkOf(e, Heading1).right) < 4; })) << "the caret is after it";
+    while (e(SCI_CANUNDO)) e(SCI_UNDO);
+    e(SCI_SETCARETFORE, static_cast<uptr_t>(old));
+    e(SCI_SETCARETPERIOD, 500);
 }
 
 TEST_F(RealHeading, H15_SelectedHeadingsTakeOneRow) {
@@ -455,10 +543,8 @@ TEST_F(RealHeading, H12_RepeatedClicksInHeading) {
 
 TEST_F(RealHeading, H12_DoubleClickBelowHeadingWithCaret) {
     e.GoTo(Heading1);
-    ASSERT_TRUE(Eventually([&] { return e.ExtraRows(Heading1) == 0; }));
     Sleep(DoubleClickTime() + 100);
     const int width = static_cast<int>(e(SCI_POINTXFROMPOSITION, 0, 10) - e.TextLeft()) / 10;
-    // When the first click moves the caret out of the heading, the heading takes two lines again and pushes this line down.
     e.Clicks(e.TextLeft() + 3 * width / 2, e.LineTop(Body) + e.LineHeight() / 2, 2);
     EXPECT_EQ(e.CaretLine(), Body);
     EXPECT_EQ(e.Selected(), "text");
@@ -558,8 +644,15 @@ protected:
 
 TEST_F(RealTextEdit, T08_LinesAboveFollowWhatIsTyped) {
     Show("**one\ntwo\nthree**");
+    EXPECT_TRUE(Eventually([&] { return !Hides(0); })) << "the caret is after the closing mark";
+    e.GoTo(0);
+    e.Key(VK_RIGHT);
+    EXPECT_FALSE(Hides(0));
+    e.GoTo(2);
+    e(SCI_LINEEND);
+    SendMessageW(e.Handle(), WM_CHAR, ' ', 1);
     EXPECT_TRUE(Eventually([&] { return Hides(0); })) << "the closing mark is two lines below";
-    e(SCI_DELETERANGE, static_cast<uptr_t>(e(SCI_GETLENGTH) - 1), 1);
+    e(SCI_DELETERANGE, static_cast<uptr_t>(e(SCI_GETLENGTH) - 2), 1);
     EXPECT_TRUE(Eventually([&] { return !Hides(0); }));
 }
 
@@ -711,7 +804,7 @@ TEST_F(RealTextEdit, T11_CharacterReferencesAreReplaced) {
     e.GoTo(1);
     EXPECT_TRUE(Eventually([&] { return shown(4, 1) && width(4, 1, 8) > 0 && width(4, 1, 8) < e.LineHeight(); }));
     e.GoTo(0);
-    EXPECT_TRUE(Eventually([&] { return e.IsSource(0); })) << "the caret line is source";
+    EXPECT_TRUE(Eventually([&] { return !shown(0, 0) && shown(0, 9); })) << "only the one next to the caret";
 }
 
 TEST_F(RealTextEdit, T09_DefinitionBelowMakesTheLink) {
@@ -721,30 +814,68 @@ TEST_F(RealTextEdit, T09_DefinitionBelowMakesTheLink) {
     EXPECT_TRUE(Eventually([&] { return !Hides(0); })) << "the definition is gone";
 }
 
-TEST_F(RealText, T04_CaretLineIsSource) {
-    ASSERT_TRUE(Eventually([&] { return !e.IsSource(Body) && !e.IsSource(Item); }));
-    e.GoTo(Body);
-    EXPECT_TRUE(Eventually([&] { return e.IsSource(Body); }));
-    EXPECT_FALSE(e.IsSource(Item));
+TEST_F(RealText, T04_OnlyWhatTheCaretTouchesIsSource) {
+    // text **bold** *italic* ~~old~~ [link](https://example.com)
+    const auto shown = [&](std::initializer_list<int> columns) {
+        const auto start = e(SCI_POSITIONFROMLINE, Body);
+        for (const int column : {5, 11, 14, 21, 23, 28, 31, 36})
+            if ((e(SCI_STYLEGETVISIBLE, static_cast<uptr_t>(e(SCI_GETSTYLEAT, static_cast<uptr_t>(start + column)))) != 0) !=
+                (std::find(columns.begin(), columns.end(), column) != columns.end()))
+                return false;
+        return true;
+    };
+    const auto at = [&](sptr_t column) { e(SCI_GOTOPOS, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, Body) + column)); };
+    ASSERT_TRUE(Eventually([&] { return shown({}) && !e.IsSource(Item); }));
+    at(0);
+    Sleep(200);
+    EXPECT_TRUE(shown({})) << "in the text before them";
+    // With the keyboard, the caret passes every character of the source.
+    for (int column = 1; column <= 58; ++column) {
+        e.Key(VK_RIGHT);
+        ASSERT_TRUE(Eventually([&] { return e(SCI_GETCURRENTPOS) == e(SCI_POSITIONFROMLINE, Body) + column; })) << column;
+        const bool right = column < 5     ? Eventually([&] { return shown({}); })
+                           : column <= 13 ? Eventually([&] { return shown({5, 11}); })
+                           : column <= 22 ? Eventually([&] { return shown({14, 21}); })
+                           : column <= 30 ? Eventually([&] { return shown({23, 28}); })
+                                          : Eventually([&] { return shown({31, 36}); });
+        EXPECT_TRUE(right) << column;
+    }
+    for (int column = 57; column >= 0; --column) {
+        e.Key(VK_LEFT);
+        ASSERT_TRUE(Eventually([&] { return e(SCI_GETCURRENTPOS) == e(SCI_POSITIONFROMLINE, Body) + column; })) << "back to " << column;
+    }
+    EXPECT_TRUE(Eventually([&] { return shown({}); }));
     e.GoTo(Item);
-    EXPECT_TRUE(Eventually([&] { return e.IsSource(Item) && !e.IsSource(Body); }));
+    EXPECT_TRUE(Eventually([&] { return e.IsSource(Item); })) << "at the mark of the list";
+    e(SCI_LINEEND);
+    EXPECT_TRUE(Eventually([&] { return !e.IsSource(Item); })) << "at the end of the text";
+    // Typing and deleting next to hidden marks
+    at(18);
+    e.Key(VK_BACK);
+    EXPECT_TRUE(Eventually([&] { return e.Text().find("*itlic*") != std::string::npos; })) << e.Text().substr(0, 90);
+    while (e(SCI_CANUNDO)) e(SCI_UNDO);
 }
 
 TEST_F(RealText, T05_SelectedLinesAreSource) {
     e(SCI_SETSEL, e(SCI_POSITIONFROMLINE, Body) + 1, e(SCI_POSITIONFROMLINE, Heading2) + 1);
     EXPECT_TRUE(Eventually([&] { return e.IsSource(Body) && e.IsSource(Heading2); }));
     EXPECT_FALSE(e.IsSource(Item));
+    // In one line only what is selected
+    const auto start = static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, Body));
+    e(SCI_SETSEL, start + 7, static_cast<sptr_t>(start) + 17);
+    const auto visible = [&](uptr_t column) { return e(SCI_STYLEGETVISIBLE, static_cast<uptr_t>(e(SCI_GETSTYLEAT, start + column))) != 0; };
+    EXPECT_TRUE(Eventually([&] { return visible(5) && visible(11) && visible(14) && visible(21) && !visible(23) && !visible(36); }));
     e(SCI_GOTOPOS, 0);
     EXPECT_TRUE(Eventually([&] { return !e.IsSource(Body) && !e.IsSource(Heading2); }));
 }
 
 TEST_F(RealText, T06_CaretLineStaysRenderedWhenOptionIsOff) {
     npp_->Check(kReveal, false);
-    e.GoTo(Body);
+    e(SCI_GOTOPOS, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, Body) + 7));
     Sleep(300);
     EXPECT_FALSE(e.IsSource(Body));
     npp_->Check(kReveal, true);
-    EXPECT_TRUE(Eventually([&] { return e.IsSource(Body); }));
+    EXPECT_TRUE(Eventually([&] { return e(SCI_STYLEGETVISIBLE, static_cast<uptr_t>(e(SCI_GETSTYLEAT, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, Body) + 5)))) != 0; }));
 }
 
 TEST_F(RealText, T07_RepeatedClicksSelectWhatWasClicked) {
@@ -858,19 +989,28 @@ TEST_F(RealTable, G03_DelimiterStaysNextToCaret) {
     ASSERT_TRUE(Eventually([&] { return HasTableLine(Delimiter); }));
     for (const sptr_t line : {Header, Row1}) {
         e.GoTo(line);
-        ASSERT_TRUE(Eventually([&] { return !HasTableLine(line); })) << "line " << line + 1;
+        Sleep(200);
         EXPECT_TRUE(HasTableLine(Delimiter)) << "caret on line " << line + 1;
     }
 }
 
-TEST_F(RealTable, G04_OnlyCaretRowIsSource) {
+TEST_F(RealTable, G04_GridStaysWithTheCaret) {
     ASSERT_TRUE(Eventually([&] { return HasTableLine(Header) && HasTableLine(Delimiter) && HasTableLine(Row2); }));
     e.GoTo(Delimiter);
     EXPECT_TRUE(Eventually([&] { return !HasTableLine(Delimiter); }));
     EXPECT_TRUE(HasTableLine(Header) && HasTableLine(Row2));
-    e.GoTo(Row2);
-    EXPECT_TRUE(Eventually([&] { return !HasTableLine(Row2); }));
-    EXPECT_TRUE(HasTableLine(Header) && HasTableLine(Delimiter));
+    e(SCI_GOTOPOS, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, Row2) + 2));
+    EXPECT_TRUE(Eventually([&] { return HasTableLine(Delimiter); }));
+    EXPECT_TRUE(HasTableLine(Header) && HasTableLine(Row2));
+    EXPECT_EQ(Bars(Row2), 3);
+    // Selected text in several cells or lines is source.
+    const auto start = e(SCI_POSITIONFROMLINE, Row2);
+    e(SCI_SETSEL, static_cast<uptr_t>(start + 2), start + 7);
+    EXPECT_TRUE(Eventually([&] { return Bars(Row2) == 0 && Bars(Row1) == 3; }));
+    e(SCI_SETSEL, static_cast<uptr_t>(start + 2), start + 3);
+    EXPECT_TRUE(Eventually([&] { return Bars(Row2) == 3; })) << "in one cell";
+    e(SCI_SETSEL, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, Header)), start + 3);
+    EXPECT_TRUE(Eventually([&] { return Bars(Header) == 0 && Bars(Row1) == 0 && Bars(Row2) == 0; }));
 }
 
 TEST_F(RealTable, G05_ClickingBorders) {
@@ -982,13 +1122,169 @@ TEST_F(RealTableInBlocks, G10_GridInQuotesAndLists) {
     // A click on the mark stays there, and a click in a cell goes into the cell.
     e.Click(e.TextLeft() + 1, e.LineTop(2) + e.LineHeight() / 2);
     EXPECT_EQ(e(SCI_GETCURRENTPOS), e(SCI_POSITIONFROMLINE, 2));
-    EXPECT_TRUE(Eventually([&] { return Bars(2) == 0 && Bars(0) == 3; })) << "the caret line is source";
+    EXPECT_TRUE(Eventually([&] { return Bars(2) == 3 && Bars(0) == 3; }));
     e.GoTo(8);
     Sleep(DoubleClickTime() + 100);
     ASSERT_TRUE(Eventually([&] { return Bars(6) == 3; }));
     e.Click(LeftBar(6) + e.LineHeight() / 2, e.LineTop(6) + e.LineHeight() / 2);
     const auto pos = static_cast<uptr_t>(e(SCI_GETCURRENTPOS));
     EXPECT_TRUE(e(SCI_GETCHARAT, pos) == '3' || e(SCI_GETCHARAT, pos - 1) == '3') << "at " << pos;
+}
+
+// The text of the third line, with the caret in its cells. Positions in it: **b** from 2 to 7, [x](y) from 10 to 16, end 18.
+class RealTableCaret : public RealTextEdit {
+protected:
+    static constexpr COLORREF kMine = RGB(200, 20, 220);
+    void SetUp() override {
+        RealTextEdit::SetUp();
+        Show("| name | link |\n|---|---|\n| **b** | [x](y) |\n|  | z |\n\nend");
+        ASSERT_TRUE(Eventually([&] { return Bars(2) == 3 && e(SCI_GETFOCUS); }));
+        fore_ = e(SCI_GETCARETFORE);
+        e(SCI_SETCARETPERIOD, 0);
+        e(SCI_SETCARETFORE, kMine);
+    }
+    void TearDown() override {
+        e(SCI_SETCARETFORE, static_cast<uptr_t>(fore_));
+        e(SCI_SETCARETPERIOD, 500);
+        RealTextEdit::TearDown();
+    }
+    sptr_t At(sptr_t line, sptr_t column) const { return e(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line)) + column; }
+    void Go(sptr_t line, sptr_t column) const { e(SCI_GOTOPOS, static_cast<uptr_t>(At(line, column))); }
+    // x coordinates of the vertical lines
+    std::vector<int> Lines(sptr_t line) const {
+        const auto color = static_cast<COLORREF>(e(SCI_STYLEGETFORE, markdown::TableLineA));
+        const Image image = e.Picture();
+        std::vector<int> found;
+        for (int x = e.TextLeft(), y = e.LineTop(line) + 2; x < image.width; ++x)
+            if (image.At(x, y) == color && image.At(x - 1, y) != color) found.push_back(x);
+        return found;
+    }
+    // x coordinate of the caret that the overlay draws in this line, or -1
+    int Caret(sptr_t line) const {
+        const Image image = e.Picture();
+        for (int x = 0, y = e.LineTop(line) + e.LineHeight() / 2; x < image.width; ++x)
+            if (image.At(x, y) == kMine) return x;
+        return -1;
+    }
+    std::string Line(sptr_t line) const {
+        const std::string text = e.Text();
+        const auto start = static_cast<size_t>(At(line, 0));
+        return text.substr(start, text.find_first_of("\r\n", start) - start);
+    }
+
+private:
+    sptr_t fore_ = 0;
+};
+
+TEST_F(RealTableCaret, G04_OnlyTheCellWithTheCaretIsSource) {
+    const auto before = Lines(2);
+    ASSERT_EQ(before.size(), 3u);
+    const int em = static_cast<int>(e(SCI_POINTXFROMPOSITION, 0, 5) - e(SCI_POINTXFROMPOSITION, 0, 4));
+    Go(2, 12);
+    EXPECT_TRUE(Eventually([&] {  // "[x](y)" is two characters wider than "link"
+        const auto now = Lines(2);
+        return now.size() == 3 && now[1] == before[1] && now[2] >= before[2] + 2 * em - 2 && now[2] <= before[2] + 3 * em;
+    }));
+    EXPECT_EQ(Lines(0), Lines(2)) << "the other rows follow";
+    EXPECT_EQ(Lines(3), Lines(2));
+    Go(2, 4);
+    EXPECT_TRUE(Eventually([&] { const auto now = Lines(2); return now.size() == 3 && now[1] > before[1] && now[2] - now[1] == before[2] - before[1]; }));
+    e.GoTo(5);
+    EXPECT_TRUE(Eventually([&] { return Lines(2) == before; }));
+}
+
+TEST_F(RealTableCaret, G11_ArrowKeysMoveFromCellToCell) {
+    const auto end = e(SCI_GETLINEENDPOSITION, 2) - At(2, 0);
+    ASSERT_EQ(end, 18);
+    std::vector<sptr_t> want;
+    for (sptr_t p = 2; p <= 7; ++p) want.push_back(At(2, p));
+    for (sptr_t p = 10; p <= 16; ++p) want.push_back(At(2, p));
+    for (const sptr_t p : {At(2, 18), At(3, 0), At(3, 2), At(3, 5), At(3, 6), At(3, 8)}) want.push_back(p);
+    Go(2, 2);
+    for (size_t i = 1; i < want.size(); ++i) {
+        e.Key(VK_RIGHT);
+        ASSERT_EQ(e(SCI_GETCURRENTPOS), want[i]) << "right " << i;
+    }
+    for (size_t i = want.size() - 1; i > 0; --i) {
+        e.Key(VK_LEFT);
+        ASSERT_EQ(e(SCI_GETCURRENTPOS), want[i - 1]) << "left " << i;
+    }
+    // Up and down stay in the column, also through the delimiter row.
+    Go(0, 9);
+    for (const sptr_t line : {1, 2, 3, 2, 1, 0}) {
+        e.Key(e.CaretLine() < line ? VK_DOWN : VK_UP);
+        ASSERT_EQ(e.CaretLine(), line);
+        const auto column = e(SCI_GETCURRENTPOS) - At(line, 0);
+        EXPECT_TRUE(line == 1 ? column >= 5 : line == 2 ? column >= 10 && column <= 16 : line == 3 ? column >= 5 && column <= 6 : column >= 9) << line << ": " << column;
+        Sleep(50);
+    }
+    e.Key(VK_UP);
+    Go(3, 6);
+    e.Key(VK_DOWN);
+    EXPECT_EQ(e.CaretLine(), 4) << "out of the table";
+}
+
+TEST_F(RealTableCaret, G12_NoHiddenBarIsDeleted) {
+    const std::string before = e.Text();
+    for (const auto& [line, column, key] : {std::tuple{2, 10, VK_BACK}, {2, 9, VK_BACK}, {2, 2, VK_BACK}, {2, 7, VK_DELETE}, {2, 16, VK_DELETE}, {3, 2, VK_BACK}, {3, 2, VK_DELETE}}) {
+        Go(line, column);
+        e.Key(static_cast<WPARAM>(key));
+        EXPECT_EQ(e.Text(), before) << line << " " << column;
+    }
+    Go(2, 11);
+    e.Key(VK_BACK);
+    EXPECT_EQ(Line(2), "| **b** | x](y) |");
+    e(SCI_UNDO);
+    EXPECT_EQ(e.Text(), before);
+}
+
+TEST_F(RealTableCaret, G13_CaretAndTypingInTheGrid) {
+    const auto inCell = [&](sptr_t line, size_t cell) {
+        const auto bars = Lines(line);
+        const int x = Caret(line);
+        return bars.size() == 3 && x > bars[cell] && x < bars[cell + 1];
+    };
+    Go(2, 7);
+    EXPECT_TRUE(Eventually([&] { return inCell(2, 0); }));
+    int last = Caret(2);
+    for (const wchar_t c : {L'q', L' ', L'\xAC00'}) {
+        SendMessageW(e.Handle(), WM_CHAR, c, 1);
+        EXPECT_TRUE(Eventually([&] { return inCell(2, 0) && Caret(2) > last; })) << static_cast<int>(c);
+        last = Caret(2);
+    }
+    EXPECT_EQ(Line(2), "| **b**q \xEA\xB0\x80 | [x](y) |");
+    // An empty cell, the header, and the ends of a row
+    Go(3, 2);
+    EXPECT_TRUE(Eventually([&] { return inCell(3, 0); }));
+    SendMessageW(e.Handle(), WM_CHAR, L'k', 1);
+    EXPECT_EQ(Line(3), "| k | z |");
+    EXPECT_TRUE(Eventually([&] { return inCell(3, 0); }));
+    Go(0, 9);
+    EXPECT_TRUE(Eventually([&] { return inCell(0, 1); }));
+    e(SCI_LINEEND);
+    EXPECT_TRUE(Eventually([&] { const auto bars = Lines(0); return bars.size() == 3 && Caret(0) > bars[2]; }));
+    Go(0, 0);
+    EXPECT_TRUE(Eventually([&] { const int x = Caret(0); return x >= 0 && x <= Lines(0)[0]; }));
+    // A click between the characters
+    e.GoTo(5);
+    Sleep(DoubleClickTime() + 100);
+    const auto bars = Lines(3);
+    e.Click(bars[2] - 2, e.LineTop(3) + e.LineHeight() / 2);
+    EXPECT_EQ(e(SCI_GETCURRENTPOS), At(3, 7)) << "after the z";
+}
+
+TEST_F(RealTableCaret, G13_CaretStaysOnScreen) {
+    Go(2, 14);
+    for (int i = 0; i < 300; ++i) SendMessageW(e.Handle(), WM_CHAR, L'a', 1);
+    Go(2, 4);
+    EXPECT_TRUE(Eventually([&] { return Caret(2) >= 0; }));
+    e.GoTo(5);
+    Go(3, 5);
+    EXPECT_TRUE(Eventually([&] { return Caret(3) >= 0; }));
+    // The caret at the end of the source of a link, wider than the window
+    Go(2, 316);
+    EXPECT_TRUE(Eventually([&] { return Caret(2) >= 0; }));
+    e(SCI_SETXOFFSET, 0);
 }
 
 TEST_F(RealTableInBlocks, G10_FollowsEdits) {
@@ -1325,15 +1621,19 @@ TEST_F(RealImage, I01_AfterACheckbox) {
     EXPECT_TRUE(Shows(kGreen));
 }
 
-TEST_F(RealImage, I02_OnlySourceOnTheCaretLine) {
+TEST_F(RealImage, I02_BelowItsSourceOnTheCaretLine) {
     const std::string text = "a\n\n![x](green.bmp)\nb\n\nc\n";
     Show(text);
     ASSERT_TRUE(Shows(kGreen));
     const int rows = e.ExtraRows(2);
     EXPECT_GT(rows, 2);
     const RECT before = Area(kGreen);
-    const auto onlySource = [&] {
-        return Eventually([&] { return Area(kGreen).right == 0 && e.ExtraRows(2) == 0 && e.IsSource(2) && e.LineTop(3) == e.LineTop(2) + e.LineHeight(); });
+    const auto below = [&] {
+        return Eventually([&] {
+            const RECT area = Area(kGreen);
+            return e.ExtraRows(2) == rows + 1 && e.IsSource(2) && area.right - area.left == before.right - before.left &&
+                   area.bottom - area.top == before.bottom - before.top && area.top >= e.LineTop(2) + e.LineHeight() && area.bottom <= e.LineTop(3);
+        });
     };
     const auto image = [&] {
         return Eventually([&] {
@@ -1342,22 +1642,39 @@ TEST_F(RealImage, I02_OnlySourceOnTheCaretLine) {
         });
     };
     e.GoTo(2);
-    EXPECT_TRUE(onlySource());
+    EXPECT_TRUE(below());
     e.GoTo(3);
     EXPECT_TRUE(image()) << "the caret has left";
     // From above and below with the keyboard, and with the mouse
     e.Key(VK_UP);
-    EXPECT_TRUE(onlySource()) << "up";
+    EXPECT_TRUE(below()) << "up";
     e.Key(VK_UP);
     EXPECT_TRUE(image()) << "up again";
     Sleep(DoubleClickTime() + 100);
     e.Click(before.left + 20, before.bottom - 20);
-    EXPECT_TRUE(onlySource()) << "click";
+    EXPECT_TRUE(below()) << "click";
+    e.GoTo(0);
+    EXPECT_TRUE(image());
+    // Nothing moves while the button is down.
+    Sleep(DoubleClickTime() + 100);
+    e.MouseDown(before.left + 20, before.bottom - 20);
+    Sleep(300);
+    EXPECT_EQ(e.CaretLine(), 2);
+    EXPECT_TRUE(image()) << "while the button is down";
+    e.MouseUp(before.left + 20, before.bottom - 20);
+    EXPECT_TRUE(below()) << "released";
+    // A click on the image below leaves the caret there.
+    Sleep(DoubleClickTime() + 100);
+    const RECT lower = Area(kGreen);
+    e.Click(lower.left + 20, lower.bottom - 20);
+    Sleep(200);
+    EXPECT_EQ(e.CaretLine(), 2);
+    EXPECT_TRUE(below());
     e.GoTo(0);
     EXPECT_TRUE(image());
     // The same when it is selected
     e(SCI_SETSEL, 0, e(SCI_POSITIONFROMLINE, 5));
-    EXPECT_TRUE(onlySource()) << "selected";
+    EXPECT_TRUE(below()) << "selected";
     e.GoTo(0);
     EXPECT_TRUE(image());
     EXPECT_EQ(e.Text(), text);
@@ -1480,10 +1797,14 @@ TEST_F(RealImage, I08_SideBySide) {
         EXPECT_LT(orange.left, green.right + e.LineHeight()) << text;
         EXPECT_EQ(orange.bottom, green.bottom) << text;
         EXPECT_LE(green.bottom, e.LineTop(last + 1)) << text;
-        // The caret on any of the lines shows the source of all.
+        // The caret on any of the lines moves all below the last one.
         for (sptr_t line = 2; line <= last; ++line) {
             e.GoTo(line);
-            EXPECT_TRUE(Eventually([&] { return Area(kGreen).right == 0 && Area(kOrange).right == 0 && e.ExtraRows(last) == 0; })) << text;
+            EXPECT_TRUE(Eventually([&] {
+                const int top = e.LineTop(last) + e.LineHeight();
+                const RECT first = Area(kGreen), second = Area(kOrange);
+                return first.right && second.right && first.top >= top && second.top >= top && first.bottom <= e.LineTop(last + 1);
+            })) << text;
             e.GoTo(0);
             EXPECT_TRUE(Eventually([&] { return Area(kGreen).bottom == green.bottom; })) << text;
         }
@@ -1605,7 +1926,10 @@ TEST_F(RealMath, M01_SeveralInAParagraph) {
         EXPECT_NEAR(static_cast<double>(second.right - second.left) / (first.right - first.left), 1. / 3, 0.03);
         for (sptr_t line = 2; line <= last; ++line) {
             e.GoTo(line);
-            EXPECT_TRUE(Eventually([&] { return !Area(kGreen).right && !Area(kOrange).right && !e.ExtraRows(last); })) << line;
+            EXPECT_TRUE(Eventually([&] {
+                const RECT upper = Area(kGreen), lower = Area(kOrange);
+                return upper.right && lower.right && upper.top >= e.LineTop(last) + e.LineHeight() && lower.bottom <= e.LineTop(last + 1);
+            })) << line;
             e.GoTo(0);
             EXPECT_TRUE(Eventually([&] { const RECT now = Area(kOrange); return EqualRect(&now, &second); })) << line;
         }
@@ -1660,7 +1984,7 @@ TEST_F(RealMath, M02_CenteredInTheSizeOfTheText) {
     }
 }
 
-TEST_F(RealMath, M03_OnlySourceOnTheCaretLines) {
+TEST_F(RealMath, M03_BelowItsSourceOnTheCaretLines) {
     const std::string box = Box();
     const std::pair<std::string, sptr_t> cases[] = {{"a\n\n$$" + box + "$$\n\nb\n", 2}, {"a\n\n$$\n" + box + "\n$$\n\nb\n", 4}, {"a\n\n```math\n" + box + "\n```\n\nb\n", 4}};
     for (const auto& [text, last] : cases) {
@@ -1672,10 +1996,17 @@ TEST_F(RealMath, M03_OnlySourceOnTheCaretLines) {
         const auto formula = [&] {
             return Eventually([&] { const RECT area = Area(kGreen); return e.ExtraRows(last) == rows && EqualRect(&area, &before); });
         };
-        const auto onlySource = [&, last = last] { return Eventually([&] { return Area(kGreen).right == 0 && e.ExtraRows(last) == 0; }); };
+        const int lines = static_cast<int>(last) - 1;  // of the source
+        const auto below = [&, last = last] {
+            return Eventually([&] {
+                const RECT area = Area(kGreen);
+                return area.right - area.left == before.right - before.left && area.bottom - area.top == before.bottom - before.top &&
+                       e.ExtraRows(last) == rows + lines && area.top >= e.LineTop(last) + e.LineHeight() && area.bottom <= e.LineTop(last + 1);
+            });
+        };
         for (sptr_t line = 2; line <= last; ++line) {
             e.GoTo(line);
-            EXPECT_TRUE(onlySource()) << line << text;
+            EXPECT_TRUE(below()) << line << text;
             e.GoTo(0);
             EXPECT_TRUE(formula()) << line << text;
         }
@@ -1683,16 +2014,28 @@ TEST_F(RealMath, M03_OnlySourceOnTheCaretLines) {
         e.GoTo(last + 1);
         EXPECT_TRUE(formula()) << text;
         e.Key(VK_UP);
-        EXPECT_TRUE(onlySource()) << "up" << text;
+        EXPECT_TRUE(below()) << "up" << text;
         e(SCI_SETSEL, 0, e(SCI_POSITIONFROMLINE, last + 1));
-        EXPECT_TRUE(onlySource()) << "selected" << text;
+        EXPECT_TRUE(below()) << "selected" << text;
         e.GoTo(0);
         EXPECT_TRUE(formula()) << text;
-        // Edited
+        // While it is not valid, the last one stays.
+        const auto at = static_cast<sptr_t>(text.find(box));
+        e(SCI_GOTOPOS, static_cast<uptr_t>(at));
+        ASSERT_TRUE(below());
+        e.Insert(at, "\\nosuch");
+        Sleep(1000);
+        EXPECT_TRUE(below()) << "not valid" << text;
+        e.GoTo(0);
+        EXPECT_TRUE(Eventually([&] { return Area(kGreen).right == 0 && e.ExtraRows(last) == 0; })) << text;
+        e(SCI_DELETERANGE, static_cast<uptr_t>(at), 7);
+        EXPECT_TRUE(formula()) << text;
+        // The formula follows what is typed.
         const std::string wider = "\\color[RGB]{250,120,10}{\\rule{5em}{12em}}";
-        e.GoTo(last);
-        ASSERT_TRUE(onlySource());
-        e.Insert(static_cast<sptr_t>(text.find(box)), wider);
+        e(SCI_GOTOPOS, static_cast<uptr_t>(at));
+        ASSERT_TRUE(below());
+        e.Insert(at, wider);
+        EXPECT_TRUE(Eventually([&] { return Area(kOrange).top >= e.LineTop(last) + e.LineHeight() && Area(kOrange).right > 0; })) << text;
         e.GoTo(0);
         EXPECT_TRUE(Eventually([&] { return Area(kOrange).right > 0 && e.ExtraRows(last) > rows; })) << text;
         npp_->Check(kRender, false);
@@ -1708,9 +2051,9 @@ TEST_F(RealMath, M04_ClickingAFormula) {
     for (const auto& [y, line] : {std::pair{e.LineTop(3) + e.LineHeight() / 2, 3}, std::pair{static_cast<int>(area.bottom) - 4, 4}}) {
         e.Click(area.left + 10, y);
         EXPECT_TRUE(Eventually([&] { return e.CaretLine() == line; })) << e.CaretLine();
-        EXPECT_TRUE(Eventually([&] { return Area(kGreen).right == 0; }));
+        EXPECT_TRUE(Eventually([&] { return Area(kGreen).top >= e.LineTop(4) + e.LineHeight(); }));
         e.GoTo(0);
-        ASSERT_TRUE(Shows(kGreen));
+        ASSERT_TRUE(Eventually([&] { const RECT now = Area(kGreen); return EqualRect(&now, &area); }));
         Sleep(DoubleClickTime() + 100);
     }
 }
@@ -1887,16 +2230,21 @@ TEST_F(RealPlugin, P08_LastUsedViewDecides) {
         editor.Click(editor.TextLeft() + 5, editor.LineTop(line) + editor.LineHeight() / 2);
         Sleep(DoubleClickTime() + 300);
     };
-    use(editors[0], Heading1);
-    use(editors[1], Heading2);
-    EXPECT_EQ(editors[0].CaretLine(), Heading1);
-    EXPECT_EQ(editors[1].CaretLine(), Heading2);
+    // Clicks a heading, which gives the view the focus, and selects it with the line below.
+    const auto select = [&](const Editor& editor, sptr_t line) {
+        use(editor, line);
+        editor(SCI_SETSEL, static_cast<uptr_t>(editor(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line))), editor(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line + 1)));
+        Sleep(300);
+    };
+    select(editors[0], Heading1);
+    EXPECT_EQ(e.ExtraRows(Heading1), 0);
+    select(editors[1], Heading2);
     for (int i = 0; i < 25; ++i) {
         ASSERT_EQ(e.ExtraRows(Heading2), 0) << "sample " << i;
         ASSERT_EQ(e.ExtraRows(Heading1), 1) << "sample " << i;
         Sleep(20);
     }
-    use(editors[0], Heading1);
+    select(editors[0], Heading1);
     EXPECT_EQ(e.ExtraRows(Heading1), 0);
     EXPECT_EQ(e.ExtraRows(Heading2), 1);
 }

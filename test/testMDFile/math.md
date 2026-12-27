@@ -3,7 +3,7 @@ The caret is on this line
 # Math
 
 A paragraph between `$$` and a `math` code block are shown as formulas, centered in the window or, in a list, at the text of the item.
-Put the caret on one to see its source.
+Put the caret on one to see its source above it.
 
 ## Paragraph with `$$`
 
@@ -37,7 +37,7 @@ $$\ce{2H2 + O2 -> 2H2O} \qquad {\color{red}\cancel{x}} \qquad \mathbb{R}, \mathc
 
 ## Several in a paragraph
 
-Only spaces or line breaks are between them. With the caret on one, the source of all of them is shown.
+Only spaces or line breaks are between them. With the caret on one, the source of all of them is shown above them.
 
 $$x = 1$$
 $$y = \sqrt{2}$$

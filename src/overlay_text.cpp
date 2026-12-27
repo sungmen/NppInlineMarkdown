@@ -107,7 +107,7 @@ Overlay::Ink Overlay::MeasureInk(IDWriteTextLayout* layout) {
     return {-over.top, layout->GetMaxHeight() + over.bottom};
 }
 
-void Overlay::DrawContent(const CellText& cell, const Placement& at, const D2D1_RECT_F& clip, COLORREF bg) {
+void Overlay::DrawContent(const CellText& cell, const Placement& at, const D2D1_RECT_F& clip, COLORREF bg, Sci_Position start) {
     target_->PushAxisAlignedClip(clip, D2D1_ANTIALIAS_MODE_ALIASED);
     target_->SetTransform(D2D1::Matrix3x2F::Scale(at.scale, at.scale) * D2D1::Matrix3x2F::Translation(at.x, at.y));
     for (const Run& run : cell.runs) {
@@ -122,6 +122,7 @@ void Overlay::DrawContent(const CellText& cell, const Placement& at, const D2D1_
         target_->CreateSolidColorBrush(Color(static_cast<COLORREF>(Sci(SCI_STYLEGETFORE, run.style))), &brush);
         cell.layout->SetDrawingEffect(brush.Get(), range);
     }
+    if (start >= 0) DrawSelected(cell, start);
     brush_->SetColor(Color(static_cast<COLORREF>(Sci(SCI_STYLEGETFORE, STYLE_DEFAULT))));
     target_->DrawTextLayout({0, 0}, cell.layout.Get(), brush_.Get());
     target_->SetTransform(D2D1::Matrix3x2F::Identity());

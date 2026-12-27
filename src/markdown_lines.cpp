@@ -14,7 +14,7 @@ struct Pending {
     std::string text, styles;
     Body body;
     int state = 0;
-    bool raw = false;
+    Reveal reveal;
 };
 
 std::string Join(const std::vector<Pending>& lines) {
@@ -62,11 +62,18 @@ bool StyleParagraph(std::vector<Pending>& lines, int level, const References& re
     const Pos rest = LineInParagraph(lines.front().state) ? 0 : SkipDefinitions(joined);
     const bool large = level && std::all_of(lines.begin(), lines.end(), [](const Pending& l) { return l.body.plain; });
     bool math = !level && IsMath(std::string_view(joined).substr(rest));
+    Reveal shown;  // in the joined text
+    for (Pos at = 0; const Pending& line : lines) {
+        const auto& [begin, end, text, plain, underline] = line.body;
+        if (line.reveal.from != npos && line.reveal.to >= begin && line.reveal.from <= end)
+            shown = {at + std::max(line.reveal.from, begin) - begin, at + std::min(line.reveal.to, end) - begin};
+        at += line.body.end - line.body.begin + 1;
+    }
     std::string styles[2];  // rendered, source
     for (const bool raw : {false, true}) {
-        if (std::none_of(lines.begin(), lines.end(), [&](const Pending& l) { return l.raw == raw; })) continue;
+        if (std::none_of(lines.begin(), lines.end(), [&](const Pending& l) { return l.reveal.all == raw; })) continue;
         styles[raw].assign(joined.size(), static_cast<char>(Dim));
-        Line line(joined, raw, styles[raw], references, links);
+        Line line(joined, raw ? Reveal(true) : shown, styles[raw], references, links);
         const bool other = line.Inline(rest, joined.size(), level ? Heading1 + level - 1 : -1);
         math = math && !other;
         if (math) line.Fill(rest, joined.size(), Text);
@@ -78,7 +85,7 @@ bool StyleParagraph(std::vector<Pending>& lines, int level, const References& re
             std::fill(line.styles.begin() + static_cast<ptrdiff_t>(line.body.begin), line.styles.end(), static_cast<char>(Heading1 + level - 1));
             if (large) line.state |= level << HeadingShift;
         }
-        line.styles.replace(line.body.begin, length, styles[line.raw], at, length);
+        line.styles.replace(line.body.begin, length, styles[line.reveal.all], at, length);
         at += length + 1;
     }
     return math;
@@ -102,7 +109,7 @@ void TakeMath(const std::vector<Pending>& lines, int first, MathLines& math) {
 }
 
 // place: if given, receives the address of the link there and the formula that the line is in
-void StyleAndFind(const Source& source, int first, int last, const std::function<bool(int)>& isRaw, const References& references,
+void StyleAndFind(const Source& source, int first, int last, const std::function<Reveal(int)>& reveal, const References& references,
                   const std::function<void(int, const std::string&, int)>& write, Place* place) {
     // A line can turn the line above it into a table header, and it can change the whole paragraph it belongs to.
     first = std::max(first - 1, 0);
@@ -133,11 +140,11 @@ void StyleAndFind(const Source& source, int first, int last, const std::function
         Pending line;
         line.text.swap(next);
         if (number + 1 < source.count) next = source.line(number + 1);
-        line.raw = isRaw(number);
+        line.reveal = reveal(number);
         const auto style = [&](bool canUnderline) {
             line.body = {};
             links.clear();
-            return StyleBlock(line.text, number, state, line.raw, line.styles, next, references, line.body, canUnderline, wanted);
+            return StyleBlock(line.text, number, state, line.reveal, line.styles, next, references, line.body, canUnderline, wanted);
         };
         line.state = style(true);
         if (line.body.underline && OnlyDefinitions(Join(paragraph))) line.state = style(false);
@@ -157,9 +164,9 @@ void StyleAndFind(const Source& source, int first, int last, const std::function
 
 }  // namespace
 
-void StyleLines(const Source& source, int first, int last, const std::function<bool(int)>& isRaw, const References& references,
+void StyleLines(const Source& source, int first, int last, const std::function<Reveal(int)>& reveal, const References& references,
                 const std::function<void(int, const std::string&, int)>& write) {
-    StyleAndFind(source, first, last, isRaw, references, write, nullptr);
+    StyleAndFind(source, first, last, reveal, references, write, nullptr);
 }
 
 LinkTarget LinkAt(const Source& source, int line, size_t column, const References& references) {

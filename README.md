@@ -3,8 +3,8 @@
 English | [한국어](README.ko.md)
 
 A Notepad++ plugin that renders Markdown directly in the editor, without a separate preview pane.
-The line containing the caret is shown as source: its hidden marks (`**`, `` ` `` and so on) appear, dimmed, while bold,
-italic and colors stay. The document text is modified only when you click a checkbox.
+It stays rendered while you edit: only the marks (`**`, `` ` `` and so on) of what the caret is in or next to appear, dimmed.
+The document text is modified only by what you type and when you click a checkbox.
 
 Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 [GitHub Flavored Markdown](https://github.github.com/gfm/) (GFM). Syntax outside them is shown as written.
@@ -46,7 +46,7 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 
 **Editing and settings**
 
-- [x] The line containing the caret and selected lines are shown as source
+- [x] Only what the caret touches is shown as source; headings, tables, formulas and images stay visible while edited
 - [x] Click a checkbox to mark a task done or not done
 - [x] Double-click a link to open its web page or file, or to go to a heading (`#name`)
 - [x] The document text is modified only by clicking a checkbox, and turning rendering off restores Notepad++'s own look
@@ -109,15 +109,17 @@ By default only the size and weight change. Colors and backgrounds for each leve
 A background band is as tall as the text. A heading too tall for one line gets an annotation line below it, so body
 line spacing does not change, the document is not modified, and the extra line has no line number. The band is centered
 in those two lines, with the text centered in the band.
-A heading containing the caret or selected text is shown as source at normal size and takes one line; the space comes
-back when the caret or the selection leaves. With the mouse this happens when the button is released, so lines do not move while dragging.
+With the caret in it, a heading stays large and only its `#` marks appear. When several lines are selected, the headings among them are shown
+as source at normal size and take one line; with the mouse this happens when the button is released, so lines do not move while dragging.
 Double-clicking still selects the word that was first clicked, and triple-clicking its line.
 A long heading is enlarged only as far as it fits the window, and a heading that wraps onto several lines keeps its
 normal size.
 
 ## Tables
 
-Only the row containing the caret or a selection is shown as source; the rest of the table stays rendered.
+The grid stays while you edit: only the cell with the caret shows its source, and its column gets wider if necessary.
+Left and Right move from cell to cell, Up and Down stay in the column, and Backspace and Delete never remove a `|` that is not visible.
+The delimiter row with the caret, and rows with a selection over several cells or lines, are shown as source.
 Borders are not document lines, so they have no line numbers. Clicking a border moves the caret:
 
 | Border | Caret moves to |
@@ -142,8 +144,8 @@ Tables longer than 2000 rows are left as source.
 ## Diagrams, formulas and images
 
 A ` ```mermaid ` code block is shown as its diagram, a ` ```math ` code block or a paragraph between `$$` as its formula, and images on
-a line that has only images are shown there. Click one to get its source; it is shown again when the caret leaves.
-While the source of a formula or image is shown, the formula or image and its empty rows are gone.
+a line that has only images are shown there. Click one to get its source.
+A formula or image then stays visible right below its source, and the formula follows what you type. A diagram is shown again when the caret leaves.
 They are made to fit the window, and take empty rows that are only on screen, without line numbers.
 
 - **Diagrams** need Microsoft Edge WebView2, which is part of Windows 11. Without it, or if the diagram is not valid, the code is shown.
@@ -161,8 +163,8 @@ They are made to fit the window, and take empty rows that are only on screen, wi
 
 ## Checkboxes and links
 
-Clicking a checkbox changes `[ ]` to `[x]` or back, without moving the caret; Undo takes it back. On the caret line, which is
-shown as source, there is no checkbox to click.
+Clicking a checkbox changes `[ ]` to `[x]` or back, without moving the caret; Undo takes it back. While the caret is
+next to a checkbox, it is shown as source and cannot be clicked.
 
 Double-clicking a link or image opens its address. A single click only moves the caret.
 
@@ -194,7 +196,7 @@ Toggle these options in the **Plugins > NppInlineMarkdown** menu:
 
 - **Render Markdown inline**: when off, the plugin does nothing and the file looks as it does without the plugin,
   including Notepad++'s own highlighting for its language
-- **Show source on caret line**: shows the marks on the line containing the caret (the text keeps its look)
+- **Show source on caret line**: shows the marks of what the caret is in or next to (the text keeps its look)
 - **Load web images**: see [Diagrams, formulas and images](#diagrams-formulas-and-images); off at each start
 
 **Custom...** in the same menu opens a window for choosing symbols and colors.
@@ -297,6 +299,7 @@ Namespaces have the same names as the groups. To change headings, for example, l
 | `view_fold.cpp` | `view` | Folding by heading |
 | `view_rule.cpp` | `view` | Horizontal rules |
 | `overlay.cpp` | `overlay`, `overlay::window` | Transparent window, updates, mouse and key handling |
+| `overlay_caret.cpp` | `overlay` | Caret and selected text in enlarged headings and tables, place of the input method window |
 | `overlay_text.cpp` | `overlay`, `overlay::text` | Text layout and drawing, converting coordinates to source positions |
 | `overlay_heading.cpp` | `overlay` | Drawing enlarged headings |
 | `overlay_table.cpp` | `overlay`, `overlay::grid` | Drawing the table grid, column widths |

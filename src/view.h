@@ -28,10 +28,12 @@ struct View {
     std::function<int(Sci_Position, Sci_Position, Sci_Position)> pictureSpace;
     std::function<Sci_Position(Sci_Position)> pictureEnd;  // last line of the diagram or images with a line
     Sci_Position caretLine = -1;
-    // Lines whose space below the headings was removed because they have the caret or are selected
+    size_t from = 0, to = 0;  // columns of the caret, or of the selected text if it is in one line, in bytes
+    // Lines with the caret or selected text when the space below headings, formulas and images was last updated
     Sci_Position compactFirst = 0, compactLast = -1;
     std::shared_ptr<const markdown::References> references = std::make_shared<markdown::References>();
     bool referencesOld = true;               // whether the text may have changed since they were collected
+    bool several = false;                    // whether there is more than one caret or selection
     Sci_Position selFirst = 0, selLast = -1;  // lines touched by the selection; if there is none, selLast < selFirst
 
     sptr_t operator()(unsigned msg, uptr_t w = 0, sptr_t l = 0) const { return fn(ptr, msg, w, l); }
@@ -53,8 +55,11 @@ extern Options g_options;
 
 // --- view.cpp ---
 void ReadSelection(View& v);
+// Whether the line has the caret, if its source is to be shown, or selected text
 bool IsRaw(const View& v, Sci_Position line);
-// Lines from the first to the last one with the caret or selected text. Headings there are shown at normal size.
+// Which marks of the line are shown
+markdown::Reveal RevealOf(const View& v, Sci_Position line);
+// Lines from the first to the last one with the caret or selected text
 std::pair<Sci_Position, Sci_Position> CompactLines(const View& v);
 
 // --- view_text.cpp ---

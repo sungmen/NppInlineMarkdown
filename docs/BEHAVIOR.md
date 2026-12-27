@@ -18,16 +18,17 @@ the `spec` test fails. It also fails if the English and Korean versions do not l
 | H-03 | A large heading that does not fit in one line takes two lines. The extra line exists only on screen, not in the document. | Real |
 | H-04 | A heading that fits in one line takes only one line. A lower level never takes more lines than a higher level. | Real |
 | H-05 | The background band of a heading that takes two lines is vertically centered in those two lines. | Real |
-| H-06 | When the caret enters a heading, the empty row below it is removed and it takes one line. With the keyboard this happens at once. | Real |
-| H-07 | When the caret leaves a heading, it takes two lines again, even if that heading is off screen. | Real |
-| H-08 | When a heading is clicked with the mouse, it changes to one line as soon as the button is released. Lines do not move while the button is down. | Real |
+| H-06 | A heading stays large and keeps its rows while the caret is in it. Its `#` marks appear, and inside it the marks of what the caret touches (T-04), all with the size and color of the heading. | Real |
+| H-07 | The lines below a heading do not move when the caret enters or leaves it. If its second row would be below the window, the view scrolls to show the whole heading. | Real |
+| H-08 | Clicking a heading with the mouse does not move any lines either. | Real |
 | H-09 | A change in the number of lines a heading takes does not push the caret off screen. | Real |
 | H-10 | Clicking either the upper or the lower part of an enlarged heading moves the caret to that heading. | Real |
 | H-11 | Enlarged headings do not change the line height of the body. | Real |
-| H-12 | Double-clicking a heading selects a word and triple-clicking selects the line. The place first clicked counts, even if the first click changes the number of lines the heading takes and lines move. | Real |
+| H-12 | Double-clicking a heading selects a word and triple-clicking selects the line. The place first clicked counts, even if marks appear after the first click and the text shifts. | Real |
 | H-13 | By default a heading differs from the body only in size and weight. Colors and backgrounds appear only when chosen in the settings. | Unit |
 | H-14 | A paragraph with `===` or `---` below it is a level 1 or 2 heading, including all of its lines. | Unit, Real |
-| H-15 | Selected headings take one line too, without the empty row below them, even off screen. When selecting with the mouse, this happens as soon as the button is released. When they are no longer selected, they take two lines again. | Real |
+| H-15 | When several lines are selected, or there are several carets, the headings among them are shown as source and take one line, without the empty row below them, even off screen. When selecting with the mouse, this happens as soon as the button is released. When they are no longer selected, they take two lines again. | Real |
+| H-16 | The caret and selected text in an enlarged heading are drawn at the size of its text, and typed text appears there. Shift with a click extends the selection to the character clicked. | Real |
 
 ## Folding (F)
 
@@ -51,9 +52,9 @@ Neither CommonMark nor GFM defines folding. What a heading is follows them; the 
 | T-01 | The marks of bold, italic, strikethrough (`~` or `~~`) and inline code are hidden, including when they are nested. | Unit |
 | T-02 | Which marks open and close emphasis follows CommonMark. Unclosed marks, `snake_case` and `*` used for multiplication are left as they are, and so is `==`, which is not standard. `\*` is shown as the character `*`. | Unit |
 | T-03 | Links and images hide the address and show a symbol instead. Brackets that are not links are left as they are. Addresses written as `<https://...>`, `https://...` or `www....` are links too. | Unit |
-| T-04 | The line containing the caret is shown as source, and is rendered again when the caret leaves. "Shown as source" means that every hidden mark appears, dimmed; bold, italic and colors stay. | Unit, Real |
-| T-05 | Every line touched by the selection is shown as source. | Real |
-| T-06 | When "Show source on caret line" is off, the body line containing the caret also stays rendered. | Real |
+| T-04 | Only the marks of what the caret is in or next to are shown, dimmed: those of one bold text, link, inline code, list mark, checkbox, quote mark and so on, on all lines it spans. The rest of the line stays rendered, and bold, italic and colors stay. The marks of a heading, code block line or horizontal rule appear when the caret is anywhere in its line. The arrow keys pass every character of the marks that appear. | Unit, Real |
+| T-05 | Selected text in one line shows the marks of everything that it touches. If it spans several lines, all of these lines are shown as source. | Real |
+| T-06 | When "Show source on caret line" is off, no marks appear at the caret. Selected text still shows its marks, because Scintilla cannot delete hidden characters. | Real |
 | T-07 | Even if the first click reveals hidden marks and the text shifts sideways, further clicks select the word or line that was first clicked. | Real |
 | T-08 | Emphasis, inline code, links and HTML tags can span the lines of a paragraph, and all of its lines are updated when one of them changes. A paragraph of more than 256 lines is handled in parts of 256. | Unit, Real |
 | T-09 | `[text][label]`, `[label][]` and `[label]` are links if the label is defined anywhere in the document. The case of A to Z and the amount of space do not matter. When a definition is added or removed, the links that use it change at once. | Unit, Real |
@@ -80,7 +81,7 @@ Neither CommonMark nor GFM defines folding. What a heading is follows them; the 
 | B-07 | By default tasks show a checkbox like GitHub's: an outlined box for an open task and a filled box with a check mark for a finished one. It is drawn, so it looks the same in any font. A symbol chosen in the settings is shown instead. | Unit, Real |
 | B-08 | A document looks the same with Windows (CRLF) and Unix (LF) line endings. | Unit |
 | B-09 | An HTML block follows CommonMark: Markdown is not interpreted in it, and only its tags and comments are dimmed. It starts with a block tag such as `<div>`, a tag alone on its line, a comment, `<pre>`, `<script>` and so on. It ends at a blank line, or at its closing mark for comments, `<pre>` and the like, and also with the quote or list item it is in. | Unit |
-| B-10 | Clicking a checkbox changes `[ ]` to `[x]` or back when the button is released on it. Nothing else in the document changes, the caret does not move, and one Undo takes it back. On a line shown as source, and in a read-only document, a click changes nothing. | Real |
+| B-10 | Clicking a checkbox and releasing the button on it changes `[ ]` to `[x]`, and `[x]` to `[ ]`. Nothing else in the document changes, the caret does not move, and one undo takes it back. A checkbox shown as source because the caret is next to it and a read-only document do not change. | Real |
 | B-11 | The bar of a callout has the color of its kind down to the end of the quote, also next to blank lines, lists, code and tables in it. The text keeps its color, and quotes inside the callout keep the usual bar. | Unit, Real |
 
 ## Tables (G)
@@ -91,13 +92,16 @@ Tables follow the [GitHub Flavored Markdown spec](https://github.github.com/gfm/
 |---|---|---|
 | G-01 | `\|` separates cells, also inside inline code. Only a `\` right before it (`\\|`) keeps it in the cell. | Unit |
 | G-02 | The `:` in the delimiter row sets the column alignment. A row that is not a delimiter row is not taken for one. A delimiter row needs at least one `\|` or `:`. | Unit |
-| G-03 | The line of the delimiter row stays visible when the caret is in the row directly above or below it. | Real |
-| G-04 | Only the row containing the caret is shown as source; the other rows stay in the grid. | Real |
+| G-03 | The line of the delimiter row stays visible when the caret is in the row directly above or below it. With the caret in the delimiter row itself, that row is shown as source. | Real |
+| G-04 | The grid stays while the caret is in a table. Only the cell with the caret shows its source, and its column gets wider if necessary. Selected text in one cell is shown there. If several cells or lines are selected, these rows are shown as source. | Real |
 | G-05 | Clicking the top border moves the caret to the header row, a border between rows to the row below, and the bottom border to the line after the table. | Real |
 | G-06 | Backspace at the very start of the line after a table deletes the closing `\|` of the last row instead of joining the lines. | Unit, Real |
 | G-08 | The `\|` at the start and end of a row may be left out. The header decides the number of columns: missing cells are drawn empty, and extra cells are not shown. | Unit, Real |
 | G-09 | A table ends only at a blank line or where another block starts (heading, quote, list, code block, horizontal rule, HTML). A line of text without any `\|` is a row too. In a list, a table ends where the list does. | Unit, Real |
 | G-10 | A table can be inside a quote or a list item, also when it starts on the line of the list mark. The marks of the quote or list stay visible to the left of the grid. The table ends with the quote or list item. | Unit, Real |
+| G-11 | The Left and Right keys go from the text of one cell to the next, without stopping at the `\|` and spaces that are not visible, and from the last cell to the end of the row. Up and Down stay in the column. | Real |
+| G-12 | Backspace at the start and Delete at the end of a cell do nothing, so that a `\|` that is not visible is never deleted. | Real |
+| G-13 | The caret is drawn in the grid where text will be typed, also in an empty cell and at both ends of a row. The view scrolls sideways if it would be outside the window. | Real |
 
 ## Diagrams (D)
 
@@ -122,9 +126,9 @@ Formulas are drawn by [MathJax](https://www.mathjax.org/), which GitHub uses too
 |---|---|---|
 | M-01 | A paragraph that is math (T-13) and a code block whose language is `math` are shown as their formula, also in a quote or list. A paragraph of several `$$` formulas with nothing but spaces or line breaks between them is shown as these formulas, one below the other. A formula in a sentence, heading or table stays as written, and so does a paragraph with other text between its formulas or a code block without a closing mark. | Unit, Real |
 | M-02 | The formula is centered, or in a list starts where the text of the item starts, and has the size and color of the text. One wider than the window is made to fit, and follows the size of the window. | Real |
-| M-03 | While the caret or selected text is on one of its lines, or on another line of the same paragraph, only the source is shown, without the formulas and their empty rows, as for an image (I-02). | Real |
+| M-03 | While the caret or selected text is on one of its lines, or on another line of the same paragraph, the source is shown there and the formula right below it, as for an image (I-02). The formula follows what is typed. While that is not valid, the last valid one stays. | Real |
 | M-04 | Clicking a formula moves the caret into its source. | Real |
-| M-05 | If the formula is not valid or has an unknown command, the source is shown without empty rows. If one of several formulas in a paragraph is not valid, the source of all of them is shown. | Real |
+| M-05 | If the formula is not valid or has an unknown command and the caret is not in it, the source is shown without empty rows. If one of several formulas in a paragraph is not valid, the source of all of them is shown. | Real |
 | M-06 | A formula cannot load anything or contain links or HTML (`\href`, `\style`). A command defined in a formula exists only in that formula. | Real |
 | M-07 | A formula between `$$` is drawn from its text as written. GitHub first handles the text as Markdown, so there `\\` within a line, `\{` or `\,` loses a backslash and `*` can be changed. In a list without blank lines, GitHub shows a formula of several lines, or one with `*` marks, as text. A `math` code block is the same in both. | Unit |
 
@@ -133,13 +137,13 @@ Formulas are drawn by [MathJax](https://www.mathjax.org/), which GitHub uses too
 | No. | Rule | Check |
 |---|---|---|
 | I-01 | An image on a line of text that has only images is shown there if its address is a file relative to the document. The line can be in a quote or list, and the image can be in a link. An image between other text, in a heading or in a table is shown as a symbol (T-03). | Unit, Real |
-| I-02 | The image takes empty rows below its line, which are only on screen. While the caret or selected text is on the line, only its source is shown, without the image and the empty rows, as for a heading. With the mouse, this happens when the button is released. The image comes back when the caret leaves. | Real |
+| I-02 | The image takes empty rows below its line, which are only on screen. While the caret or selected text is on the line, its source is shown there and the image right below it. With the mouse, this happens when the button is released. When the caret leaves, the image takes the place of the source again. | Real |
 | I-03 | An image with a web address is not loaded unless that was turned on (I-09), so opening a document contacts no server. If the file is missing or cannot be read, the symbol is shown without empty rows. | Real |
 | I-04 | An image wider than the window is made to fit, and follows the size of the window. | Real |
 | I-05 | Clicking an image moves the caret to its line. Double-clicking it opens its address, or that of the link around it (T-14). | Real |
 | I-06 | When the file changes, the new image appears the next time the editor is drawn. | Real |
 | I-07 | An SVG file is shown too, drawn by the hidden browser that draws the diagrams (D-08). Scripts in it do not run, and it cannot load anything. Without the browser, the symbol is shown. | Real |
-| I-08 | Images on one line are shown side by side and continue below when the window is too narrow. As on GitHub, so are those on the next lines of the same paragraph, unless a line ends with two spaces or `\`. While the caret is on one of these lines, the source of all of them is shown. If only some images can be shown, the others are shown as their text. | Unit, Real |
+| I-08 | Images on one line are shown side by side and continue below when the window is too narrow. As on GitHub, so are those on the next lines of the same paragraph, unless a line ends with two spaces or `\`. While the caret is on one of these lines, the source of all of them is shown, with the images below the last one. If only some images can be shown, the others are shown as their text. | Unit, Real |
 | I-09 | **Load web images** in the menu shows images with an `https` address too. It is off when Notepad++ starts. No cookies, sign-in or address of the document are sent, a redirect cannot lead to an address without `https`, an image has at most 10 MB, and images are kept only in memory. Addresses with `http` are never loaded. | Unit, Real |
 
 ## Settings (S)
@@ -166,7 +170,7 @@ Formulas are drawn by [MathJax](https://www.mathjax.org/), which GitHub uses too
 | P-05 | A document whose Notepad++ language is not Markdown is not touched, whatever its extension. | Real |
 | P-06 | Rendering, and turning it on or off, does not change the document text or its saved state. | Real |
 | P-07 | When Notepad++ is closed, its process ends and does not stay behind. | Real |
-| P-08 | When the same document is open in both views, only the caret of the view used last decides how many lines a heading takes. The two views do not keep changing it back and forth. | Real |
+| P-08 | When the same document is open in both views, only the caret and the selection of the view used last decide how many rows headings, formulas and images take. The two views do not keep changing it back and forth. | Real |
 | P-09 | A document is rendered only while its language is Markdown and "Render Markdown inline" is on. Changing the language gives the original look of that language, and changing back to Markdown renders it again. | Real |
 | P-10 | When the two views show different documents, each view follows the language of its own document. | Real |
 | P-11 | When another program forces Notepad++ to exit without closing its window, it does not crash while exiting. | Real |
@@ -182,8 +186,6 @@ If a problem that was already fixed comes back, the tests below fail.
 | Notepad++ crashed while exiting when it was forced to exit | P-11 |
 | Headings of every level took the same number of lines | H-04 |
 | A heading stuck to the top of its two lines | H-05 |
-| The empty row below a heading stayed while the caret was in it | H-06 |
-| A heading clicked with the mouse changed to one line only after a long delay | H-08 |
 | The empty rows below selected headings stayed | H-15 |
 | Double-clicking an enlarged heading did not select a word | H-12 |
 | Colors and backgrounds stayed after rendering was turned off | P-01, P-02, P-03 |

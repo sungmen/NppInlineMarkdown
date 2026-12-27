@@ -53,14 +53,17 @@ std::string Overlay::LineText(Sci_Position line) const {
 void Overlay::Reset() {
     tables_.clear();
     blocks_.clear();
+    lastMath_ = {};
     ClearDrawn();
 }
 
 void Overlay::ClearDrawn() {
     drawn_.clear();
+    edited_ = {};
     headings_.clear();
     checkboxes_.clear();
     pictures_.clear();
+    caret_.reset();
 }
 
 bool Overlay::IsSource(Sci_Position first, Sci_Position last) const {
@@ -108,7 +111,10 @@ bool Overlay::Prepare() {
 
     const int dpi = static_cast<int>(GetDpiForWindow(editor_)), zoom = static_cast<int>(Sci(SCI_GETZOOM));
     const int height = static_cast<int>(Sci(SCI_TEXTHEIGHT, 0));
-    if (dpi != dpi_ || zoom != zoom_ || height != lineHeight_) tables_.clear();
+    if (dpi != dpi_ || zoom != zoom_ || height != lineHeight_) {
+        ClearDrawn();
+        tables_.clear();
+    }
     dpi_ = dpi;
     zoom_ = zoom;
     lineHeight_ = height;
@@ -154,6 +160,7 @@ void Overlay::Layout() {
 void Overlay::Update() {
     if (!active_ || !Prepare()) return;
     Layout();
+    if (UpdateCaret() && ScrollToCaret()) Layout();
     std::erase_if(bitmaps_, [&](const auto& bitmap) {
         return std::none_of(pictures_.begin(), pictures_.end(), [&](const DrawnPicture& p) {
             return std::any_of(p.placed.begin(), p.placed.end(), [&](const Placed& one) { return one.picture == bitmap.first; });
@@ -168,6 +175,7 @@ void Overlay::Update() {
         for (const DrawnHeading& h : headings_) DrawHeading(h);
         for (const DrawnPicture& p : pictures_) DrawPicture(p);
         for (const DrawnCheckbox& box : checkboxes_) DrawCheckbox(box);
+        DrawCaret();
         if (FAILED(target_->EndDraw())) {  // if the graphics device changed, create it again next time
             bitmaps_.clear();
             target_.Reset();
@@ -346,6 +354,19 @@ LRESULT Overlay::Handle(UINT msg, WPARAM w, LPARAM l) {
         return result;
     }
     case WM_LBUTTONDOWN:
+        if (active_ && (w & (MK_SHIFT | MK_CONTROL)) == MK_SHIFT && GetKeyState(VK_MENU) >= 0 && HitTest(pt, pos, on)) {
+            // Extend the selection up to what was clicked, and go on by dragging.
+            clicks_.count = 0;
+            const Sci_Position anchor = Sci(SCI_GETANCHOR);
+            dragAnchor_ = {anchor, anchor};
+            SetFocus(editor_);
+            Sci(SCI_SETSEL, static_cast<uptr_t>(anchor), pos);
+            SetCapture(editor_);
+            dragging_ = true;
+            dragMoved_ = false;
+            dragStart_ = pt;
+            return 0;
+        }
         if (!active_ || (w & (MK_SHIFT | MK_CONTROL)) || GetKeyState(VK_MENU) < 0 || pt.x < clipLeft_)
             clicks_.count = 0;
         else if (pressedBox_ = CheckboxAt(pt); pressedBox_ >= 0) {
@@ -392,6 +413,10 @@ LRESULT Overlay::Handle(UINT msg, WPARAM w, LPARAM l) {
             eatChar_ = true;  // treat the WM_CHAR that follows as handled too
             return 0;
         }
+        if (active_ && GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_SHIFT) >= 0 && OnTableKey(w)) {
+            eatChar_ = w == VK_BACK;
+            return 0;
+        }
         break;
     case WM_CHAR:
         if (eatChar_ && w == VK_BACK) {
@@ -399,7 +424,19 @@ LRESULT Overlay::Handle(UINT msg, WPARAM w, LPARAM l) {
             return 0;
         }
         break;
+    case WM_IME_STARTCOMPOSITION:
+    case WM_IME_COMPOSITION:
+    case WM_IME_NOTIFY: {
+        const LRESULT result = pass();
+        if (msg != WM_IME_NOTIFY || w == IMN_OPENCANDIDATE || w == IMN_CHANGECANDIDATE) PlaceInputMethod();
+        return result;
+    }
     case WM_TIMER:
+        if (w == kCaretTimer) {
+            caretOn_ = !caretOn_;
+            Update();
+            return 0;
+        }
         if (w != kSettleTimer) break;
         KillTimer(editor_, kSettleTimer);
         settling_ = false;
@@ -408,6 +445,7 @@ LRESULT Overlay::Handle(UINT msg, WPARAM w, LPARAM l) {
         return 0;
     case WM_NCDESTROY: {
         KillTimer(editor_, kSettleTimer);
+        KillTimer(editor_, kCaretTimer);
         RemoveWindowSubclass(editor_, Proc, 1);
         const LRESULT result = pass();
         active_ = false;

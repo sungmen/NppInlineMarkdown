@@ -15,7 +15,7 @@ static sptr_t CaretRow(const View& v) {
 }
 
 // Makes the empty rows with annotations. The document text does not change.
-// A heading, formula or image with the caret or selected text shows only its source, so let it take no more space than that.
+// Headings in a selection of several lines are shown as source, so let them take no more space than that.
 void UpdateSpace(const View& v, Sci_Position first, Sci_Position last) {
     const auto top = v(SCI_GETFIRSTVISIBLELINE);
     const auto topLine = v(SCI_DOCLINEFROMVISIBLE, top);
@@ -23,11 +23,12 @@ void UpdateSpace(const View& v, Sci_Position first, Sci_Position last) {
     const auto rows = v(SCI_LINESONSCREEN);
     const auto caretRow = CaretRow(v);
     const auto [compactFirst, compactLast] = CompactLines(v);
+    const bool raw = v.several || v.selFirst < v.selLast;
     bool changed = false;
     for (Sci_Position line = first; line <= last; ++line) {
         const int level = markdown::HeadingLevel(static_cast<int>(v(SCI_GETLINESTATE, line)));
         int want = 0;
-        if (v.active && level) want = (line < compactFirst || line > compactLast) && v.headingSpace[static_cast<size_t>(level - 1)];
+        if (v.active && level) want = !(raw && line >= compactFirst && line <= compactLast) && v.headingSpace[static_cast<size_t>(level - 1)];
         else if (v.active && v.pictureSpace) want = v.pictureSpace(line, compactFirst, compactLast);
         const int now = space::Rows(v.fn, v.ptr, line);
         // Do not touch annotations made by other plugins, nor the space of a picture whose size is not known yet.
@@ -56,6 +57,9 @@ void UpdateVisibleSpace(View& v) {
         }
         v.compactFirst = from;
         v.compactLast = to;
+        // Show the whole heading that the caret has entered at the bottom.
+        const auto rows = v(SCI_LINESONSCREEN), row = CaretRow(v);
+        if (markdown::HeadingLevel(static_cast<int>(v(SCI_GETLINESTATE, v.caretLine))) && space::Rows(v.fn, v.ptr, v.caretLine) == 1 && row == rows - 1) v(SCI_LINESCROLL, 0, 1);
     }
     const auto first = v(SCI_GETFIRSTVISIBLELINE), end = v(SCI_GETLINECOUNT) - 1;
     auto last = std::min<sptr_t>(end, v(SCI_DOCLINEFROMVISIBLE, first + v(SCI_LINESONSCREEN) + 1));
