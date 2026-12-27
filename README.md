@@ -118,9 +118,9 @@ normal size.
 
 ## Tables
 
-The grid stays while you edit: only the cell with the caret shows its source, and its column gets wider if necessary.
-Left and Right move from cell to cell, Up and Down stay in the column, and Backspace and Delete never remove a `|` that is not visible.
-The delimiter row with the caret, and rows with a selection over several cells or lines, are shown as source.
+The row with the caret or a selection is shown as source, with its `|` and spaces, so it is edited like any other text. The other rows stay in the grid.
+Up and Down stay in the column. With "Show source on caret line" off, the row with the caret stays in the grid too: Left and Right then move
+from cell to cell, and Backspace and Delete never remove a `|` that is not visible.
 Borders are not document lines, so they have no line numbers. Clicking a border moves the caret:
 
 | Border | Caret moves to |

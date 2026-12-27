@@ -94,6 +94,19 @@ private:
     sptr_t fore_ = 0;
 };
 
+// The same with the row of the caret in the grid
+class RealTableInGrid : public RealTableCaret {
+protected:
+    void SetUp() override {
+        RealTableCaret::SetUp();
+        npp_->Check(kReveal, false);
+    }
+    void TearDown() override {
+        npp_->Check(kReveal, true);
+        RealTableCaret::TearDown();
+    }
+};
+
 }  // namespace
 
 TEST_F(RealTable, G03_DelimiterStaysNextToCaret) {
@@ -105,21 +118,20 @@ TEST_F(RealTable, G03_DelimiterStaysNextToCaret) {
     }
 }
 
-TEST_F(RealTable, G04_GridStaysWithTheCaret) {
+TEST_F(RealTable, G04_OnlyTheRowWithTheCaretIsSource) {
     ASSERT_TRUE(Eventually([&] { return HasTableLine(Header) && HasTableLine(Delimiter) && HasTableLine(Row2); }));
     e.GoTo(Delimiter);
     EXPECT_TRUE(Eventually([&] { return !HasTableLine(Delimiter); }));
     EXPECT_TRUE(HasTableLine(Header) && HasTableLine(Row2));
     e(SCI_GOTOPOS, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, Row2) + 2));
     EXPECT_TRUE(Eventually([&] { return HasTableLine(Delimiter); }));
-    EXPECT_TRUE(HasTableLine(Header) && HasTableLine(Row2));
-    EXPECT_EQ(Bars(Row2), 3);
-    // Selected text in several cells or lines is source.
+    EXPECT_TRUE(Bars(Header) == 3 && Bars(Row1) == 3 && Bars(Row2) == 0);
+    // Selected text in several cells or lines is source too.
     const auto start = e(SCI_POSITIONFROMLINE, Row2);
     e(SCI_SETSEL, static_cast<uptr_t>(start + 2), start + 7);
     EXPECT_TRUE(Eventually([&] { return Bars(Row2) == 0 && Bars(Row1) == 3; }));
     e(SCI_SETSEL, static_cast<uptr_t>(start + 2), start + 3);
-    EXPECT_TRUE(Eventually([&] { return Bars(Row2) == 3; })) << "in one cell";
+    EXPECT_TRUE(Eventually([&] { return Bars(Row2) == 0 && Bars(Row1) == 3; })) << "in one cell";
     e(SCI_SETSEL, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, Header)), start + 3);
     EXPECT_TRUE(Eventually([&] { return Bars(Header) == 0 && Bars(Row1) == 0 && Bars(Row2) == 0; }));
 }
@@ -201,7 +213,7 @@ TEST_F(RealTableInBlocks, G10_GridInQuotesAndLists) {
     // A click on the mark stays there, and a click in a cell goes into the cell.
     e.Click(e.TextLeft() + 1, e.LineTop(2) + e.LineHeight() / 2);
     EXPECT_EQ(e(SCI_GETCURRENTPOS), e(SCI_POSITIONFROMLINE, 2));
-    EXPECT_TRUE(Eventually([&] { return Bars(2) == 3 && Bars(0) == 3; }));
+    EXPECT_TRUE(Eventually([&] { return Bars(2) == 0 && Bars(0) == 3; }));
     e.GoTo(8);
     Sleep(DoubleClickTime() + 100);
     ASSERT_TRUE(Eventually([&] { return Bars(6) == 3; }));
@@ -210,27 +222,38 @@ TEST_F(RealTableInBlocks, G10_GridInQuotesAndLists) {
     EXPECT_TRUE(e(SCI_GETCHARAT, pos) == '3' || e(SCI_GETCHARAT, pos - 1) == '3') << "at " << pos;
 }
 
-TEST_F(RealTableCaret, G04_OnlyTheCellWithTheCaretIsSource) {
-    const auto before = Lines(2);
-    ASSERT_EQ(before.size(), 3u);
-    const int em = static_cast<int>(e(SCI_POINTXFROMPOSITION, 0, 5) - e(SCI_POINTXFROMPOSITION, 0, 4));
-    Go(2, 12);
-    const auto widens = [&](int characters) {
-        const auto now = Lines(2);
-        return now.size() == 3 && now[1] == before[1] && now[2] >= before[2] + characters * em - 2 && now[2] <= before[2] + (characters + 1) * em;
-    };
-    EXPECT_TRUE(Eventually([&] { return widens(6); })) << "| [x](y) | instead of link";
-    EXPECT_EQ(Lines(0), Lines(2)) << "the other rows follow";
-    EXPECT_EQ(Lines(3), Lines(2));
-    Go(2, 4);
-    EXPECT_TRUE(Eventually([&] { const auto now = Lines(2); return now.size() == 3 && now[1] > before[1] && now[2] - now[1] == before[2] - before[1]; }));
+TEST_F(RealTableCaret, G04_TheRowComesBackToTheGrid) {
+    const auto before = Lines(3);
+    for (const sptr_t column : {0, 2, 5, 6, 8}) {
+        Go(3, column);
+        EXPECT_TRUE(Eventually([&] { return Bars(3) == 0 && Bars(2) == 3 && Bars(0) == 3; })) << column;
+        EXPECT_EQ(Lines(2), before) << "no column changes";
+        e.GoTo(5);
+        EXPECT_TRUE(Eventually([&] { return Lines(3) == before; }));
+    }
+    npp_->Check(kReveal, false);
     Go(3, 5);
-    EXPECT_TRUE(Eventually([&] { return widens(1); })) << "| z |, although it has no marks";
-    e.GoTo(5);
-    EXPECT_TRUE(Eventually([&] { return Lines(2) == before; }));
+    EXPECT_TRUE(Eventually([&] { return Bars(3) == 3 && Caret(3) >= 0; })) << "with the menu item off";
+    npp_->Check(kReveal, true);
+    EXPECT_TRUE(Eventually([&] { return Bars(3) == 0; }));
 }
 
-TEST_F(RealTableCaret, G11_ArrowKeysMoveFromCellToCell) {
+TEST_F(RealTableCaret, G11_SourceIsEditedLikeOtherText) {
+    Go(3, 0);
+    for (sptr_t column = 1; column <= 8; ++column) {
+        e.Key(VK_RIGHT);
+        ASSERT_EQ(e(SCI_GETCURRENTPOS), At(3, column));
+    }
+    e.Key(VK_BACK);
+    EXPECT_EQ(Line(3), "|  | z ");
+    for (int i = 0; i < 3; ++i) e.Key(VK_LEFT);
+    e.Key(VK_BACK);
+    EXPECT_EQ(Line(3), "|   z ");
+    SendMessageW(e.Handle(), WM_CHAR, L'\xAC00', 1);
+    EXPECT_EQ(Line(3), "|  \xEA\xB0\x80 z ");
+}
+
+TEST_F(RealTableInGrid, G12_ArrowKeysMoveFromCellToCell) {
     const auto end = e(SCI_GETLINEENDPOSITION, 2) - At(2, 0);
     ASSERT_EQ(end, 18);
     std::vector<sptr_t> want;
@@ -272,7 +295,7 @@ TEST_F(RealTableCaret, G11_UpAndDownKeepThePlaceInTheText) {
     }
 }
 
-TEST_F(RealTableCaret, G12_NoBarIsDeleted) {
+TEST_F(RealTableInGrid, G12_NoHiddenBarIsDeleted) {
     const std::string before = e.Text();
     for (const auto& [line, column, key] : {std::tuple{2, 10, VK_BACK}, {2, 9, VK_BACK}, {2, 2, VK_BACK}, {2, 7, VK_DELETE}, {2, 16, VK_DELETE}, {3, 2, VK_BACK}, {3, 2, VK_DELETE}}) {
         Go(line, column);
@@ -286,7 +309,7 @@ TEST_F(RealTableCaret, G12_NoBarIsDeleted) {
     EXPECT_EQ(e.Text(), before);
 }
 
-TEST_F(RealTableCaret, G13_CaretAndTypingInTheGrid) {
+TEST_F(RealTableInGrid, G13_CaretAndTypingInTheGrid) {
     const auto inCell = [&](sptr_t line, size_t cell) {
         const auto bars = Lines(line);
         const int x = Caret(line);
@@ -319,20 +342,16 @@ TEST_F(RealTableCaret, G13_CaretAndTypingInTheGrid) {
     const auto bars = Lines(3);
     e.Click(bars[2] - 2, e.LineTop(3) + e.LineHeight() / 2);
     EXPECT_EQ(e(SCI_GETCURRENTPOS), At(3, 7)) << "after the z";
-    // The same beside the '|' that the cell shows now
-    Sleep(DoubleClickTime() + 100);
-    e.Click(Lines(3)[2] - 2, e.LineTop(3) + e.LineHeight() / 2);
-    EXPECT_EQ(e(SCI_GETCURRENTPOS), At(3, 7));
 }
 
-TEST_F(RealTableCaret, G13_CaretBeforeARowInAQuote) {
+TEST_F(RealTableInGrid, G13_CaretBeforeARowInAQuote) {
     Show("> | ab | c |\n> |---|---|\n> | 1 | 2 |\n\nend");
     ASSERT_TRUE(Eventually([&] { return Bars(2) == 3; }));
     Go(2, 2);
     EXPECT_TRUE(Eventually([&] { const int x = Caret(2); return x >= 0 && x < Lines(2)[0]; }));
 }
 
-TEST_F(RealTableCaret, G13_CaretStaysOnScreen) {
+TEST_F(RealTableInGrid, G13_CaretStaysOnScreen) {
     Go(2, 14);
     for (int i = 0; i < 300; ++i) SendMessageW(e.Handle(), WM_CHAR, L'a', 1);
     Go(2, 4);

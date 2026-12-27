@@ -62,7 +62,7 @@ private:
         std::vector<int> bars;             // x coordinates of the vertical lines (number of columns + 1)
     };
     static constexpr int kBefore = -1, kAfter = -2, kElsewhere = -3;
-    // The row with the caret. The cell with it shows its source, and the others stay rendered.
+    // The row with the caret, if it stays in the grid instead of being shown as source
     struct Edited {
         const Table* table = nullptr;
         Sci_Position line = -1;
@@ -78,8 +78,6 @@ private:
     std::vector<markdown::table::Cell> CellsIn(const std::string& text, Sci_Position line) const;
     // The text of a cell as it is rendered
     text::Content BuildCell(const std::string& line, const markdown::table::Cell& cell, bool header) const;
-    // The text of a cell as it is in the document, with the '|' and spaces around it
-    text::Content BuildSource(const std::string& line, markdown::table::Cell cell) const;
     // The column widths on the screen. available: the width there is with word wrap
     std::vector<int> FitWidths(const Table& t, int available) const;
     // Space between the caret and the row that it is before or after
@@ -91,10 +89,10 @@ private:
     // Which cell has all of these positions of a row: its index, or kBefore or kAfter if they are outside the cells.
     // kElsewhere if they are in several cells or in one that is not shown.
     int CellAt(const Table& t, Sci_Position line, size_t from, size_t to) const;
-    // Finds the row with the caret and builds the source of its cell. Call before the rows of the table are laid out.
+    // Finds the row with the caret and builds the text of its cell. Call before the rows of the table are laid out.
     void FindEdited(const Table& t);
     bool IsEdited(const Table* t, Sci_Position line) const { return edited_.table == t && edited_.line == line; }
-    // The text of a cell, which is its source if the caret is in it
+    // The text of a cell, with the spaces around it as far as the caret is in them
     const text::Content& CellOf(const Drawn& row, size_t column) const;
     void Draw(const Drawn& row);
     // Moves the caret there. Always returns true.

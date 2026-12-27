@@ -26,13 +26,6 @@ text::Content Tables::BuildCell(const std::string& line, const markdown::table::
     return text::Build(canvas_, line, cell, styles, header, true);
 }
 
-text::Content Tables::BuildSource(const std::string& line, markdown::table::Cell cell) const {
-    const auto isBar = [&](size_t p) { return p < line.size() && line[p] == '|'; };
-    cell.begin = cell.rawBegin && isBar(cell.rawBegin - 1) ? cell.rawBegin - 1 : cell.rawBegin;
-    cell.end = isBar(cell.rawEnd) ? cell.rawEnd + 1 : std::min(cell.rawEnd, line.find_last_not_of("\r\n") + 1);
-    return text::Build(canvas_, line, cell, std::string(cell.end - cell.begin, static_cast<char>(markdown::Text)), false, false);
-}
-
 const Tables::Table* Tables::Find(Sci_Position line) {
     if (!markdown::IsTable(canvas_.State(line))) return nullptr;
     auto it = tables_.upper_bound(line);
@@ -121,7 +114,7 @@ static size_t Home(const markdown::table::Cell& cell) {
 static size_t End(const markdown::table::Cell& cell) { return cell.begin < cell.end ? cell.end : Home(cell); }
 
 void Tables::FindEdited(const Table& t) {
-    if (edited_.table == &t) return;
+    if (canvas_.reveal || edited_.table == &t) return;
     size_t from = 0, to = 0;
     const Sci_Position line = canvas_(SCI_LINEFROMPOSITION, static_cast<uptr_t>(canvas_(SCI_GETCURRENTPOS)));
     if (line < t.first || line > t.last || line == t.first + 1 || !selection::IsInside(canvas_, line, from, to)) return;
@@ -129,17 +122,12 @@ void Tables::FindEdited(const Table& t) {
     if (column == kElsewhere) return;
     edited_ = {&t, line, column, {}};
     if (column < 0) return;
-    const std::string text = canvas_.LineText(line);
     markdown::table::Cell cell = t.rows[static_cast<size_t>(line - t.first)][static_cast<size_t>(column)].source;
-    if (canvas_.reveal) {
-        edited_.text = BuildSource(text, cell);
-        return;
-    }
     // Spaces around the content count as far as the caret is in them.
     if (cell.begin >= cell.end) cell.begin = cell.end = Home(cell);
     cell.begin = std::min(cell.begin, from);
     cell.end = std::max(cell.end, to);
-    edited_.text = BuildCell(text, cell, line == t.first);
+    edited_.text = BuildCell(canvas_.LineText(line), cell, line == t.first);
 }
 
 const text::Content& Tables::CellOf(const Drawn& row, size_t column) const {
@@ -288,10 +276,6 @@ bool Tables::HitTest(POINT pt, Sci_Position& pos, Sci_Position& on) const {
             return true;
         }
         pos = start + text::PositionAt(cell, Place(r, c, cell), pt, on);
-        // Beside the '|' of the cell that shows its source is still in this cell.
-        const markdown::table::Cell& source = cells[c].source;
-        if (pos < start + static_cast<Sci_Position>(source.rawBegin)) pos = start + static_cast<Sci_Position>(Home(source));
-        if (pos > start + static_cast<Sci_Position>(source.rawEnd)) pos = start + static_cast<Sci_Position>(End(source));
         if (on >= 0) on += start;
         return true;
     }
@@ -303,14 +287,14 @@ bool Tables::Wants(WPARAM key) const {
            canvas_(SCI_GETSELECTIONS) == 1 && canvas_(SCI_GETSELECTIONEMPTY);
 }
 
-// The arrow keys move from the text of one cell to that of the next, and nothing deletes a '|' by accident.
+// Where the '|' are not visible, the arrow keys move from cell to cell, and nothing deletes one unseen.
 bool Tables::OnKey(WPARAM key) {
     const Sci_Position caret = canvas_(SCI_GETCURRENTPOS), line = canvas_(SCI_LINEFROMPOSITION, static_cast<uptr_t>(caret));
     const Table* t = Find(line);
     if (!t) return false;
     const auto at = static_cast<size_t>(caret - canvas_(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line)));
     if (key == VK_UP || key == VK_DOWN) return MoveToRow(*t, line, line + (key == VK_UP ? -1 : 1), at);
-    return line != t->first + 1 && MoveToCell(*t, line, at, key);
+    return !canvas_.reveal && line != t->first + 1 && MoveToCell(*t, line, at, key);
 }
 
 bool Tables::GoTo(Sci_Position pos) const {
@@ -339,7 +323,7 @@ bool Tables::MoveToRow(const Table& t, Sci_Position line, Sci_Position target, s
     if (c >= others.size()) return GoTo(canvas_(SCI_GETLINEENDPOSITION, static_cast<uptr_t>(target)));
     const text::Content& other = others[c];
     if (!other.layout) return GoTo(there + static_cast<Sci_Position>(Home(other.source)));
-    // From where the character is in the rendered cell. In the source it is further to the right, more so with every row.
+    // From where the character is in the rendered cell, because it is in another place in the source.
     const text::Content& cell = t.rows[static_cast<size_t>(line - t.first)][c];
     caret_.Place(cell, Place(MakeRow(t, line), c, cell), at);
     const Drawn row = MakeRow(t, target);

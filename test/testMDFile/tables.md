@@ -1,4 +1,4 @@
-The caret is on this line. Move it into a table to see the source of one cell.
+The caret is on this line. Move it into a table to see the source of that row.
 
 # Tables
 
