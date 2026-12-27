@@ -17,9 +17,10 @@ TEST(Heading, H01_LevelsOneToSix) {
     for (int i = 1; i <= 6; ++i) EXPECT_EQ(Level(std::string(static_cast<size_t>(i), '#') + " a\n"), i);
     EXPECT_EQ(Level("###### a"), 6) << "without a line break";
     EXPECT_EQ(Level("   # a"), 1);
-    EXPECT_EQ(Render("# a ##  "), "@ a  ") << "closing marks";
-    EXPECT_EQ(Render("# a#"), "@ a#");
-    EXPECT_EQ(Render("## 제목 **강조**\r\n"), "@ 제목 강조\r\n");
+    EXPECT_EQ(Render("# a ##  "), "@a  ") << "closing marks";
+    EXPECT_EQ(Render("#  \ta"), "@a") << "all spaces after the marks";
+    EXPECT_EQ(Render("# a#"), "@a#");
+    EXPECT_EQ(Render("## 제목 **강조**\r\n"), "@제목 강조\r\n");
 }
 
 TEST(Heading, H01_NotLargeHeading) {

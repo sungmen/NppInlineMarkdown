@@ -17,20 +17,23 @@ int StyleHeading(text::Line& line, std::string_view full, Pos b, Pos e) {
     const Pos level = line.RunLength(b, e);
     if (level > 6 || (b + level != e && !IsBlank(s[b + level]))) return 0;
     const int text = Heading1 + static_cast<int>(level) - 1;
-    const int icon = HeadingIcon1 + static_cast<int>(level) - 1;
+    const int icon = HeadingIcon1 + static_cast<int>(level) - 1, space = HeadingSpace1 + static_cast<int>(level) - 1;
     line.Fill(b, full.size(), text);
     line.Mark(b, b + level, icon, line.ShowsAny(), text);
+    Pos begin = b + level;
+    while (begin < e && IsBlank(s[begin])) ++begin;
+    line.Mark(b + level, begin, space, line.ShowsAny(), text);
     // A closing run of '#' after a space is not part of the heading.
     Pos end = e;
-    while (end > b + level && IsBlank(s[end - 1])) --end;
+    while (end > begin && IsBlank(s[end - 1])) --end;
     Pos close = end;
-    while (close > b + level && s[close - 1] == '#') --close;
+    while (close > begin && s[close - 1] == '#') --close;
     if (close < end && IsBlank(s[close - 1])) {
-        while (close > b + level && IsBlank(s[close - 1])) --close;
+        while (close > begin && IsBlank(s[close - 1])) --close;
         line.Mark(close, end, Hidden, line.ShowsAny(), text);
         end = close;
     }
-    line.Inline(b + level, end, text);
+    line.Inline(begin, end, text);
     return static_cast<int>(level);
 }
 

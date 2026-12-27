@@ -39,12 +39,12 @@
 
     "horizontalRule":   { "color": "dim", "glyph": "-", "fallback": "-" },
 
-    "heading1":         { "color": "fg", "glyph": "#", "fallback": "#", "scale": 180 },
-    "heading2":         { "color": "fg", "glyph": "#", "fallback": "#", "scale": 160 },
-    "heading3":         { "color": "fg", "glyph": "#", "fallback": "#", "scale": 145 },
-    "heading4":         { "color": "fg", "glyph": "#", "fallback": "#", "scale": 130 },
-    "heading5":         { "color": "fg", "glyph": "#", "fallback": "#", "scale": 115 },
-    "heading6":         { "color": "fg", "glyph": "#", "fallback": "#", "scale": 100 },
+    "heading1":         { "color": "fg", "glyph": "", "fallback": "", "scale": 180 },
+    "heading2":         { "color": "fg", "glyph": "", "fallback": "", "scale": 160 },
+    "heading3":         { "color": "fg", "glyph": "", "fallback": "", "scale": 145 },
+    "heading4":         { "color": "fg", "glyph": "", "fallback": "", "scale": 130 },
+    "heading5":         { "color": "fg", "glyph": "", "fallback": "", "scale": 115 },
+    "heading6":         { "color": "fg", "glyph": "", "fallback": "", "scale": 100 },
 
     "calloutNote":      { "color": "blue",   "glyph": "!", "fallback": "!" },
     "calloutTip":       { "color": "green",  "glyph": "!", "fallback": "!" },

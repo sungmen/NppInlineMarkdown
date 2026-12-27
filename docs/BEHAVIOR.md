@@ -13,7 +13,7 @@ the `spec` test fails. It also fails if the English and Korean versions do not l
 
 | No. | Rule | Check |
 |---|---|---|
-| H-01 | A line with 1 to 6 `#`, a space and content is a heading. A closing run of `#` is hidden. Seven `#`, `#tag` without a space, a heading without content and a heading inside a quote or list are not enlarged. | Unit |
+| H-01 | A line with 1 to 6 `#`, a space and content is a heading. The `#` marks and the spaces after them are hidden, and by default no symbol is shown in their place. A symbol chosen in the settings is followed by a space. A closing run of `#` is hidden too. Seven `#`, `#tag` without a space, a heading without content and a heading inside a quote or list are not enlarged. | Unit, Real |
 | H-02 | The text gets smaller from `#` to `######`, and the last level is the same size as the body (100%). Sizes are limited to 100–200%. | Unit |
 | H-03 | A large heading that does not fit in one line takes two lines. The extra line exists only on screen, not in the document. | Real |
 | H-04 | A heading that fits in one line takes only one line. A lower level never takes more lines than a higher level. | Real |

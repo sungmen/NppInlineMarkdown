@@ -23,7 +23,7 @@ TEST(Text, T08_SeveralLines) {
     EXPECT_EQ(RenderAll({"- *a", "  b*", "- *c", "- d*"}), "@ a\n  b\n@ *c\n@ d*\n");
     EXPECT_EQ(RenderAll({"> *a", "> b*", "> *c", "d*"}), "@ a\n@ b\n@ c\nd\n");
     EXPECT_EQ(RenderAll({"> *a", ">> b*"}), "@ *a\n@ b*\n") << "another quote";
-    EXPECT_EQ(RenderAll({"*a", "# b*"}), "*a\n@ b*\n");
+    EXPECT_EQ(RenderAll({"*a", "# b*"}), "*a\n@b*\n");
     EXPECT_EQ(RenderAll({"*a", "| b* |", "|---|"}), "*a\n@ b* @\n@@@@@\n");
     EXPECT_EQ(RenderAll({"a\\", "b"}), "a\nb\n") << "line break";
 }
@@ -191,7 +191,7 @@ TEST(Text, T11_CharacterReferences) {
     EXPECT_EQ(Render("&#0;&#xD800;&#x110000;"), "\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF\xBD");
     EXPECT_EQ(Render("&amp;&amp;&#9;x"), "&& x") << "the same one twice";
     EXPECT_EQ(Render("*&#42;a* &#42;b*"), "*a *b*") << "not a mark";
-    EXPECT_EQ(Render("# &amp; b"), "@ & b");
+    EXPECT_EQ(Render("# &amp; b"), "@& b");
     EXPECT_EQ(Render("[a&lt;](&amp;)"), "a<@");
     for (const char* line : {"&nbsp", "&x;", "&;", "&#;", "&#x;", "&#87654321;", "&#abcdef0;", "&COPYY;", "\\&amp;", "`&amp;`", "<a b=\"&amp;\">",
                              "<https://a.b?c&amp;d>", "https://a.b?c&copy;d", "&#1;", "&#x85;", "&NotEqualTilde;"})
@@ -238,7 +238,7 @@ TEST(Text, T13_Math) {
     EXPECT_EQ(Render("$$*a* https://a.b $$"), "$$a https://a.b $$");
     EXPECT_EQ(Render("$$*a* m@a.bc $$"), "$$a m@a.bc $$");
     EXPECT_EQ(Render("$$*a* <b>c</b>$$"), "$$a <b>c</b>$$");
-    EXPECT_EQ(Render("# $$*a*$$"), "@ $$a$$");
+    EXPECT_EQ(Render("# $$*a*$$"), "@$$a$$");
     EXPECT_EQ(RenderAll({"$$*a*$$", "==="}), "$$a$$\n\n");
     EXPECT_EQ(RenderAll({"$$", "*a*", "", "$$"}), "$$\na\n\n$$\n");
 }

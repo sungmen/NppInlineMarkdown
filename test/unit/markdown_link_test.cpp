@@ -46,7 +46,7 @@ TEST(Text, T09_ReferenceLinks) {
         {"[a][foo *X*]", "a@"}, {"[foo *x*][]", "foo x@"}, {"[foo *x*] b", "foo x@ b"}, {"![foo *x*]", "@foo x"},
         {"[a][b]", "[a][b]"}, {"[foo *x*][b]", "[foo x][b]"}, {"[a] [foo *x*]", "[a] foo x@"}, {"[foo *x*](u)", "foo x@"},
         {"\\[foo *x*]", "[foo x]"}, {"[a [foo *x*] b](u)", "[a foo x@ b](u)"},
-        {"`[foo *x*]`", "[foo *x*]"}, {"# [a][foo *x*]", "@ a"}, {"[foo", "[foo"}, {"[foo *x*][ ]", "foo x@[ ]"},
+        {"`[foo *x*]`", "[foo *x*]"}, {"# [a][foo *x*]", "@a"}, {"[foo", "[foo"}, {"[foo *x*][ ]", "foo x@[ ]"},
     };
     for (const auto& [line, want] : cases) {
         EXPECT_EQ(RenderAll({line, "", def}), std::string(want) + "\n\n" + def + "\n") << line;
@@ -138,7 +138,7 @@ TEST(Text, T14_AddressOfALabel) {
 
 TEST(Text, T17_NumbersOfFootnotes) {
     EXPECT_EQ(RenderAll({"a[^x] b[^1] c[^X] d[^no]", "", "[^1]: one", "[^x]: *two*"}), "a[1] b[2] c[1] d[^no]\n\n[2]: one\n[1]: two\n");
-    EXPECT_EQ(RenderAll({"# a[^n]", "", "**b[^n]**[^*m*]", "[^n]: x", "[^*m*]:y"}), "@ a[1]\n\nb[1][2]\n[1]: x\n[2]:y\n");
+    EXPECT_EQ(RenderAll({"# a[^n]", "", "**b[^n]**[^*m*]", "[^n]: x", "[^*m*]:y"}), "@a[1]\n\nb[1][2]\n[1]: x\n[2]:y\n");
     EXPECT_EQ(RenderAll({"| a[^n] |", "|---|", "[^m]: x", "[^n]: y[^m]"}), "@ a[^n] @\n@@@@@\n[2]: x\n[1]: y[2]\n") << "in a table, and a table ends at a footnote";
     EXPECT_EQ(RenderAll({"`[^n]` \\[^n] ![^n] [^n](u) [^n][l] [^ n] [^]", "", "[^n]: x", "", "[l]: u"}).substr(0, 41), "[^n] [^n] ![1] ^n@ ^n@ [^ n] [^]\n\n[1]: x\n");
     EXPECT_EQ(RenderAll({"a[^n]", "", "    [^n]: x"}), "a[^n]\n\n    [^n]: x\n") << "code";

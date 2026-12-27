@@ -21,7 +21,7 @@ TEST(Block, B01_Lists) {
     EXPECT_EQ(Render("- [-] a"), "@ [-] a") << "not standard";
     EXPECT_EQ(Render("- [ ]"), "@ [ ]");
     EXPECT_EQ(Render("1. [X] a"), "1. @ a");
-    EXPECT_EQ(Render("- > # a"), "@ @ @ a");
+    EXPECT_EQ(Render("- > # a"), "@ @ @a");
     EXPECT_EQ(Render("-a"), "-a");
     EXPECT_EQ(RenderAll({"text", "2. a", "- b"}), "text\n2. a\n@ b\n");
     EXPECT_EQ(RenderAll({"> - *a*", "> - ", "> - b"}), "@ @ a\n@ @ \n@ @ b\n") << "an empty item does not make a heading of the line above";

@@ -29,7 +29,8 @@ enum Style : uint8_t {
     Rule,
     Heading1,                          // Heading1..6
     HeadingIcon1 = Heading1 + 6,       // HeadingIcon1..6
-    Callout1 = HeadingIcon1 + 6,       // Note, Tip, Important, Warning, Caution
+    HeadingSpace1 = HeadingIcon1 + 6,  // HeadingSpace1..6: the spaces after the marks
+    Callout1 = HeadingSpace1 + 6,      // Note, Tip, Important, Warning, Caution
     CalloutIcon1 = Callout1 + 5,
     CalloutBar1 = CalloutIcon1 + 5,    // mark of the quote that is a callout
     StyleEnd = CalloutBar1 + 5         // the styles from here on are for character references

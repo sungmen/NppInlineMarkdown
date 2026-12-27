@@ -54,9 +54,18 @@ TEST_F(Settings, H13_DefaultHeadingsChangeOnlyInSize) {
 
 TEST_F(Settings, S01_DefaultGlyphsAreAscii) {
     for (const auto& b : theme::Bindings()) {
-        if (!b.icons.empty()) EXPECT_FALSE(theme_.Glyph(b.element).empty()) << b.element;
+        if (!b.icons.empty() && !b.element.starts_with("heading")) EXPECT_FALSE(theme_.Glyph(b.element).empty()) << b.element;
         for (const char c : theme_.Glyph(b.element) + theme_.Fallback(b.element)) EXPECT_TRUE(c > ' ' && c < 0x7F) << b.element;
     }
+}
+
+TEST_F(Settings, H01_HeadingsHaveNoSymbolByDefault) {
+    for (int level = 1; level <= 6; ++level) {
+        const std::string element = "heading" + std::to_string(level);
+        EXPECT_EQ(theme_.Glyph(element) + theme_.Fallback(element), "") << element;
+    }
+    ASSERT_TRUE(theme_.Load("{\"custom\":{\"heading1\":{\"glyph\":\">\"}}}"));
+    EXPECT_EQ(theme_.Glyph("heading1"), ">") << "chosen in the settings";
 }
 
 TEST_F(Settings, B07_CheckboxesAreDrawnByDefault) {

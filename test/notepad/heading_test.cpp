@@ -86,8 +86,8 @@ TEST_F(RealHeading, H06_CaretHeadingStaysLarge) {
     e.GoTo(Body);
     e.Key(VK_DOWN);
     ASSERT_TRUE(Eventually([&] { return e.CaretLine() == Heading2; }));
-    // Only its mark appears, in the size of the text: "##" instead of the default symbol "#".
-    EXPECT_TRUE(Eventually([&] { return std::abs(InkOf(e, Heading2).right - before.right - 1.6 * width) < 3; })) << InkOf(e, Heading2).right << " after " << before.right;
+    // Only its mark appears, in the size of the text: "## ", where nothing was shown before.
+    EXPECT_TRUE(Eventually([&] { return std::abs(InkOf(e, Heading2).right - before.right - 3 * 1.6 * width) < 3; })) << InkOf(e, Heading2).right << " after " << before.right;
     EXPECT_EQ(e.ExtraRows(Heading2), 1);
     EXPECT_EQ(e.LineTop(Heading2 + 1) - e.LineTop(Heading2), 2 * e.LineHeight());
     // A heading keeps the marks inside it hidden.
@@ -275,7 +275,7 @@ TEST_F(RealHeading, H10_ClickAnywhereInHeading) {
 }
 
 TEST_F(RealHeading, H10_ClickFindsTheEnlargedCharacter) {
-    // The default font is monospaced, so text positions can be calculated. The first heading is drawn at the default 180%.
+    // The default font is monospaced, so text positions can be calculated. The first heading is drawn at the default 180%, without its "# ".
     const double width = static_cast<double>(e(SCI_POINTXFROMPOSITION, 0, 10) - e.TextLeft()) / 10;
     ASSERT_TRUE(Eventually([&] { return npp_->HasOverlay(); }));
     for (const int dy : {2, e.LineHeight(), 2 * e.LineHeight() - 3}) {
@@ -283,7 +283,7 @@ TEST_F(RealHeading, H10_ClickFindsTheEnlargedCharacter) {
             e.GoTo(First);
             ASSERT_TRUE(Eventually([&] { return e.ExtraRows(Heading1) == 1; }, DoubleClickTime() + 1000));
             Sleep(100);
-            e.Click(e.TextLeft() + static_cast<int>(width * 1.8 * (column + 0.2)), e.LineTop(Heading1) + dy);
+            e.Click(e.TextLeft() + static_cast<int>(width * 1.8 * (column - 2 + 0.2)), e.LineTop(Heading1) + dy);
             EXPECT_EQ(e(SCI_GETCURRENTPOS) - e(SCI_POSITIONFROMLINE, Heading1), column) << "clicked " << dy << " pixels below the top";
             Sleep(DoubleClickTime() + 100);
         }

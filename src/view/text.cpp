@@ -61,6 +61,8 @@ void DefineStyles(View& v) {
         const std::string rep = glyph == settings::theme::Theme::kBox ? BoxSpace(v) : Encode(glyph, g_options.theme.Fallback(binding.element), cp);
         for (const int s : binding.icons) conceal(s, rep);
         for (int i = 0; i < 5 && binding.element == "quoteBar"; ++i) conceal(CalloutBar1 + i, rep);
+        // The spaces after the marks of a heading become one after a symbol, and nothing without one.
+        if (binding.element.starts_with("heading")) conceal(binding.styles.back(), rep.empty() ? "" : " ");
     }
 
     v(SCI_STYLESETBOLD, Bold, TRUE);
@@ -71,7 +73,7 @@ void DefineStyles(View& v) {
     v(SCI_STYLESETBOLD, CodeLang, TRUE);
     v(SCI_STYLESETUNDERLINE, Link, TRUE);
     for (int i = 0; i < 6; ++i) {
-        for (const int s : {Heading1 + i, HeadingIcon1 + i}) {
+        for (const int s : {Heading1 + i, HeadingIcon1 + i, HeadingSpace1 + i}) {
             v(SCI_STYLESETBOLD, s, TRUE);
             v(SCI_STYLESETEOLFILLED, s, TRUE);
         }

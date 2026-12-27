@@ -30,6 +30,19 @@ TEST(RealSettings, S08_FileIsApplied) {
     if (testing::Test::HasFailure()) SaveFailure(npp);
 }
 
+TEST(RealSettings, H01_SpaceOnlyAfterAChosenSymbol) {
+    const Notepad npp(Options{.settings = "{\"custom\": {\"heading2\": {\"glyph\": \">\"}}}", .text = Document()});
+    ASSERT_TRUE(npp.Started());
+    const Editor e = npp.Editors()[0];
+    ASSERT_TRUE(Eventually([&] { return e.ExtraRows(Heading1) == 1 && e.ExtraRows(Heading2) == 1; }));
+    const sptr_t first = e(SCI_POSITIONFROMLINE, Heading1), second = e(SCI_POSITIONFROMLINE, Heading2);
+    EXPECT_EQ(e(SCI_POINTXFROMPOSITION, 0, first + 2), e.TextLeft()) << "nothing before the text by default";
+    // The text after "> " starts where the third character of the body starts.
+    const double width = static_cast<double>(e(SCI_POINTXFROMPOSITION, 0, e(SCI_POSITIONFROMLINE, First) + 10) - e.TextLeft()) / 10;
+    EXPECT_NEAR(static_cast<double>(e(SCI_POINTXFROMPOSITION, 0, second + 3) - e.TextLeft()), 2 * width, 2);
+    if (testing::Test::HasFailure()) SaveFailure(npp);
+}
+
 TEST(RealSettings, B10_CheckboxShownAsACharacter) {
     const Notepad npp(Options{.settings = "{\"custom\": {\"taskUnchecked\": {\"glyph\": \"o\"}}}", .text = "a\n\n- [ ] b\n"});
     ASSERT_TRUE(npp.Started());

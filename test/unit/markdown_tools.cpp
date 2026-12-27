@@ -38,9 +38,9 @@ std::string Visible(const std::string& line, const std::string& styles, bool raw
     for (size_t i = 0; i < line.size() && i < styles.size(); ++i) {
         const int s = static_cast<unsigned char>(styles[i]);
         const bool icon = s == LinkIcon || s == ImageIcon || (s >= Bullet1 && s <= Bullet4) ||
-            (s >= Unchecked && s <= TableRight) || (s >= HeadingIcon1 && s < Callout1) || (s >= CalloutIcon1 && s < StyleEnd);
+            (s >= Unchecked && s <= TableRight) || (s >= HeadingIcon1 && s < HeadingSpace1) || (s >= CalloutIcon1 && s < StyleEnd);
         if (const entity::Entity* entity = entity::EntityOf(s)) out += entity->glyph;
-        else if (raw || !(s == Hidden || s == CodeHidden || icon)) out += line[i];
+        else if (raw || !(s == Hidden || s == CodeHidden || (s >= HeadingSpace1 && s < Callout1) || icon)) out += line[i];
         else if (icon && s != last) out += '@';
         last = s;
     }
