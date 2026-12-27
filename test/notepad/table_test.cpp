@@ -215,14 +215,17 @@ TEST_F(RealTableCaret, G04_OnlyTheCellWithTheCaretIsSource) {
     ASSERT_EQ(before.size(), 3u);
     const int em = static_cast<int>(e(SCI_POINTXFROMPOSITION, 0, 5) - e(SCI_POINTXFROMPOSITION, 0, 4));
     Go(2, 12);
-    EXPECT_TRUE(Eventually([&] {  // "[x](y)" is two characters wider than "link"
+    const auto widens = [&](int characters) {
         const auto now = Lines(2);
-        return now.size() == 3 && now[1] == before[1] && now[2] >= before[2] + 2 * em - 2 && now[2] <= before[2] + 3 * em;
-    }));
+        return now.size() == 3 && now[1] == before[1] && now[2] >= before[2] + characters * em - 2 && now[2] <= before[2] + (characters + 1) * em;
+    };
+    EXPECT_TRUE(Eventually([&] { return widens(6); })) << "| [x](y) | instead of link";
     EXPECT_EQ(Lines(0), Lines(2)) << "the other rows follow";
     EXPECT_EQ(Lines(3), Lines(2));
     Go(2, 4);
     EXPECT_TRUE(Eventually([&] { const auto now = Lines(2); return now.size() == 3 && now[1] > before[1] && now[2] - now[1] == before[2] - before[1]; }));
+    Go(3, 5);
+    EXPECT_TRUE(Eventually([&] { return widens(1); })) << "| z |, although it has no marks";
     e.GoTo(5);
     EXPECT_TRUE(Eventually([&] { return Lines(2) == before; }));
 }
@@ -258,7 +261,18 @@ TEST_F(RealTableCaret, G11_ArrowKeysMoveFromCellToCell) {
     EXPECT_EQ(e.CaretLine(), 4) << "out of the table";
 }
 
-TEST_F(RealTableCaret, G12_NoHiddenBarIsDeleted) {
+TEST_F(RealTableCaret, G11_UpAndDownKeepThePlaceInTheText) {
+    Show("| abcdefgh |\n|---|\n| abcdefgh |\n| abcdefgh |\n| abcdefgh |\n| abcdefgh |\n\nend");
+    ASSERT_TRUE(Eventually([&] { return Bars(5) == 2; }));
+    Go(5, 5);
+    for (const auto& [line, key] : {std::pair{4, VK_UP}, {3, VK_UP}, {2, VK_UP}, {3, VK_DOWN}, {4, VK_DOWN}, {5, VK_DOWN}}) {
+        e.Key(static_cast<WPARAM>(key));
+        ASSERT_EQ(e(SCI_GETCURRENTPOS), At(line, 5));
+        Sleep(50);
+    }
+}
+
+TEST_F(RealTableCaret, G12_NoBarIsDeleted) {
     const std::string before = e.Text();
     for (const auto& [line, column, key] : {std::tuple{2, 10, VK_BACK}, {2, 9, VK_BACK}, {2, 2, VK_BACK}, {2, 7, VK_DELETE}, {2, 16, VK_DELETE}, {3, 2, VK_BACK}, {3, 2, VK_DELETE}}) {
         Go(line, column);
@@ -305,6 +319,17 @@ TEST_F(RealTableCaret, G13_CaretAndTypingInTheGrid) {
     const auto bars = Lines(3);
     e.Click(bars[2] - 2, e.LineTop(3) + e.LineHeight() / 2);
     EXPECT_EQ(e(SCI_GETCURRENTPOS), At(3, 7)) << "after the z";
+    // The same beside the '|' that the cell shows now
+    Sleep(DoubleClickTime() + 100);
+    e.Click(Lines(3)[2] - 2, e.LineTop(3) + e.LineHeight() / 2);
+    EXPECT_EQ(e(SCI_GETCURRENTPOS), At(3, 7));
+}
+
+TEST_F(RealTableCaret, G13_CaretBeforeARowInAQuote) {
+    Show("> | ab | c |\n> |---|---|\n> | 1 | 2 |\n\nend");
+    ASSERT_TRUE(Eventually([&] { return Bars(2) == 3; }));
+    Go(2, 2);
+    EXPECT_TRUE(Eventually([&] { const int x = Caret(2); return x >= 0 && x < Lines(2)[0]; }));
 }
 
 TEST_F(RealTableCaret, G13_CaretStaysOnScreen) {

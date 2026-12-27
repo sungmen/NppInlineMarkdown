@@ -76,10 +76,14 @@ private:
     void Measure(Table& t) const;
     // The cells of a row, with their positions in the whole line
     std::vector<markdown::table::Cell> CellsIn(const std::string& text, Sci_Position line) const;
-    // source: whether the marks in the cell are shown
-    text::Content BuildCell(const std::string& line, const markdown::table::Cell& cell, bool header, bool source) const;
+    // The text of a cell as it is rendered
+    text::Content BuildCell(const std::string& line, const markdown::table::Cell& cell, bool header) const;
+    // The text of a cell as it is in the document, with the '|' and spaces around it
+    text::Content BuildSource(const std::string& line, markdown::table::Cell cell) const;
     // The column widths on the screen. available: the width there is with word wrap
     std::vector<int> FitWidths(const Table& t, int available) const;
+    // Space between the caret and the row that it is before or after
+    int Gap() const { return 2 * canvas_.stroke; }
     // Where the row and its borders are on the screen
     Drawn MakeRow(const Table& t, Sci_Position line) const;
     // Where the text of a cell is in its row

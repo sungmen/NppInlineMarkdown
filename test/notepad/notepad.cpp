@@ -14,7 +14,8 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr wchar_t kDesktop[] = L"NppInlineMarkdownTest";
+// One for each test process, so that groups running at the same time do not take the focus from each other
+const std::wstring g_desktop = L"NppInlineMarkdownTest" + std::to_wstring(GetCurrentProcessId());
 bool g_private = false;
 
 // Path set by CMake. An environment variable can override it.
@@ -40,7 +41,7 @@ UINT FindItem(HMENU menu, const wchar_t* name) {
 }  // namespace
 
 bool UsePrivateDesktop() {
-    const HDESK desktop = CreateDesktopW(kDesktop, nullptr, nullptr, 0, GENERIC_ALL, nullptr);
+    const HDESK desktop = CreateDesktopW(g_desktop.c_str(), nullptr, nullptr, 0, GENERIC_ALL, nullptr);
     return g_private = desktop && SetThreadDesktop(desktop);
 }
 
@@ -219,7 +220,7 @@ Notepad::Notepad(const Options& setup) {
     }
     for (const auto& [name, text] : setup.others) std::ofstream(dir_ / name, std::ios::binary) << text;
     STARTUPINFOW si{sizeof si};
-    std::wstring desktop = kDesktop;
+    std::wstring desktop = g_desktop;
     if (g_private) si.lpDesktop = desktop.data();
     if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &process_)) return;
 
