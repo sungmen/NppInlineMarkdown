@@ -227,7 +227,7 @@ DLL이 있는 폴더에 쓰기 권한이 있어야 합니다.
 
 ### 파일을 직접 고치기
 
-모양과 색의 기본값은 DLL에 내장된 [src/rendercustom.json](src/rendercustom.json)에서 옵니다.
+모양과 색의 기본값은 DLL에 내장된 [src/settings/rendercustom.json](src/settings/rendercustom.json)에서 옵니다.
 바꾸려면 `NppInlineMarkdown.dll` 옆에 `rendercustom.json`을 두고 바꿀 항목만 적습니다.
 
 ```json
@@ -259,63 +259,71 @@ ctest --test-dir build -C Release --output-on-failure
 
 ### 소스 구조
 
-파일 이름의 앞부분은 묶음, 뒷부분은 단위(`_text`, `_heading`, `_table`)입니다.
-네임스페이스 이름은 묶음 이름과 같습니다. 예를 들어 제목을 고치려면 `*_heading.cpp`를 봅니다.
+항목마다 선언을 담은 헤더와 동작을 담은 `.cpp`가 있습니다. 경로가 곧 네임스페이스입니다.
+`src/markdown/heading.h`는 `markdown::heading`을, `src/view/view.h`는 `view`를 선언합니다.
+예를 들어 제목을 고치려면 이름이 `heading`인 파일들을 봅니다.
 
-| 단위 | 문법 분석 `markdown` | 편집창 적용 `view` | 덧그리기 `overlay` |
+| 단위 | 문법 분석 `src/markdown` | 편집창 적용 `src/view` | 덧그리기 `src/overlay` |
 |---|---|---|---|
-| 공통 | `markdown.cpp` | `view.cpp` | `overlay.cpp` |
-| 본문 글자 | `markdown_text.cpp` | `view_text.cpp` | `overlay_text.cpp` |
-| 제목 | `markdown_heading.cpp` | `view_space.cpp` | `overlay_heading.cpp` |
-| 표 | `markdown_table.cpp` | - | `overlay_table.cpp` |
-| 체크박스 | `markdown.cpp` | `view_text.cpp` | `overlay_checkbox.cpp` |
-| 다이어그램, 수식, 그림 | `markdown_fence.cpp`, `markdown_lines.cpp`, `markdown_image.cpp` | `view_space.cpp` | `overlay_picture.cpp` |
-| 접기 | `markdown_heading.cpp` | `view_fold.cpp` | - |
-| 수평선 | `markdown.cpp` | `view_rule.cpp` | - |
+| 공통 | `markdown` | `view` | `overlay`, `canvas` |
+| 본문 글자 | `text`, `link`, `entity`, `paragraph`, `references` | `text` | `text` |
+| 제목 | `heading` | `space` | `heading` |
+| 표 | `table` | - | `table` |
+| 다이어그램, 수식, 그림 | `fence`, `paragraph`, `image` | `space` | `picture` |
+| 체크박스 | `block` | `text` | `checkbox` |
+| 접기 | `heading` | `fold` | - |
+| 수평선 | `block`, `marks` | `rule` | - |
+| 커서와 선택 | - | `view` | `caret`, `selection` |
 
-| 파일 | 네임스페이스 | 역할 |
+| `src` 안의 파일 | 네임스페이스 | 역할 |
 |---|---|---|
-| `markdown.cpp` | `markdown`, `markdown::block` | 블록 문법: 머리말, 코드 블록, 인용, 콜아웃, 수평선, 목록 |
-| `markdown_text.cpp` | `markdown`, `markdown::text` | 굵게, 기울임, 취소선, 인라인 코드, 링크, 그림, 주소 |
-| `markdown_link.cpp` | `markdown` | 링크를 이루는 주소, 제목, 이름, 참조 정의 |
-| `markdown_lines.cpp` | `markdown` | 문단의 줄들을 이어 붙이고, 수식을 찾고, 참조 정의를 모음 |
-| `markdown_heading.cpp` | `markdown` | 제목 줄 |
-| `markdown_fence.cpp` | `markdown` | 코드 블록 전체와 그 언어 찾기 |
-| `markdown_image.cpp` | `markdown` | 그림만 있는 줄 찾기 |
-| `markdown_table.cpp` | `markdown` | 표의 원문 줄 |
-| `markdown_internal.h` | `markdown` | 문법 분석 파일끼리만 쓰는 선언 |
-| `markdown_html.cpp` | `markdown` | HTML 블록의 줄 |
-| `markdown_entity.cpp`, `entities.inc` | `markdown` | 문자 참조: HTML 5의 이름과 문자를 보여주는 스타일 |
-| `html.cpp` | `html` | HTML 블록과 태그의 시작과 끝 |
-| `table.cpp` | `table`, `table::row` | 표의 셀과 정렬 구조 분석 |
-| `view.cpp` | `view` | 커서와 선택 상태, 공통 옵션 |
-| `view_text.cpp` | `view` | 색, 글꼴 모양, 기호 스타일 |
-| `view_space.cpp` | `view` | 큰 제목, 다이어그램, 수식, 그림이 들어갈 빈 행 |
-| `space.h` | `space` | 그 빈 행을 만드는 주석(annotation) |
-| `view_fold.cpp` | `view` | 제목 단위 접기 |
-| `view_rule.cpp` | `view` | 수평선 |
-| `overlay.cpp` | `overlay`, `overlay::window` | 투명 창, 갱신, 마우스와 키 처리 |
-| `overlay_caret.cpp` | `overlay` | 커진 제목과 표 안의 커서와 선택한 글, 입력기 창의 위치 |
-| `overlay_text.cpp` | `overlay`, `overlay::text` | 글자 배치와 그리기, 좌표를 원문 위치로 변환 |
-| `overlay_heading.cpp` | `overlay` | 큰 제목 그리기 |
-| `overlay_table.cpp` | `overlay`, `overlay::grid` | 표 격자 그리기, 열 너비 |
-| `overlay_checkbox.cpp` | `overlay` | 할 일 목록의 체크박스 그리기 |
-| `overlay_picture.cpp` | `overlay` | 다이어그램, 수식, 그림 그리기 |
-| `picture.cpp` | `picture` | 그림 읽기, 다이어그램, 수식, 그림을 보관하기 |
-| `browser.cpp`, `browser.html` | `browser` | 숨겨진 브라우저에서 Mermaid 다이어그램, 수식, SVG 그림 그리기 |
-| `image.cpp` | `image` | 그림을 다른 스레드에서 읽기 |
-| `web.cpp` | `web` | 웹 그림 내려받기 |
-| `theme.cpp` | `theme`, `theme::json` | 색, 기호, 크기 값과 JSON 해석 |
-| `settings.cpp` | `settings`, `settings::file` | `rendercustom.json` 파일 읽기와 쓰기 |
-| `rendercustom.json` | - | DLL에 내장되는 기본값 |
-| `custom_dialog.cpp` | `custom`, `custom::dialog` | Custom 창 |
-| `custom_items.cpp` | `custom`, `custom::items` | Custom 창의 항목과 기호 후보 |
-| `language.cpp` | `language`, `language::menu` | 문서의 언어가 Markdown인지 확인, 끌 때 Notepad++의 원래 언어 강조로 되돌리기 |
-| `link.cpp` | `link` | 링크 주소가 가리키는 곳과 GitHub가 제목에 붙이는 이름 |
-| `link_open.cpp` | `link` | 웹 주소, 파일, 제목 열기 |
+| `common/ascii.h` | `common::ascii` | ASCII 문자의 종류 |
+| `common/encoding` | `common::encoding` | UTF-16과 문서 인코딩 사이의 글자 변환 |
+| `common/message_window` | `common::message_window` | 다른 스레드의 메시지를 받는 숨은 창 |
+| `editor/editor` | `editor` | Scintilla 편집창 하나를 부르는 도구 |
+| `editor/space` | `editor::space` | 줄 아래의 빈 행 (주석 annotation으로 만듦) |
+| `notepad/document` | `notepad::document` | Notepad++의 각 창이 보여주는 문서와 그 폴더 |
+| `notepad/language` | `notepad::language` | 문서의 언어가 Markdown인지 확인, 끌 때 Notepad++의 원래 언어 강조로 되돌리기 |
+| `markdown/markdown` | `markdown` | 스타일, 줄마다 이어지는 상태, 문서 전체에 대해 아는 것 |
+| `markdown/block` | `markdown::block` | 줄 단위 문법: 머리말, 코드 블록, 인용, 콜아웃, 수평선, 목록 |
+| `markdown/marks` | `markdown::marks` | 목록, 각주, 수평선을 시작하는 기호 |
+| `markdown/heading` | `markdown::heading` | 제목 줄과 링크가 쓰는 제목 이름 |
+| `markdown/table` | `markdown::table` | 표의 셀과 정렬, 표의 원문 줄 |
+| `markdown/html` | `markdown::html` | HTML 블록과 태그의 시작과 끝, HTML 블록의 줄 |
+| `markdown/text` | `markdown::text` | 굵게, 기울임, 취소선, 인라인 코드, 링크, 그림, 주소 |
+| `markdown/link` | `markdown::link` | 링크를 이루는 주소, 제목, 이름, 참조 정의 |
+| `markdown/entity` | `markdown::entity` | 문자 참조. HTML 5의 이름은 `entities.inc`에 있음 |
+| `markdown/paragraph` | `markdown::paragraph` | 문단의 줄들을 이어 붙이고, 위치에 있는 링크와 수식을 찾음 |
+| `markdown/references` | `markdown::references` | 문서의 참조 정의와 각주를 모음 |
+| `markdown/fence` | `markdown::fence` | 코드 블록 전체와 그 언어 찾기 |
+| `markdown/image` | `markdown::image` | 그림만 있는 줄 찾기 |
+| `view/view` | `view` | 커서와 선택 상태, 공통 옵션 |
+| `view/text` | `view::text` | 색, 글꼴 모양, 기호 스타일 |
+| `view/space` | `view::space` | 큰 제목, 다이어그램, 수식, 그림에 빈 행이 필요한 줄 |
+| `view/fold` | `view::fold` | 제목 단위 접기 |
+| `view/rule` | `view::rule` | 수평선 |
+| `overlay/overlay` | `overlay` | 투명 창, 갱신, 마우스와 키 처리 |
+| `overlay/canvas` | `overlay::canvas` | 그리기에서 함께 쓰는 것: Direct2D, 비트맵, 한 줄의 치수 |
+| `overlay/text` | `overlay::text` | 글자 배치와 그리기, 좌표를 원문 위치로 변환 |
+| `overlay/selection` | `overlay::selection` | 선택한 글과 커서가 있는 줄 |
+| `overlay/caret` | `overlay::caret` | 커진 제목과 표 안의 커서, 입력기 창의 위치 |
+| `overlay/heading` | `overlay::heading` | 큰 제목 |
+| `overlay/table` | `overlay::table` | 표 격자, 열 너비, 표 안에서 움직이는 키 |
+| `overlay/checkbox` | `overlay::checkbox` | 할 일 목록의 체크박스 |
+| `overlay/picture` | `overlay::picture` | 다이어그램, 수식, 그림 |
+| `media/picture` | `media::picture` | 그림 읽기, 다이어그램, 수식, 그림을 보관하기 |
+| `media/browser` | `media::browser` | 숨겨진 브라우저에서 Mermaid 다이어그램, 수식, SVG 그림 그리기. 페이지는 `browser.html` |
+| `media/image` | `media::image` | 그림을 다른 스레드에서 읽기 |
+| `media/web` | `media::web` | 웹 그림 내려받기 |
+| `settings/settings` | `settings` | `rendercustom.json` 파일 읽기와 쓰기. 기본값은 DLL에 내장됨 |
+| `settings/theme` | `settings::theme` | 색, 기호, 크기 값과 JSON 해석 |
+| `settings/dialog` | `settings::dialog` | Custom 창 |
+| `settings/items` | `settings::items` | Custom 창의 항목과 기호 후보 |
+| `link/address` | `link::address` | 링크 주소가 가리키는 곳과 GitHub가 제목에 붙이는 이름 |
+| `link/open` | `link::open` | 웹 주소, 파일, 제목 열기 |
 | `plugin.cpp` | `plugin` | Notepad++ 연결: 내보내는 함수, 메뉴, 알림 처리 |
 
-`markdown`, `table`, `theme`과 `link.cpp`는 Scintilla에 의존하지 않아 `test`에서 따로 시험합니다.
+`common`, `markdown`, `settings/theme`, `link/address`, `media/web`는 Notepad++나 Scintilla에 의존하지 않아 `test/unit`에서 따로 시험합니다.
 
 ### 동작 규정과 테스트
 
@@ -328,11 +336,13 @@ pwsh test/run_tests.ps1 -NppExe "C:/Program Files/Notepad++/notepad++.exe"
 
 | 파일 | 확인하는 것 |
 |---|---|
-| `test/markdown_test.cpp`, `table_test.cpp`, `theme_test.cpp`, `link_test.cpp`, `web_test.cpp` | 문법 분석, 표 구조, 설정, 주소, 내려받기 (Notepad++ 없이 실행) |
-| `test/notepad_test.cpp` | 임시 폴더에 복사한 실제 Notepad++에서의 동작 |
-| `test/notepad.cpp` | Notepad++를 실행하고 조작하는 도구 |
+| `test/unit/markdown_*_test.cpp` | 문법 분석, 항목마다 한 파일 (`test/unit`은 모두 Notepad++ 없이 실행) |
+| `test/unit/table_test.cpp`, `theme_test.cpp`, `link_test.cpp`, `web_test.cpp` | 표 구조, 설정, 주소, 내려받기 |
+| `test/unit/spec_test.cpp` | 규정과 테스트가 빠짐없이 짝을 이루는지, 영어판과 한국어판의 규정 목록이 같은지 |
+| `test/unit/markdown_tools` | 문법 테스트가 함께 쓰는 도구 |
+| `test/notepad/*_test.cpp` | 임시 폴더에 복사한 실제 Notepad++에서의 동작, 항목마다 한 파일 |
+| `test/notepad/notepad`, `real` | Notepad++를 실행하고 조작하는 도구, 테스트 묶음이 함께 쓰는 것 |
 | `test/testMDFile` | Notepad++에서 눈으로 확인하는 기능별 문서. `sample.ko.md`에는 모든 기능이 조금씩 있음 |
-| `test/spec_test.cpp` | 규정과 테스트가 빠짐없이 짝을 이루는지, 영어판과 한국어판의 규정 목록이 같은지 |
 
 GoogleTest는 처음 구성할 때 내려받으며 플러그인 DLL에는 들어가지 않습니다. `-DBUILD_TESTING=OFF`로 테스트를 뺄 수 있습니다.
 

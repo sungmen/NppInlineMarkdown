@@ -232,7 +232,7 @@ The folder containing the DLL must be writable.
 
 ### Edit the file by hand
 
-Shapes and colors come from [src/rendercustom.json](src/rendercustom.json), which is built into the DLL.
+Shapes and colors come from [src/settings/rendercustom.json](src/settings/rendercustom.json), which is built into the DLL.
 To change them, put a `rendercustom.json` next to `NppInlineMarkdown.dll` with only the keys you want to override:
 
 ```json
@@ -264,63 +264,72 @@ ctest --test-dir build -C Release --output-on-failure
 
 ### Source layout
 
-The first part of a file name is its group and the last part is its unit (`_text`, `_heading`, `_table`).
-Namespaces have the same names as the groups. To change headings, for example, look at `*_heading.cpp`.
+Each item has a header with its declarations and a `.cpp` with its implementation. The path is the namespace:
+`src/markdown/heading.h` declares `markdown::heading`, and `src/view/view.h` declares `view`. To change headings, for
+example, look at the files named `heading`.
 
-| Unit | Syntax analysis `markdown` | Applying to the editor `view` | Drawing on top `overlay` |
+| Unit | Syntax analysis `src/markdown` | Applying to the editor `src/view` | Drawing on top `src/overlay` |
 |---|---|---|---|
-| Common | `markdown.cpp` | `view.cpp` | `overlay.cpp` |
-| Body text | `markdown_text.cpp` | `view_text.cpp` | `overlay_text.cpp` |
-| Headings | `markdown_heading.cpp` | `view_space.cpp` | `overlay_heading.cpp` |
-| Tables | `markdown_table.cpp` | - | `overlay_table.cpp` |
-| Diagrams, formulas, images | `markdown_fence.cpp`, `markdown_lines.cpp`, `markdown_image.cpp` | `view_space.cpp` | `overlay_picture.cpp` |
-| Checkboxes | `markdown.cpp` | `view_text.cpp` | `overlay_checkbox.cpp` |
-| Folding | `markdown_heading.cpp` | `view_fold.cpp` | - |
-| Horizontal rules | `markdown.cpp` | `view_rule.cpp` | - |
+| Common | `markdown` | `view` | `overlay`, `canvas` |
+| Body text | `text`, `link`, `entity`, `paragraph`, `references` | `text` | `text` |
+| Headings | `heading` | `space` | `heading` |
+| Tables | `table` | - | `table` |
+| Diagrams, formulas, images | `fence`, `paragraph`, `image` | `space` | `picture` |
+| Checkboxes | `block` | `text` | `checkbox` |
+| Folding | `heading` | `fold` | - |
+| Horizontal rules | `block`, `marks` | `rule` | - |
+| Caret and selection | - | `view` | `caret`, `selection` |
 
-| File | Namespace | Role |
+| File in `src` | Namespace | Role |
 |---|---|---|
-| `markdown.cpp` | `markdown`, `markdown::block` | Block syntax: front matter, code blocks, quotes, callouts, horizontal rules, lists |
-| `markdown_text.cpp` | `markdown`, `markdown::text` | Bold, italic, strikethrough, inline code, links, images, addresses |
-| `markdown_link.cpp` | `markdown` | Parts of links: addresses, titles, labels, reference definitions |
-| `markdown_lines.cpp` | `markdown` | Puts the lines of a paragraph together; finds formulas; collects reference definitions |
-| `markdown_heading.cpp` | `markdown` | Heading lines |
-| `markdown_table.cpp` | `markdown` | Source lines of tables |
-| `markdown_fence.cpp` | `markdown` | Finds a whole code block and its language |
-| `markdown_image.cpp` | `markdown` | Finds lines that have only images |
-| `markdown_internal.h` | `markdown` | Declarations used only among the syntax analysis files |
-| `markdown_html.cpp` | `markdown` | Lines of HTML blocks |
-| `markdown_entity.cpp`, `entities.inc` | `markdown` | Character references: names of HTML 5 and the styles that show them |
-| `html.cpp` | `html` | Where HTML blocks and tags start and end |
-| `table.cpp` | `table`, `table::row` | Analysis of table cells and alignment |
-| `view.cpp` | `view` | Caret and selection state, common options |
-| `view_text.cpp` | `view` | Colors, font styles, symbol styles |
-| `view_space.cpp` | `view` | Empty rows for enlarged headings, diagrams, formulas and images |
-| `space.h` | `space` | The annotations that make these rows |
-| `view_fold.cpp` | `view` | Folding by heading |
-| `view_rule.cpp` | `view` | Horizontal rules |
-| `overlay.cpp` | `overlay`, `overlay::window` | Transparent window, updates, mouse and key handling |
-| `overlay_caret.cpp` | `overlay` | Caret and selected text in enlarged headings and tables, place of the input method window |
-| `overlay_text.cpp` | `overlay`, `overlay::text` | Text layout and drawing, converting coordinates to source positions |
-| `overlay_heading.cpp` | `overlay` | Drawing enlarged headings |
-| `overlay_table.cpp` | `overlay`, `overlay::grid` | Drawing the table grid, column widths |
-| `overlay_checkbox.cpp` | `overlay` | Drawing the checkboxes of task lists |
-| `overlay_picture.cpp` | `overlay` | Drawing diagrams, formulas and images |
-| `picture.cpp` | `picture` | Reading pictures, and keeping those of diagrams, formulas and images |
-| `browser.cpp`, `browser.html` | `browser` | Draws Mermaid diagrams, formulas and SVG images in the hidden browser |
-| `image.cpp` | `image` | Reads images in another thread |
-| `web.cpp` | `web` | Downloads web images |
-| `theme.cpp` | `theme`, `theme::json` | Color, symbol and size values, and JSON parsing |
-| `settings.cpp` | `settings`, `settings::file` | Reading and writing the `rendercustom.json` file |
-| `rendercustom.json` | - | Defaults built into the DLL |
-| `custom_dialog.cpp` | `custom`, `custom::dialog` | The Custom window |
-| `custom_items.cpp` | `custom`, `custom::items` | Items and symbol choices of the Custom window |
-| `language.cpp` | `language`, `language::menu` | Checks whether a document's language is Markdown, and restores Notepad++'s own highlighting when rendering is turned off |
-| `link.cpp` | `link` | Where the address of a link leads, and the names GitHub gives headings |
-| `link_open.cpp` | `link` | Opening web addresses, files and headings |
+| `common/ascii.h` | `common::ascii` | Kinds of ASCII characters |
+| `common/encoding` | `common::encoding` | Converts text between UTF-16 and the encoding of a document |
+| `common/message_window` | `common::message_window` | Hidden window that receives messages from other threads |
+| `editor/editor` | `editor` | Calls to one Scintilla editor |
+| `editor/space` | `editor::space` | Empty rows below a line, made with annotations |
+| `notepad/document` | `notepad::document` | Which document each view of Notepad++ shows, and its folder |
+| `notepad/language` | `notepad::language` | Checks whether a document's language is Markdown, and restores Notepad++'s own highlighting when rendering is turned off |
+| `markdown/markdown` | `markdown` | Styles, the state after each line, and what is known of the document |
+| `markdown/block` | `markdown::block` | Line-level syntax: front matter, code blocks, quotes, callouts, horizontal rules, lists |
+| `markdown/marks` | `markdown::marks` | Marks that start a list, footnote or horizontal rule |
+| `markdown/heading` | `markdown::heading` | Heading lines, and the names links use for them |
+| `markdown/table` | `markdown::table` | Cells and alignment of tables, and their source lines |
+| `markdown/html` | `markdown::html` | Where HTML blocks and tags start and end, and their lines |
+| `markdown/text` | `markdown::text` | Bold, italic, strikethrough, inline code, links, images, addresses |
+| `markdown/link` | `markdown::link` | Parts of links: addresses, titles, labels, reference definitions |
+| `markdown/entity` | `markdown::entity` | Character references; the names of HTML 5 are in `entities.inc` |
+| `markdown/paragraph` | `markdown::paragraph` | Puts the lines of a paragraph together, and finds the link at a position and formulas |
+| `markdown/references` | `markdown::references` | Collects the reference definitions and footnotes of the document |
+| `markdown/fence` | `markdown::fence` | Finds a whole code block and its language |
+| `markdown/image` | `markdown::image` | Finds lines that have only images |
+| `view/view` | `view` | Caret and selection state, common options |
+| `view/text` | `view::text` | Colors, font styles, symbol styles |
+| `view/space` | `view::space` | Which lines need empty rows for enlarged headings, diagrams, formulas and images |
+| `view/fold` | `view::fold` | Folding by heading |
+| `view/rule` | `view::rule` | Horizontal rules |
+| `overlay/overlay` | `overlay` | Transparent window, updates, mouse and key handling |
+| `overlay/canvas` | `overlay::canvas` | What everything drawn shares: Direct2D, the bitmap, the measures of a line |
+| `overlay/text` | `overlay::text` | Text layout and drawing, converting coordinates to source positions |
+| `overlay/selection` | `overlay::selection` | Selected text, and the line with the caret |
+| `overlay/caret` | `overlay::caret` | Caret in enlarged headings and tables, place of the input method window |
+| `overlay/heading` | `overlay::heading` | Enlarged headings |
+| `overlay/table` | `overlay::table` | Table grid, column widths, and the keys that move in a table |
+| `overlay/checkbox` | `overlay::checkbox` | Checkboxes of task lists |
+| `overlay/picture` | `overlay::picture` | Diagrams, formulas and images |
+| `media/picture` | `media::picture` | Reads pictures, and keeps those of diagrams, formulas and images |
+| `media/browser` | `media::browser` | Draws Mermaid diagrams, formulas and SVG images in the hidden browser, with the page `browser.html` |
+| `media/image` | `media::image` | Reads images in another thread |
+| `media/web` | `media::web` | Downloads web images |
+| `settings/settings` | `settings` | Reads and writes the `rendercustom.json` file, whose defaults are built into the DLL |
+| `settings/theme` | `settings::theme` | Color, symbol and size values, and JSON parsing |
+| `settings/dialog` | `settings::dialog` | The Custom window |
+| `settings/items` | `settings::items` | Items and symbol choices of the Custom window |
+| `link/address` | `link::address` | Where the address of a link leads, and the names GitHub gives headings |
+| `link/open` | `link::open` | Opens web addresses, files and headings |
 | `plugin.cpp` | `plugin` | Connection to Notepad++: exported functions, menu, notifications |
 
-`markdown`, `table`, `theme` and `link.cpp` do not depend on Scintilla, so `test` tests them on their own.
+`common`, `markdown`, `settings/theme`, `link/address` and `media/web` do not depend on Notepad++ or Scintilla, so `test/unit` tests them on
+their own.
 
 ### Behavior rules and tests
 
@@ -334,11 +343,13 @@ pwsh test/run_tests.ps1 -NppExe "C:/Program Files/Notepad++/notepad++.exe"
 
 | File | What it checks |
 |---|---|
-| `test/markdown_test.cpp`, `table_test.cpp`, `theme_test.cpp`, `link_test.cpp`, `web_test.cpp` | Syntax analysis, table structure, settings, addresses, downloads (run without Notepad++) |
-| `test/notepad_test.cpp` | Behavior in a real Notepad++ copied to a temporary folder |
-| `test/notepad.cpp` | Tools for running and controlling Notepad++ |
+| `test/unit/markdown_*_test.cpp` | Syntax analysis, one file for each item (runs without Notepad++, like all of `test/unit`) |
+| `test/unit/table_test.cpp`, `theme_test.cpp`, `link_test.cpp`, `web_test.cpp` | Table structure, settings, addresses, downloads |
+| `test/unit/spec_test.cpp` | That rules and tests are fully matched, and that the English and Korean versions list the same rules |
+| `test/unit/markdown_tools` | Tools shared by the syntax tests |
+| `test/notepad/*_test.cpp` | Behavior in a real Notepad++ copied to a temporary folder, one file for each item |
+| `test/notepad/notepad`, `real` | Tools for running and controlling Notepad++, and what the groups of tests share |
 | `test/testMDFile` | Documents to look at in Notepad++, one for each feature; `sample.md` has a little of everything |
-| `test/spec_test.cpp` | That rules and tests are fully matched, and that the English and Korean versions list the same rules |
 
 GoogleTest is downloaded the first time the build is configured and is not part of the plugin DLL. Use
 `-DBUILD_TESTING=OFF` to leave the tests out.
