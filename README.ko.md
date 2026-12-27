@@ -370,7 +370,7 @@ GPL-3.0-or-later. [LICENSE](LICENSE)를 참고하세요.
 | [GoogleTest](https://github.com/google/googletest) 1.17.0 | 테스트 | Copyright 2008, Google Inc. | BSD-3-Clause | 아니요, 테스트용 |
 
 라이선스 전문은 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)와 위에 연결한 `LICENSE` 파일에 있습니다.
-Mermaid와 MathJax 파일은 고치지 않았으며, 그 안에 든 다른 프로젝트의 코드에는 다음 표시가 있습니다.
+Mermaid와 MathJax 파일은 고치지 않았으며, 그 안에는 다른 프로젝트의 다음 코드가 들어 있습니다.
 
 - Mermaid
   - d3-sankey (BSD-3-Clause, Copyright 2015 Mike Bostock), d3-array (BSD-3-Clause, Copyright 2010-2020 Mike Bostock),
@@ -381,6 +381,7 @@ Mermaid와 MathJax 파일은 고치지 않았으며, 그 안에 든 다른 프�
     mermaid-ascii (MIT, Copyright (c) 2023 Alexander Grooff)
 - MathJax
   - mhchemParser (Apache-2.0, Copyright (c) 2015-2021 Martin Hensel)
-  - Speech Rule Engine (Apache-2.0)
+  - Speech Rule Engine (Apache-2.0, Copyright 2014-21 Volker Sorge)
+  - mj-context-menu (Apache-2.0, Copyright (c) 2015-2016 The MathJax Consortium)
 
 Direct2D, DirectWrite, WIC, WinHTTP처럼 Windows에 들어 있는 기능은 함께 배포하지 않습니다.

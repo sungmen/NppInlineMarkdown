@@ -378,7 +378,7 @@ GPL-3.0-or-later. See [LICENSE](LICENSE).
 | [GoogleTest](https://github.com/google/googletest) 1.17.0 | Tests | Copyright 2008, Google Inc. | BSD-3-Clause | No, tests only |
 
 The full license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the `LICENSE` files linked above.
-The files of Mermaid and MathJax are unchanged and contain code from other projects, with these notices in them:
+The files of Mermaid and MathJax are unchanged and contain code from other projects:
 
 - Mermaid
   - d3-sankey (BSD-3-Clause, Copyright 2015 Mike Bostock), d3-array (BSD-3-Clause, Copyright 2010-2020 Mike Bostock),
@@ -389,6 +389,7 @@ The files of Mermaid and MathJax are unchanged and contain code from other proje
     mermaid-ascii (MIT, Copyright (c) 2023 Alexander Grooff)
 - MathJax
   - mhchemParser (Apache-2.0, Copyright (c) 2015-2021 Martin Hensel)
-  - Speech Rule Engine (Apache-2.0)
+  - Speech Rule Engine (Apache-2.0, Copyright 2014-21 Volker Sorge)
+  - mj-context-menu (Apache-2.0, Copyright (c) 2015-2016 The MathJax Consortium)
 
 The other parts of Windows that it uses, such as Direct2D, DirectWrite, WIC and WinHTTP, are not distributed with it.
