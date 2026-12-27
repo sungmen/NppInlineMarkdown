@@ -52,7 +52,7 @@ Neither CommonMark nor GFM defines folding. What a heading is follows them; the 
 | T-01 | The marks of bold, italic, strikethrough (`~` or `~~`) and inline code are hidden, including when they are nested. | Unit |
 | T-02 | Which marks open and close emphasis follows CommonMark. Unclosed marks, `snake_case` and `*` used for multiplication are left as they are, and so is `==`, which is not standard. `\*` is shown as the character `*`. | Unit |
 | T-03 | Links and images hide the address and show a symbol instead. Brackets that are not links are left as they are. Addresses written as `<https://...>`, `https://...` or `www....` are links too. | Unit |
-| T-04 | Only the marks of what the caret is in or next to are shown, dimmed: those of one bold text, link, inline code, list mark, checkbox, quote mark and so on, on all lines it spans. The rest of the line stays rendered, and bold, italic and colors stay. The marks of a heading, code block line or horizontal rule appear when the caret is anywhere in its line. The arrow keys pass every character of the marks that appear. | Unit, Real |
+| T-04 | Only the marks of what the caret is in or next to are shown, dimmed: those of one bold text, link, inline code, list mark, checkbox, quote mark and so on, on all lines it spans. The rest of the line stays rendered, and bold, italic and colors stay. The marks of a heading or horizontal rule appear when the caret is anywhere in its line, and those of a code block when it is anywhere in the block (B-12). The arrow keys pass every character of the marks that appear. | Unit, Real |
 | T-05 | Selected text in one line shows the marks of everything that it touches. If it spans several lines, all of these lines are shown as source. | Real |
 | T-06 | When "Show source on caret line" is off, no marks appear at the caret. Selected text still shows its marks, because Scintilla cannot delete hidden characters. | Real |
 | T-07 | Even if the first click reveals hidden marks and the text shifts sideways, further clicks select the word or line that was first clicked. | Real |
@@ -83,6 +83,7 @@ Neither CommonMark nor GFM defines folding. What a heading is follows them; the 
 | B-09 | An HTML block follows CommonMark: Markdown is not interpreted in it, and only its tags and comments are dimmed. It starts with a block tag such as `<div>`, a tag alone on its line, a comment, `<pre>`, `<script>` and so on. It ends at a blank line, or at its closing mark for comments, `<pre>` and the like, and also with the quote or list item it is in. | Unit |
 | B-10 | Clicking a checkbox and releasing the button on it changes `[ ]` to `[x]`, and `[x]` to `[ ]`. Nothing else in the document changes, the caret does not move, and one undo takes it back. A checkbox shown as source because the caret is next to it and a read-only document do not change. | Real |
 | B-11 | The bar of a callout has the color of its kind down to the end of the quote, also next to blank lines, lists, code and tables in it. The text keeps its color, and quotes inside the callout keep the usual bar. | Unit, Real |
+| B-12 | While the caret is anywhere in a fenced code block, also one with the language `math` or `mermaid`, both its opening and its closing marks are shown. They are hidden again when the caret leaves the block. | Unit, Real |
 
 ## Tables (G)
 

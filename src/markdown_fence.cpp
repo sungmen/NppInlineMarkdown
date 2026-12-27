@@ -63,4 +63,17 @@ CodeBlock FindCodeBlock(const Source& source, int line) {
     return block;
 }
 
+std::pair<int, int> CodeBlockLines(const Source& source, int line) {
+    const auto closes = [&](int l) { return l > 0 && l < source.count && InCode(source.state(l - 1)) && !InCode(source.state(l)) && FenceAt(source, l).part == Fence::Closes; };
+    if (closes(line)) --line;
+    // All lines of a block but the closing one have the same state, except for what is known of the quote around it.
+    const auto stateOf = [&](int l) { return static_cast<int>(static_cast<unsigned>(source.state(l)) & ~(7u << OutermostShift)); };
+    const int state = stateOf(line);
+    if (!InCode(state)) return {-1, -1};
+    int first = line, last = line;
+    while (first > 0 && stateOf(first - 1) == state) --first;
+    while (last + 1 < source.count && stateOf(last + 1) == state) ++last;
+    return {first, closes(last + 1) ? last + 1 : last};
+}
+
 }  // namespace markdown

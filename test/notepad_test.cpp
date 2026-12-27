@@ -656,6 +656,45 @@ TEST_F(RealTextEdit, T08_LinesAboveFollowWhatIsTyped) {
     EXPECT_TRUE(Eventually([&] { return !Hides(0); }));
 }
 
+TEST_F(RealTextEdit, B12_BothMarksWithTheCaretInTheBlock) {
+    Show("a\n\n```c\nx\n\ny\n```\n\n> ~~~\n> z\n> ~~~\n\nb");
+    const auto shown = [&](bool first, bool second) {
+        return Eventually([&] {
+            return e.IsSource(2) == first && e.IsSource(6) == first && Hides(8) == false && e(SCI_STYLEGETVISIBLE, static_cast<uptr_t>(e(SCI_GETSTYLEAT, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, 8) + 2)))) == sptr_t{second} &&
+                   e(SCI_STYLEGETVISIBLE, static_cast<uptr_t>(e(SCI_GETSTYLEAT, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, 10) + 2)))) == sptr_t{second};
+        });
+    };
+    e.GoTo(0);
+    ASSERT_TRUE(shown(false, false));
+    for (sptr_t line = 1; line <= 12; ++line) {
+        e.Key(VK_DOWN);
+        ASSERT_TRUE(Eventually([&] { return e.CaretLine() == line; })) << line;
+        EXPECT_TRUE(shown(line >= 2 && line <= 6, line >= 8 && line <= 10)) << line;
+    }
+    for (const sptr_t line : {4, 9, 0, 6, 10, 2, 12}) {
+        e.GoTo(line);
+        EXPECT_TRUE(shown(line >= 2 && line <= 6, line >= 8 && line <= 10)) << "to " << line;
+    }
+    // The option turns it off for the caret, but not for selected text.
+    e.GoTo(3);
+    npp_->Check(kReveal, false);
+    EXPECT_TRUE(shown(false, false));
+    e(SCI_SETSEL, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, 3)), e(SCI_POSITIONFROMLINE, 3) + 1);
+    EXPECT_TRUE(shown(true, false));
+    npp_->Check(kReveal, true);
+    // Lines typed in the block move its end, and a mark typed in it closes it there.
+    e.GoTo(3);
+    e.Insert(e(SCI_GETCURRENTPOS), "1\n2\n");
+    EXPECT_TRUE(Eventually([&] { return e.IsSource(2) && e.IsSource(8); }));
+    e(SCI_UNDO);
+    e.GoTo(3);
+    EXPECT_TRUE(shown(true, false));
+    e.Insert(e(SCI_POSITIONFROMLINE, 5), "```\n");
+    EXPECT_TRUE(Eventually([&] { return e.IsSource(2) && e.IsSource(5); }));
+    e.GoTo(0);
+    EXPECT_TRUE(Eventually([&] { return !e.IsSource(2) && !e.IsSource(5); }));
+}
+
 TEST_F(RealTextEdit, B07_Checkboxes) {
     Show("- [ ] a\n- [x] b\n> 1. [x] c\n\nd");
     // Number of pixels in the color of the checkbox on this line

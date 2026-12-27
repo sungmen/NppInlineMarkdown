@@ -160,7 +160,7 @@ int StyleInQuote(std::string_view full, int lineNumber, int prevState, Reveal re
         const bool tilde = (prevState & TildeFence) != 0;
         if (length > 0 && length >= static_cast<Pos>(prevState >> FenceLenShift & FenceLenMax) && (s[b] == '~') == tilde &&
             block::Column(s, b) < list + 4 + static_cast<int>(code ? code + 1 : 0) && skipSpaces(b + length) == e) {
-            line.Mark(code, e, CodeHidden, line.ShowsAny(), CodeMark);
+            line.Mark(code, e, CodeHidden, line.ShowsFence(), CodeMark);
             return list << ListShift;
         }
         return prevState & ~IsRule;
@@ -318,7 +318,7 @@ int StyleInQuote(std::string_view full, int lineNumber, int prevState, Reveal re
     const Pos fence = fenceAt(b);
     if (fence >= 3 && (s[b] == '~' || s.find('`', b + fence) == npos)) {
         line.Fill(plain ? 0 : b, full.size(), Code);
-        line.Mark(b, b + fence, CodeHidden, line.ShowsAny(), CodeMark);
+        line.Mark(b, b + fence, CodeHidden, line.ShowsFence(), CodeMark);
         line.Fill(b + fence, e, CodeLang);
         const int length = static_cast<int>(std::min<Pos>(fence, FenceLenMax));
         return stateOf(InFence | (s[b] == '~' ? TildeFence : 0) | (length << FenceLenShift));

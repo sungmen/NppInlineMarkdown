@@ -40,6 +40,7 @@ public:
     // Whether the element from b to e shows its marks. The caret right before or after it counts too, so it never jumps over hidden marks.
     bool Shows(Pos b, Pos e) const { return reveal_.all || (reveal_.from != npos && reveal_.to >= b && reveal_.from <= e); }
     bool ShowsAny() const { return Shows(0, s_.size()); }
+    bool ShowsFence() const { return reveal_.fence || ShowsAny(); }
     // Styles a mark with style, or with rawStyle if the element that it belongs to shows its marks.
     void Mark(Pos b, Pos e, int style, bool shown, int rawStyle = Dim) { Fill(b, e, shown ? rawStyle : style); }
 

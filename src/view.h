@@ -29,6 +29,7 @@ struct View {
     std::function<Sci_Position(Sci_Position)> pictureEnd;  // last line of the diagram or images with a line
     Sci_Position caretLine = -1;
     size_t from = 0, to = 0;  // columns of the caret, or of the selected text if it is in one line, in bytes
+    Sci_Position codeFirst = -1, codeLast = -1;  // the fenced code block with the caret, whose marks are shown, or -1
     // Lines with the caret or selected text when the space below headings, formulas and images was last updated
     Sci_Position compactFirst = 0, compactLast = -1;
     std::shared_ptr<const markdown::References> references = std::make_shared<markdown::References>();

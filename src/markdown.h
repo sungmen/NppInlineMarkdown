@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace markdown {
@@ -128,6 +129,7 @@ struct Reveal {
     Reveal(size_t from, size_t to) : all(false), from(from), to(to) {}
     bool all;
     size_t from = std::string_view::npos, to = 0;  // in bytes from the start of the line. Both are the same for a caret; from is npos without one.
+    bool fence = false;  // the marks of a fenced code block too, because the caret is in another line of the block
     bool operator==(const Reveal&) const = default;
 };
 
@@ -146,6 +148,8 @@ struct CodeBlock {
 };
 // The code block with this line. The lines above and in it must already be styled. Blocks of more than 2000 lines are not found.
 CodeBlock FindCodeBlock(const Source& source, int line);
+// The first and last line of the fenced code block with this line, or -1 if there is none. Blocks can have any length.
+std::pair<int, int> CodeBlockLines(const Source& source, int line);
 
 // An image on a line that has only images, which can be in links
 struct Image {

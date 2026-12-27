@@ -451,6 +451,41 @@ TEST(Block, B03_FenceInQuote) {
     EXPECT_EQ(Render("> *a*", s), "@ a");
 }
 
+TEST(Block, B12_LinesOfACodeBlock) {
+    const auto blocks = [](const std::vector<std::string>& lines) {
+        std::vector<int> states;
+        for (const auto& line : StyleAll(lines)) states.push_back(line.state);
+        const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)]; }, [&](int l) { return states[static_cast<size_t>(l)]; }};
+        std::string out;
+        for (int l = 0; l < source.count; ++l) {
+            const auto [first, last] = CodeBlockLines(source, l);
+            out += first < 0 ? "-" : std::to_string(first) + std::to_string(last);
+            out += ' ';
+        }
+        return out;
+    };
+    EXPECT_EQ(blocks({"a", "```math", "x", "", "```", "```", "y", "```", "b"}), "- 14 14 14 14 57 57 57 - ");
+    EXPECT_EQ(blocks({"~~~", "```", "x"}), "02 02 02 ") << "not closed";
+    EXPECT_EQ(blocks({"> ```", "> x", ">", "> ```", "> a"}), "03 03 03 03 - ");
+    EXPECT_EQ(blocks({"> ```", "> x", "```", "y", "```"}), "01 01 24 24 24 ") << "ends with the quote";
+    EXPECT_EQ(blocks({"- ```", "  x", "```", "y"}), "01 01 23 23 ") << "ends with the list item";
+}
+
+TEST(Block, B12_BothMarksAreShown) {
+    Reveal inside;
+    inside.fence = true;
+    const auto look = [&](std::string_view line, int above) {
+        std::string styles, out;
+        const Source source{2, [&](int l) { return std::string(l ? line : ""); }, [&](int) { return above; }};
+        StyleLines(source, 1, 1, [&](int) { return inside; }, {}, [&](int l, const std::string& s, int) { if (l == 1) styles = s; });
+        for (const char s : styles) out += s == static_cast<char>(CodeHidden) ? '.' : s == static_cast<char>(CodeMark) ? 'm' : s == static_cast<char>(QuoteBar) ? '|' : ' ';
+        return out;
+    };
+    EXPECT_EQ(look("```c", 0), "mmm ");
+    EXPECT_EQ(look("```", StateAfter("```c", 0, 4)), "mmm");
+    EXPECT_EQ(look("> ```", 0), "| mmm") << "the mark of the quote is not touched";
+}
+
 TEST(Block, B06_IndentedCode) {
     EXPECT_TRUE(LastIsCode({"", "    *a*"}));
     EXPECT_TRUE(LastIsCode({"", "\ta"}));

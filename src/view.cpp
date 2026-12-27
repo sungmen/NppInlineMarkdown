@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Caret and selection state of the editor
 #include <algorithm>
+#include <tuple>
 
 #include "view.h"
 
@@ -15,7 +16,10 @@ void ReadSelection(View& v) {
     v.several = v(SCI_GETSELECTIONS) > 1;
     v.selFirst = 0;
     v.selLast = -1;
-    if (v(SCI_GETSELECTIONEMPTY)) return;
+    v.codeFirst = v.codeLast = -1;
+    const bool empty = v(SCI_GETSELECTIONEMPTY) != 0;
+    if (g_options.revealCaret || !empty) std::tie(v.codeFirst, v.codeLast) = markdown::CodeBlockLines(SourceOf(v), static_cast<int>(v.caretLine));
+    if (empty) return;
     Sci_Position begin = v(SCI_GETSELECTIONNSTART, 0), end = v(SCI_GETSELECTIONNEND, 0);
     for (sptr_t i = 1, n = v(SCI_GETSELECTIONS); i < n; ++i) {
         begin = std::min<Sci_Position>(begin, v(SCI_GETSELECTIONNSTART, i));
@@ -37,8 +41,10 @@ markdown::Reveal RevealOf(const View& v, Sci_Position line) {
     // Scintilla cannot delete a selection containing hidden characters, so always show the marks in it.
     const bool selected = line >= v.selFirst && line <= v.selLast;
     if (selected && v.selFirst != v.selLast) return true;
-    if (selected || (g_options.revealCaret && line == v.caretLine)) return {v.from, v.to};
-    return {};
+    markdown::Reveal reveal;
+    if (selected || (g_options.revealCaret && line == v.caretLine)) reveal = {v.from, v.to};
+    reveal.fence = line == v.codeFirst || line == v.codeLast;
+    return reveal;
 }
 
 std::pair<Sci_Position, Sci_Position> CompactLines(const View& v) {

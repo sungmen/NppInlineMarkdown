@@ -4,6 +4,7 @@ English | [한국어](README.ko.md)
 
 A Notepad++ plugin that renders Markdown directly in the editor, without a separate preview pane.
 It stays rendered while you edit: only the marks (`**`, `` ` `` and so on) of what the caret is in or next to appear, dimmed.
+In a code block, both the first and the last ` ``` ` appear.
 The document text is modified only by what you type and when you click a checkbox.
 
 Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
