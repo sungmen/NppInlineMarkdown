@@ -1955,6 +1955,17 @@ TEST_F(RealPlugin, P10_EachViewFollowsItsDocument) {
     check(1, true);
 }
 
+// Not a RealPlugin test, because the crash did not happen while another Notepad++ was running, such as the one those tests share.
+TEST(RealPluginExit, P11_ForcedExitDoesNotCrash) {
+    // Even alone, it happened only about once in three times.
+    for (int i = 0; i < 12; ++i) {
+        Notepad npp({.text = "text\n\n# Heading\n\n| a | b |\n|---|---|\n| 1 | 2 |\n"});
+        ASSERT_TRUE(npp.Started());
+        ASSERT_TRUE(Eventually([&] { return npp.HasOverlay(); })) << "nothing was drawn, so this would not reproduce the crash";
+        ASSERT_EQ(npp.ForceExit(7), 7u) << "run " << i;
+    }
+}
+
 int main(int argc, char** argv) {
     testing::InitGoogleTest(&argc, argv);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);

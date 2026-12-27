@@ -4,6 +4,7 @@
 #include <tchar.h>
 
 #include <algorithm>
+#include <array>
 #include <map>
 #include <string>
 #include <utility>
@@ -24,7 +25,9 @@ namespace plugin {
 
 NppData g_npp;
 view::View g_views[2];
-overlay::Overlay g_overlays[2];
+// Never destroyed. If the process is forced to exit, the editor windows are not destroyed first, and releasing Direct2D
+// when the DLL is unloaded, after its threads have ended, crashes. Windows takes the memory back.
+auto& g_overlays = *new std::array<overlay::Overlay, 2>;
 constexpr Sci_Position kMaxFullStyle = 10000;  // longer documents are processed step by step, starting with the visible part
 HINSTANCE g_instance = nullptr;
 

@@ -94,6 +94,9 @@ public:
 
     bool Started() const { return main_ != nullptr; }
     bool Close();  // true if it ended by itself
+    // Makes the process call ExitProcess without closing its windows, as some tools end programs.
+    // Returns its exit code, or STILL_ACTIVE if it does not end.
+    DWORD ForceExit(UINT code);
     std::vector<Editor> Editors() const;
     HWND Main() const { return main_; }
     const std::filesystem::path& Folder() const { return dir_; }  // of the documents

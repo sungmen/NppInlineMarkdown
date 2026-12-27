@@ -169,6 +169,7 @@ Formulas are drawn by [MathJax](https://www.mathjax.org/), which GitHub uses too
 | P-08 | When the same document is open in both views, only the caret of the view used last decides how many lines a heading takes. The two views do not keep changing it back and forth. | Real |
 | P-09 | A document is rendered only while its language is Markdown and "Render Markdown inline" is on. Changing the language gives the original look of that language, and changing back to Markdown renders it again. | Real |
 | P-10 | When the two views show different documents, each view follows the language of its own document. | Real |
+| P-11 | When another program forces Notepad++ to exit without closing its window, it does not crash while exiting. | Real |
 
 ## Fixed problems and how they are kept fixed
 
@@ -178,6 +179,7 @@ If a problem that was already fixed comes back, the tests below fail.
 |---|---|
 | The delimiter row disappeared when the caret was in a row next to it | G-03 |
 | The process stayed behind after Notepad++ was closed | P-07 |
+| Notepad++ crashed while exiting when it was forced to exit | P-11 |
 | Headings of every level took the same number of lines | H-04 |
 | A heading stuck to the top of its two lines | H-05 |
 | The empty row below a heading stayed while the caret was in it | H-06 |

@@ -263,6 +263,17 @@ bool Notepad::Close() {
     return WaitForSingleObject(process_.hProcess, 10000) == WAIT_OBJECT_0;
 }
 
+DWORD Notepad::ForceExit(UINT code) {
+    main_ = nullptr;
+    // System DLLs are at the same address in every process.
+    const auto exit = reinterpret_cast<LPTHREAD_START_ROUTINE>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "ExitProcess")));
+    const HANDLE thread = CreateRemoteThread(process_.hProcess, nullptr, 0, exit, reinterpret_cast<void*>(static_cast<UINT_PTR>(code)), 0, nullptr);
+    if (thread) CloseHandle(thread);
+    DWORD result = STILL_ACTIVE;
+    if (thread && WaitForSingleObject(process_.hProcess, 10000) == WAIT_OBJECT_0) GetExitCodeProcess(process_.hProcess, &result);
+    return result;
+}
+
 std::vector<HWND> Notepad::Children(const wchar_t* type) const {
     struct Search {
         const wchar_t* type;
