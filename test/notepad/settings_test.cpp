@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The settings file, in a real Notepad++. The number at the start of a name is the rule number in docs/BEHAVIOR.md.
+#include "real.h"
+
+#include <gtest/gtest.h>
+
+#include <string>
+
+#include "markdown.h"
+
+using namespace notepad;
+using namespace real;
+
+TEST(RealSettings, S07_InvalidFileShowsDefaults) {
+    const Notepad npp(Options{.settings = "{\"custom\": {\"heading1\": {\"scale\": 100}", .text = Document()});
+    ASSERT_TRUE(npp.Started());
+    const Editor e = npp.Editors()[0];
+    EXPECT_TRUE(Eventually([&] { return e.ExtraRows(Heading1) == 1; }));
+    EXPECT_FALSE(e.IsSource(Body));
+    if (testing::Test::HasFailure()) SaveFailure(npp);
+}
+
+TEST(RealSettings, S08_FileIsApplied) {
+    const Notepad npp(Options{.settings = "{\"custom\": {\"heading1\": {\"scale\": 100, \"color\": \"#010203\"}}}", .text = Document()});
+    ASSERT_TRUE(npp.Started());
+    const Editor e = npp.Editors()[0];
+    EXPECT_TRUE(Eventually([&] { return e.ExtraRows(Heading2) == 1; }));
+    EXPECT_EQ(e.ExtraRows(Heading1), 0);
+    EXPECT_EQ(e(SCI_STYLEGETFORE, markdown::Heading1), RGB(1, 2, 3));
+    if (testing::Test::HasFailure()) SaveFailure(npp);
+}
+
+TEST(RealSettings, B10_CheckboxShownAsACharacter) {
+    const Notepad npp(Options{.settings = "{\"custom\": {\"taskUnchecked\": {\"glyph\": \"o\"}}}", .text = "a\n\n- [ ] b\n"});
+    ASSERT_TRUE(npp.Started());
+    const Editor e = npp.Editors()[0];
+    ASSERT_TRUE(Eventually([&] { return !e.IsSource(2); }));
+    e.Click(static_cast<int>(e(SCI_POINTXFROMPOSITION, 0, 5)) + 3, e.LineTop(2) + e.LineHeight() / 2);
+    EXPECT_EQ(e.Text(), "a\n\n- [x] b\n");
+    if (testing::Test::HasFailure()) SaveFailure(npp);
+}

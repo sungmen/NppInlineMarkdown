@@ -38,13 +38,12 @@ std::map<std::string, Rule> Rules(const char* file = "BEHAVIOR.md", const char* 
     return rules;
 }
 
-// Collects rule numbers from TEST(Name, H01_...). real selects the test files that use a real Notepad++.
+// Collects rule numbers from TEST(Name, H01_...). real selects the tests that use a real Notepad++.
 std::set<std::string> Tested(bool real) {
     std::set<std::string> ids;
     const std::regex test(R"(\nTEST(?:_F|_P)?\(\w+, ([A-Z]\d\d)_\w+\))");
-    for (const auto& entry : fs::directory_iterator(fs::path(SOURCE_DIR) / "test")) {
-        const std::string name = entry.path().filename().string();
-        if (!name.ends_with("_test.cpp") || name.starts_with("notepad") != real) continue;
+    for (const auto& entry : fs::directory_iterator(fs::path(SOURCE_DIR) / "test" / (real ? "notepad" : "unit"))) {
+        if (!entry.path().filename().string().ends_with("_test.cpp")) continue;
         const std::string text = Read(entry.path());
         for (std::sregex_iterator it(text.begin(), text.end(), test), end; it != end; ++it) ids.insert((*it)[1]);
     }
