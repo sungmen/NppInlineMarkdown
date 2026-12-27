@@ -31,41 +31,24 @@ bool Overlay::NeedsHeadingSpace(int level) {
     return (ink.bottom - ink.top) * static_cast<float>(percent - kShrink) / 100 > static_cast<float>(lineHeight_);
 }
 
-// Draws large within two lines if there is space below, otherwise within one. Leaves headings split by word wrap alone.
-bool Overlay::LayoutHeading(Sci_Position line) {
-    const int level = markdown::HeadingLevel(editor_.LineState(line));
-    if (!level || headingScales_[static_cast<size_t>(level - 1)] <= 100) return false;
-    size_t from = 0, to = 0;
-    const bool edited = IsEdited(line, from, to);
-    if ((!edited && IsSource(line)) || !editor_(SCI_GETLINEVISIBLE, line) || editor_(SCI_WRAPCOUNT, line) != 1 ||
-        !editor_(SCI_ANNOTATIONGETVISIBLE))
-        return false;
-    const bool spaced = editor::space::Rows(editor_, line) == 1;
-
+// Empty if there is nothing to draw. edited: whether the caret is in the line. Then the spaces around the text count too.
+Overlay::CellText Overlay::BuildHeading(Sci_Position line, const markdown::Reveal& reveal, bool edited) const {
     const std::string text = editor_.LineText(line);
     std::string styles;
     const markdown::Source source{static_cast<int>(editor_(SCI_GETLINECOUNT)), [&](int l) { return editor_.LineText(l); },
                                   [&](int l) { return editor_.LineState(l); }};
-    markdown::paragraph::StyleLines(source, static_cast<int>(line), static_cast<int>(line), [&](int l) { return edited && reveal_ && l == line ? markdown::Reveal(from, to) : markdown::Reveal(); }, *references_,
-                         [&](int l, const std::string& result, int) { if (l == line) styles = result; });
-    if (styles.size() != text.size()) return false;
+    markdown::paragraph::StyleLines(source, static_cast<int>(line), static_cast<int>(line), [&](int l) { return l == line ? reveal : markdown::Reveal(); },
+                                    *references_, [&](int l, const std::string& result, int) { if (l == line) styles = result; });
+    if (styles.size() != text.size()) return {};
     markdown::table::Cell range;
-    // With the caret in it, the spaces around the text count too.
     range.begin = edited ? 0 : std::min(text.find_first_not_of(" \t"), text.size());
     range.end = text.find_last_not_of(edited ? "\r\n" : " \t\r\n") + 1;
-    if (range.begin >= range.end) return false;
-    DrawnHeading h;
-    h.text = BuildText(text, range, styles.substr(range.begin), false, false);
-    if (!h.text.layout || h.text.width <= 0) return false;
+    if (range.begin >= range.end) return {};
+    return BuildText(text, range, styles.substr(range.begin), false, false);
+}
 
-    const Sci_Position start = editor_(SCI_POSITIONFROMLINE, line) + static_cast<Sci_Position>(range.begin);
-    const int left = static_cast<int>(editor_(SCI_POINTXFROMPOSITION, 0, start));
-    h.line = line;
-    h.edited = edited;
-    h.folded = !editor_(SCI_GETFOLDEXPANDED, line);
-    h.top = static_cast<int>(editor_(SCI_POINTYFROMPOSITION, 0, start));
-    h.bottom = h.top + (spaced ? 2 : 1) * lineHeight_;
-    h.back = static_cast<COLORREF>(editor_(SCI_STYLEGETBACK, static_cast<uptr_t>(markdown::Heading1 + level - 1)));
+// Sets the size of the text, and where it and its band are. left: where the text starts
+void Overlay::PlaceHeading(DrawnHeading& h, int level, int left, bool spaced) const {
     // The horizontal scroll range follows the original text width, so enlarge a long heading only as far as it fits the window.
     const int room = size_.cx - stroke_ - (left + static_cast<int>(editor_(SCI_GETXOFFSET)));
     const float scale = static_cast<float>(headingScales_[static_cast<size_t>(level - 1)]) / 100;
@@ -91,7 +74,31 @@ bool Overlay::LayoutHeading(Sci_Position line) {
         h.bandTop = h.top;
         h.bandBottom = h.bottom;
     }
-    if (edited) LayoutCaret(h.text, h.at, static_cast<size_t>(editor_(SCI_GETCURRENTPOS) - editor_(SCI_POSITIONFROMLINE, line)));
+}
+
+// Draws large within two lines if there is space below, otherwise within one. Leaves headings split by word wrap alone.
+bool Overlay::LayoutHeading(Sci_Position line) {
+    const int level = markdown::HeadingLevel(editor_.LineState(line));
+    if (!level || headingScales_[static_cast<size_t>(level - 1)] <= 100) return false;
+    size_t from = 0, to = 0;
+    const bool edited = IsEdited(line, from, to);
+    if ((!edited && IsSource(line)) || !editor_(SCI_GETLINEVISIBLE, line) || editor_(SCI_WRAPCOUNT, line) != 1 ||
+        !editor_(SCI_ANNOTATIONGETVISIBLE))
+        return false;
+    DrawnHeading h;
+    h.text = BuildHeading(line, edited && reveal_ ? markdown::Reveal(from, to) : markdown::Reveal(), edited);
+    if (!h.text.layout || h.text.width <= 0) return false;
+
+    const bool spaced = editor::space::Rows(editor_, line) == 1;
+    const Sci_Position begin = editor_(SCI_POSITIONFROMLINE, line), start = begin + static_cast<Sci_Position>(h.text.source.begin);
+    h.line = line;
+    h.edited = edited;
+    h.folded = !editor_(SCI_GETFOLDEXPANDED, line);
+    h.top = static_cast<int>(editor_(SCI_POINTYFROMPOSITION, 0, start));
+    h.bottom = h.top + (spaced ? 2 : 1) * lineHeight_;
+    h.back = static_cast<COLORREF>(editor_(SCI_STYLEGETBACK, static_cast<uptr_t>(markdown::Heading1 + level - 1)));
+    PlaceHeading(h, level, static_cast<int>(editor_(SCI_POINTXFROMPOSITION, 0, start)), spaced);
+    if (edited) LayoutCaret(h.text, h.at, static_cast<size_t>(editor_(SCI_GETCURRENTPOS) - begin));
     headings_.push_back(std::move(h));
     return true;
 }

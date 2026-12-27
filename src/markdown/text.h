@@ -40,6 +40,7 @@ public:
 
 private:
     struct Run;
+    class Inliner;
     Pos CodeEnd(Pos p, Pos e) const;
     // End of the link whose text is from text to close, or npos
     Pos LinkEnd(Pos text, Pos close, Pos e, std::string_view& address) const;

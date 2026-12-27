@@ -333,11 +333,108 @@ void Overlay::OnRelease(POINT pt) {
     openAt_ = clicks_.on;
 }
 
+bool Overlay::OnButtonDown(POINT pt, WPARAM keys) {
+    const bool shift = (keys & MK_SHIFT) != 0, control = (keys & MK_CONTROL) != 0, alt = GetKeyState(VK_MENU) < 0;
+    Sci_Position pos = 0, on = -1;
+    if (active_ && shift && !control && !alt && HitTest(pt, pos, on)) {
+        // Extend the selection up to what was clicked, and go on by dragging.
+        clicks_.count = 0;
+        const Sci_Position anchor = editor_(SCI_GETANCHOR);
+        dragAnchor_ = {anchor, anchor};
+        SetFocus(editor_.hwnd);
+        editor_(SCI_SETSEL, static_cast<uptr_t>(anchor), pos);
+        SetCapture(editor_.hwnd);
+        dragging_ = true;
+        dragMoved_ = false;
+        dragStart_ = pt;
+        return true;
+    }
+    if (!active_ || shift || control || alt || pt.x < clipLeft_) {
+        clicks_.count = 0;
+        return false;
+    }
+    pressedBox_ = CheckboxAt(pt);
+    if (pressedBox_ < 0) return OnPress(pt);
+    // Like a button, and without moving the caret, which would show the line as source
+    clicks_.count = 0;
+    SetFocus(editor_.hwnd);
+    SetCapture(editor_.hwnd);
+    return true;
+}
+
+bool Overlay::OnMouseMove(POINT pt) {
+    if (pressedBox_ >= 0) return true;
+    if (!dragging_) return false;
+    if (!dragMoved_ && std::abs(pt.x - dragStart_.x) <= GetSystemMetrics(SM_CXDRAG) && std::abs(pt.y - dragStart_.y) <= GetSystemMetrics(SM_CYDRAG))
+        return true;
+    dragMoved_ = true;
+    Sci_Position pos = 0, on = -1;
+    if (!HitTest(pt, pos, on)) pos = editor_(SCI_POSITIONFROMPOINT, pt.x, pt.y);
+    if (const Range to = Unit(pos); to.begin < dragAnchor_.begin)
+        editor_(SCI_SETSEL, static_cast<uptr_t>(dragAnchor_.end), to.begin);
+    else
+        editor_(SCI_SETSEL, static_cast<uptr_t>(dragAnchor_.begin), std::max(dragAnchor_.end, to.end));
+    return true;
+}
+
+bool Overlay::OnButtonUp(POINT pt) {
+    if (pressedBox_ >= 0) {
+        const Sci_Position box = pressedBox_;
+        ReleaseCapture();
+        if (CheckboxAt(pt) == box) ToggleCheckbox(box);
+        return true;
+    }
+    if (active_) OnRelease(pt);
+    if (!dragging_) return false;
+    dragging_ = false;
+    ReleaseCapture();
+    return true;
+}
+
+bool Overlay::OnKeyDown(WPARAM key) {
+    eatChar_ = false;
+    if (!active_ || GetKeyState(VK_CONTROL) < 0 || GetKeyState(VK_SHIFT) < 0) return false;
+    if (!(key == VK_BACK && OnBackspace()) && !OnTableKey(key)) return false;
+    eatChar_ = key == VK_BACK;  // treat the WM_CHAR that follows as handled too
+    return true;
+}
+
+bool Overlay::OnTimer(WPARAM timer) {
+    if (timer == kCaretTimer) {
+        caretOn_ = !caretOn_;
+        Update();
+        return true;
+    }
+    if (timer != kSettleTimer) return false;
+    KillTimer(editor_.hwnd, kSettleTimer);
+    settling_ = false;
+    if (!mouseDown_ && settled_) settled_(editor_.hwnd);
+    if (const Sci_Position link = std::exchange(openAt_, -1); link >= 0 && !mouseDown_ && active_) linkClicked_(editor_.hwnd, link);
+    return true;
+}
+
+// Released in a global destructor, Direct2D waits forever for its own thread and Notepad++ never exits.
+void Overlay::Release() {
+    active_ = false;
+    overlay_ = nullptr;
+    Reset();
+    bitmaps_.clear();
+    brush_.Reset();
+    target_.Reset();
+    d2d_.Reset();
+    dwrite_.Reset();
+    if (dc_) DeleteDC(dc_);
+    if (bitmap_) DeleteObject(bitmap_);
+    dc_ = nullptr;
+    bitmap_ = nullptr;
+    size_ = {};
+}
+
 LRESULT Overlay::Handle(UINT msg, WPARAM w, LPARAM l) {
     TrackMouse(msg, w);
     const auto pass = [&] { return DefSubclassProc(editor_.hwnd, msg, w, l); };
     const POINT pt{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
-    Sci_Position pos = 0, on = -1;
+    bool handled = false;
     switch (msg) {
     case WM_PAINT: {
         const LRESULT result = pass();
@@ -345,77 +442,15 @@ LRESULT Overlay::Handle(UINT msg, WPARAM w, LPARAM l) {
         Update();
         return result;
     }
-    case WM_LBUTTONDOWN:
-        if (active_ && (w & (MK_SHIFT | MK_CONTROL)) == MK_SHIFT && GetKeyState(VK_MENU) >= 0 && HitTest(pt, pos, on)) {
-            // Extend the selection up to what was clicked, and go on by dragging.
-            clicks_.count = 0;
-            const Sci_Position anchor = editor_(SCI_GETANCHOR);
-            dragAnchor_ = {anchor, anchor};
-            SetFocus(editor_.hwnd);
-            editor_(SCI_SETSEL, static_cast<uptr_t>(anchor), pos);
-            SetCapture(editor_.hwnd);
-            dragging_ = true;
-            dragMoved_ = false;
-            dragStart_ = pt;
-            return 0;
-        }
-        if (!active_ || (w & (MK_SHIFT | MK_CONTROL)) || GetKeyState(VK_MENU) < 0 || pt.x < clipLeft_)
-            clicks_.count = 0;
-        else if (pressedBox_ = CheckboxAt(pt); pressedBox_ >= 0) {
-            // Like a button, and without moving the caret, which would show the line as source
-            clicks_.count = 0;
-            SetFocus(editor_.hwnd);
-            SetCapture(editor_.hwnd);
-            return 0;
-        } else if (OnPress(pt))
-            return 0;
-        break;
-    case WM_MOUSEMOVE:
-        if (pressedBox_ >= 0) return 0;
-        if (!dragging_) break;
-        if (!dragMoved_ && std::abs(pt.x - dragStart_.x) <= GetSystemMetrics(SM_CXDRAG) &&
-            std::abs(pt.y - dragStart_.y) <= GetSystemMetrics(SM_CYDRAG))
-            return 0;
-        dragMoved_ = true;
-        if (!HitTest(pt, pos, on)) pos = editor_(SCI_POSITIONFROMPOINT, pt.x, pt.y);
-        if (const Range to = Unit(pos); to.begin < dragAnchor_.begin)
-            editor_(SCI_SETSEL, static_cast<uptr_t>(dragAnchor_.end), to.begin);
-        else
-            editor_(SCI_SETSEL, static_cast<uptr_t>(dragAnchor_.begin), std::max(dragAnchor_.end, to.end));
-        return 0;
-    case WM_LBUTTONUP:
-        if (pressedBox_ >= 0) {
-            const Sci_Position box = pressedBox_;
-            ReleaseCapture();
-            if (CheckboxAt(pt) == box) ToggleCheckbox(box);
-            return 0;
-        }
-        if (active_) OnRelease(pt);
-        if (!dragging_) break;
-        dragging_ = false;
-        ReleaseCapture();
-        return 0;
+    case WM_LBUTTONDOWN: handled = OnButtonDown(pt, w); break;
+    case WM_MOUSEMOVE: handled = OnMouseMove(pt); break;
+    case WM_LBUTTONUP: handled = OnButtonUp(pt); break;
     case WM_CAPTURECHANGED:
         dragging_ = false;
         pressedBox_ = -1;
         break;
-    case WM_KEYDOWN:
-        eatChar_ = false;
-        if (active_ && w == VK_BACK && GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_SHIFT) >= 0 && OnBackspace()) {
-            eatChar_ = true;  // treat the WM_CHAR that follows as handled too
-            return 0;
-        }
-        if (active_ && GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_SHIFT) >= 0 && OnTableKey(w)) {
-            eatChar_ = w == VK_BACK;
-            return 0;
-        }
-        break;
-    case WM_CHAR:
-        if (eatChar_ && w == VK_BACK) {
-            eatChar_ = false;
-            return 0;
-        }
-        break;
+    case WM_KEYDOWN: handled = OnKeyDown(w); break;
+    case WM_CHAR: handled = w == VK_BACK && std::exchange(eatChar_, false); break;
     case WM_IME_STARTCOMPOSITION:
     case WM_IME_COMPOSITION:
     case WM_IME_NOTIFY: {
@@ -423,41 +458,17 @@ LRESULT Overlay::Handle(UINT msg, WPARAM w, LPARAM l) {
         if (msg != WM_IME_NOTIFY || w == IMN_OPENCANDIDATE || w == IMN_CHANGECANDIDATE) PlaceInputMethod();
         return result;
     }
-    case WM_TIMER:
-        if (w == kCaretTimer) {
-            caretOn_ = !caretOn_;
-            Update();
-            return 0;
-        }
-        if (w != kSettleTimer) break;
-        KillTimer(editor_.hwnd, kSettleTimer);
-        settling_ = false;
-        if (!mouseDown_ && settled_) settled_(editor_.hwnd);
-        if (const Sci_Position link = std::exchange(openAt_, -1); link >= 0 && !mouseDown_ && active_) linkClicked_(editor_.hwnd, link);
-        return 0;
+    case WM_TIMER: handled = OnTimer(w); break;
     case WM_NCDESTROY: {
         KillTimer(editor_.hwnd, kSettleTimer);
         KillTimer(editor_.hwnd, kCaretTimer);
         RemoveWindowSubclass(editor_.hwnd, Proc, 1);
         const LRESULT result = pass();
-        active_ = false;
-        overlay_ = nullptr;
-        Reset();
-        // Released in a global destructor, Direct2D waits forever for its own thread and Notepad++ never exits.
-        bitmaps_.clear();
-        brush_.Reset();
-        target_.Reset();
-        d2d_.Reset();
-        dwrite_.Reset();
-        if (dc_) DeleteDC(dc_);
-        if (bitmap_) DeleteObject(bitmap_);
-        dc_ = nullptr;
-        bitmap_ = nullptr;
-        size_ = {};
+        Release();
         return result;
     }
     }
-    return pass();
+    return handled ? 0 : pass();
 }
 
 LRESULT CALLBACK Overlay::Proc(HWND, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR self) {

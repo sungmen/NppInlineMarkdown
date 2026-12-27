@@ -164,6 +164,8 @@ private:
     // Vertical range the text of this level can take. It is the same whatever the heading says, so text heights stay even.
     Ink HeadingInk(int level) const;
     bool LayoutHeading(Sci_Position line);
+    CellText BuildHeading(Sci_Position line, const markdown::Reveal& reveal, bool edited) const;
+    void PlaceHeading(DrawnHeading& h, int level, int left, bool spaced) const;
     void DrawHeading(const DrawnHeading& h);
     bool HitHeading(POINT pt, Sci_Position& pos, Sci_Position& on) const;
 
@@ -183,6 +185,7 @@ private:
     int State(Sci_Position line) const;    // styles the line first if needed
     const Table* Find(Sci_Position line);
     void Measure(Table& t);
+    std::vector<markdown::table::Cell> CellsIn(const std::string& text, Sci_Position line) const;
     CellText BuildCell(const std::string& line, const markdown::table::Cell& cell, bool header, bool source) const;
     std::vector<int> FitWidths(const Table& t, int available) const;
     Placement Place(const DrawnRow& row, size_t column, const CellText& cell) const;
@@ -203,6 +206,9 @@ private:
     bool HitTable(POINT pt, Sci_Position& pos, Sci_Position& on);
     bool OnBackspace();
     bool OnTableKey(WPARAM key);
+    bool GoTo(Sci_Position pos) const;
+    bool MoveToRow(const Table& t, Sci_Position line, Sci_Position target, size_t at);
+    bool MoveToCell(const Table& t, Sci_Position line, size_t at, WPARAM key) const;
 
     // --- Diagrams, formulas and images (overlay_picture.cpp) ---
     struct Item {
@@ -245,6 +251,15 @@ private:
         std::vector<Placed> placed;        // on the screen
     };
     Block* FindBlock(Sci_Position line);
+    // The block with this line, if it is of that kind
+    std::optional<Block> ReadCode(const markdown::Source& source, int line) const;
+    std::optional<Block> ReadMath(const markdown::Source& source, int line) const;
+    std::optional<Block> ReadImages(const markdown::Source& source, int line) const;
+    media::picture::Look LookOf(const Block& block) const;
+    void LayoutMissing(Placed& image, const std::wstring& text) const;
+    bool FitSpace(Block& block, Sized& sized, bool& below, int space);
+    void PlacePictures(DrawnPicture& drawn, const Block& block, const Sized& sized, Sci_Position start) const;
+    void CoverSource(DrawnPicture& drawn, const Block& block, bool below) const;
     int SourceLeft(const Block& block, Sci_Position line) const;  // x coordinate where the marks of its quote or list end
     // below: whether the pictures are shown below the source instead of in its place
     Sized Measure(const Block& block, bool draw, bool below);
@@ -314,6 +329,13 @@ private:
         POINT shown{};                     // where pos was shown just before the press
         bool ours = false;                 // whether it was handled here instead of being passed to Scintilla
     };
+    // These return whether the message was handled here instead of being passed to Scintilla.
+    bool OnButtonDown(POINT pt, WPARAM keys);
+    bool OnMouseMove(POINT pt);
+    bool OnButtonUp(POINT pt);
+    bool OnKeyDown(WPARAM key);
+    bool OnTimer(WPARAM timer);
+    void Release();
     bool OnPress(POINT pt);
     void OnRelease(POINT pt);
     static bool IsNear(POINT a, POINT b);  // close enough for a double-click

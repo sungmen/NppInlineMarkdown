@@ -2,6 +2,8 @@
 #include "markdown/block.h"
 
 #include <algorithm>
+#include <optional>
+#include <string>
 #include <vector>
 
 #include "common/ascii.h"
@@ -65,262 +67,351 @@ bool QuoteGoesOn(std::string_view s) {
     return !heading::SetextLevel(s.substr(p)) && !(table::ParseDelimiter(s.substr(p), columns) && columns.size() == 1);
 }
 
-}  // namespace
-
-namespace {
-
 // The outermost quote of a line
 struct Quote {
     Pos bar = npos;     // its mark, if the line has one
     int callout = -1;   // kind of the callout that starts in this line
 };
 
-int StyleInQuote(std::string_view full, int lineNumber, int prevState, Reveal reveal, std::string& styles, std::string_view next,
-                 const References& references, Body& body, bool canUnderline, link::Links* links, Quote& quote) {
-    styles.assign(full.size(), static_cast<char>(Text));
-    text::Line line(full, reveal, styles, references, links);
-    Pos e = full.size();
-    while (e > 0 && (full[e - 1] == '\n' || full[e - 1] == '\r')) --e;
-    const auto s = full.substr(0, e);
-    const int mode = prevState & ModeMask;
-    const auto quoteMark = [&](Pos p) {
-        if (quote.bar == npos) quote.bar = p;
-        line.Mark(p, p + 1, QuoteBar, line.Shows(p, p + 1));
-    };
-    const auto skipSpaces = [&](Pos p) {
-        while (p < e && IsBlank(s[p])) ++p;
+// Styles one line. Each part that a line can have is a function that returns the state after the line if it has styled the rest of it.
+class Styler {
+public:
+    Styler(std::string_view full, int number, int prev, Reveal reveal, std::string& styles, std::string_view next, const References& references,
+           Body& body, bool canUnderline, link::Links* links)
+        : full_(full), next_(next), number_(number), prev_(prev), canUnderline_(canUnderline), references_(references), body_(body), links_(links),
+          line_(full, reveal, styles, references, links) {
+        styles.assign(full.size(), static_cast<char>(Text));
+        e_ = full.size();
+        while (e_ > 0 && (full[e_ - 1] == '\n' || full[e_ - 1] == '\r')) --e_;
+        s_ = full.substr(0, e_);
+        b_ = SkipSpaces(0);
+        list_ = listAbove_ = prev >> ListShift & ListMax;
+        quotesAbove_ = prev >> QuoteShift & QuoteMax;
+        paragraph_ = (prev & Paragraph) != 0;
+    }
+
+    int Style() {
+        // Blocks that go on whatever the line is
+        if (const Result state = FrontMatter()) return *state;
+        if (const Result state = InsideFence()) return *state;
+        if (const Result state = InsideHtml()) return *state;
+        if (b_ >= e_) return list_ << ListShift;
+
+        indent_ = Column(s_, b_);
+        inItem_ = indent_ >= list_;
+        list_ = std::min(list_, indent_);
+        if (list_ < 2) list_ = 0;  // the text of a list item never starts before column 2
+        if (const Result state = TableRow()) return *state;
+        if (const Result state = IndentedCode()) return *state;
+        if (const Result state = Containers()) return *state;
+        if (b_ >= e_) return StateOf(None);
+
+        // What starts here, inside the quotes and list items of the line
+        if (const Result state = Underline()) return *state;
+        if (const Result state = Callout()) return *state;
+        if (const Result state = FenceStart()) return *state;
+        if (const Result state = Heading()) return *state;
+        if (const Result state = HtmlStart()) return *state;
+        if (const Result state = HorizontalRule()) return *state;
+        if (const Result state = TableStart()) return *state;
+        return TextFrom(b_);
+    }
+
+    const Quote& OuterQuote() const { return quote_; }
+
+private:
+    using Result = std::optional<int>;  // the state after the line, or nothing to go on with the next part
+
+    Pos SkipSpaces(Pos p) const {
+        while (p < e_ && IsBlank(s_[p])) ++p;
         return p;
-    };
-    Pos b = skipSpaces(0);
-
-    if (mode == InFrontMatter) {
-        line.Fill(0, e, Dim);
-        return s == "---" || s == "..." ? None : InFrontMatter;
     }
-    if (lineNumber == 0 && s == "---") {
-        line.Fill(0, e, Dim);
-        return InFrontMatter;
+    void QuoteMark(Pos p) {
+        if (quote_.bar == npos) quote_.bar = p;
+        line_.Mark(p, p + 1, QuoteBar, line_.Shows(p, p + 1));
     }
-
-    int list = prevState >> ListShift & ListMax;
-    const int quotesAbove = prevState >> QuoteShift & QuoteMax;
-    const auto fenceAt = [&](Pos p) { return p < e && (s[p] == '`' || s[p] == '~') ? line.RunLength(p, e) : 0; };
-    // The block also ends with the quote or list item it is in.
-    const bool leftItem = !quotesAbove && b < e && Column(s, b) < list;
-    if (mode == InFence && !leftItem && !(quotesAbove && (b >= e || s[b] != '>'))) {
-        Pos code = 0;
-        for (int i = 0; i < quotesAbove && b < e && s[b] == '>'; ++i) {
-            quoteMark(b);
-            code = b + 1;
-            b = skipSpaces(code);
-        }
-        line.Fill(code, full.size(), Code);
-        const Pos length = fenceAt(b);
-        const bool tilde = (prevState & TildeFence) != 0;
-        if (length > 0 && length >= static_cast<Pos>(prevState >> FenceLenShift & FenceLenMax) && (s[b] == '~') == tilde &&
-            Column(s, b) < list + 4 + static_cast<int>(code ? code + 1 : 0) && skipSpaces(b + length) == e) {
-            line.Mark(code, e, CodeHidden, line.ShowsFence(), CodeMark);
-            return list << ListShift;
-        }
-        return prevState & ~IsRule;
+    // Styles the marks of the quotes before this position.
+    void QuoteMarksBefore(Pos end) {
+        for (Pos p = 0; p < end; ++p)
+            if (s_[p] == '>') QuoteMark(p);
     }
-
-    if (mode == InHtml) {
-        // The block also ends with the quote or list item it is in.
-        const Pos inside = InsideQuotes(s, list, quotesAbove);
-        const Pos from = inside == npos ? e : skipSpaces(inside);
-        const int above = prevState >> HtmlShift & HtmlMask, kind = above & html::HtmlKindMask;
-        const bool blank = from >= e, untilBlank = kind == html::Element || kind == html::Tag;
-        if (inside != npos && !(blank && untilBlank) && (blank || (quotesAbove ? !(prevState & HtmlInQuotedItem) || marks::Indent(s.substr(inside)) >= 2 : Column(s, b) >= list))) {
-            for (Pos p = 0; p < inside; ++p)
-                if (s[p] == '>') quoteMark(p);
-            const int html = html::StyleHtml(line, s, from, e, above);
-            return (html ? InHtml | html << HtmlShift | (prevState & HtmlInQuotedItem) : 0) | list << ListShift | quotesAbove << QuoteShift;
-        }
+    // Length of the run of '`' or '~' at p, or 0
+    Pos FenceAt(Pos p) const { return p < e_ && (s_[p] == '`' || s_[p] == '~') ? line_.RunLength(p, e_) : 0; }
+    // The state after this line: flags, and the quotes and the list item that it is in
+    int StateOf(int flags) const {
+        return flags | std::min<int>(list_, ListMax) << ListShift | std::min<int>(quotes_, QuoteMax) << QuoteShift;
     }
-
-    if (b >= e) return list << ListShift;
-    const int indent = Column(s, b);
-    const int listAbove = list;
-    const bool inItem = indent >= list;  // as far as the text of the current list item
-    const bool paragraph = (prevState & Paragraph) != 0;
-    int quotes = 0;
-    bool item = false;
-    list = std::min(list, indent);
-    if (list < 2) list = 0;  // the text of a list item never starts before column 2
-    const auto stateOf = [&](int flags) {
-        return flags | std::min<int>(list, ListMax) << ListShift | std::min<int>(quotes, QuoteMax) << QuoteShift;
-    };
-    // Text of a paragraph. It can continue the paragraph above without repeating the marks of its quote or list.
-    const auto textFrom = [&](Pos p) {
-        body = {.begin = skipSpaces(p), .end = e, .text = true, .plain = !quotes && !item};
-        int count = 0;
-        bool nested = !paragraph && inItem && listAbove > 0;
-        if (quotes) nested = item || (paragraph && (prevState & InListItem));
-        if (paragraph && !item && quotes <= quotesAbove) {
-            quotes = quotesAbove;
-            list = listAbove;
-            count = ((prevState >> LineCountShift & LineCountMax) + 1) & LineCountMax;
-        }
-        return stateOf(Paragraph | count << LineCountShift | (nested ? InListItem : 0));
-    };
-
-    if (const int column = prevState >> TableColumnShift & TableColumnMax;
-        IsTable(prevState) && IsTableRow(s, listAbove, quotesAbove, column)) {
-        const Pos from = table::TableBegin(s, quotesAbove << QuoteShift);
-        for (Pos p = 0; p < from; ++p)
-            if (s[p] == '>') quoteMark(p);
-        table::StyleTable(line, s, from, e);
-        quotes = quotesAbove;
-        list = listAbove;
-        return stateOf(InTable | column << TableColumnShift);
-    }
-    if (indent - list >= 4) {
-        if (paragraph) return textFrom(b);
-        line.Fill(0, full.size(), Code);
-        return stateOf(None);
-    }
-
-    // Quotes and list items can be nested and can contain other blocks.
-    Pos inside = 0;         // position after the last quote mark
-    int columnInQuote = 0;  // where the text of the list item after it starts
+    // Whether the line can be text of the paragraph above, because it starts no other quote or list item
+    bool GoesOn() const { return paragraph_ && !item_ && quotes_ <= quotesAbove_; }
     // Whether the line is not indented as far as the text of the list item that the paragraph above is in
-    const auto outside = [&] { return quotes ? (prevState & InListItem) && marks::Indent(s.substr(inside)) < 2 : !inItem; };
-    while (b < e) {
-        if (s[b] == '>') {
-            quoteMark(b);
-            ++quotes;
-            inside = b + 1 < e && IsBlank(s[b + 1]) ? b + 2 : b + 1;
-            columnInQuote = 0;
-            const Pos after = skipSpaces(b + 1);
-            const bool indented = after < e && Column(s, after) - Column(s, b) >= 6;
-            const Pos code = b + 1;
-            b = after;
-            if (!indented) continue;
-            if (paragraph && !item && quotes <= quotesAbove) return textFrom(b);
-            line.Fill(code, full.size(), Code);
-            return stateOf(None);
-        }
-        const auto rest = s.substr(b);
-        if (const Pos mark = marks::Footnote(rest)) {
-            // Its text is like that of a list item, 4 columns further in.
-            const auto label = rest.substr(2, mark - 4);
-            const auto note = references.footnotes.find(link::NormalizeLabel(label));
-            const std::string number = std::to_string(note == references.footnotes.end() ? 0 : note->second.number);
-            const bool raw = line.Shows(b, b + mark);
-            line.Fill(b, b + mark, Dim);
-            if (number != "0") {
-                const int style = raw || label == number ? 0 : entity::EntityStyle(Link, "[" + number + "]");
-                line.Fill(b + (raw ? 2 : 0), b + mark - (raw ? 2 : 1), Link);
-                if (style) {
-                    line.Fill(b, b + 1, style);
-                    line.Fill(b + 1, b + mark - 1, Hidden);
-                } else if (!raw && label == number) {
-                    line.Fill(b + 1, b + 2, Hidden);
-                }
-            }
-            if (links) links->push_back({b, b + mark, std::string(label), link::LinkSpan::FootnoteDefinition});
-            if (quotes) columnInQuote = 4;
-            else list += 4;
-            item = true;
-            b = skipSpaces(b + mark);
-            continue;
-        }
-        const Pos marker = marks::IsHorizontalRule(rest) ? 0 : marks::ListItem(rest);
-        if (!marker) break;
-        // Only a bullet or the number 1 with text can start a list in the middle of a paragraph.
-        const bool bullet = !common::ascii::IsDigit(s[b]);
-        const Pos text = skipSpaces(b + marker);
-        if (paragraph && !item && quotes == quotesAbove && !outside() && (text == e || (!bullet && rest.substr(0, marker - 1) != "1"))) break;
-        const int column = Column(s, b), spaces = Column(s, text) - column - static_cast<int>(marker);
-        list = quotes ? list : column + static_cast<int>(marker) + (text < e && spaces <= 4 ? spaces : 1);
-        item = true;
-        if (quotes) columnInQuote = Column(s.substr(inside), text - inside);
-        const bool box = text + 3 < e && s[text] == '[' && s[text + 2] == ']' && IsBlank(s[text + 3]) &&
-                         (s[text + 1] == ' ' || s[text + 1] == 'x' || s[text + 1] == 'X');
-        const bool shown = line.Shows(b, box ? text + 3 : b + marker);
-        if (bullet && box) line.Mark(b, text, Hidden, shown);
-        else if (bullet) line.Mark(b, b + 1, Bullet1 + (quotes ? 0 : column / 2 % 4), shown);
-        else line.Fill(b, b + marker, Ordered);
-        b = text;
-        if (box) {
-            line.Mark(text, text + 3, s[text + 1] == ' ' ? Unchecked : Checked, shown);
-            return textFrom(text + 3);
-        }
-        if (text < e && spaces > 4) {
-            line.Fill(b, e, Code);
-            return stateOf(None);
-        }
-    }
-    if (b >= e) return stateOf(None);
-    const bool plain = !quotes && !item;
-    const auto rest = s.substr(b);
+    bool IsOutside() const { return quotes_ ? (prev_ & InListItem) && marks::Indent(s_.substr(inside_)) < 2 : !inItem_; }
 
-    if (paragraph && !item && quotes == quotesAbove && !outside() && heading::SetextLevel(rest)) {
-        if (!canUnderline) return textFrom(b);
-        line.Mark(b, e, Hidden, line.ShowsAny());
-        body.underline = heading::SetextLevel(rest);
-        return stateOf(None);
+    // Text of a paragraph. It can continue the paragraph above without repeating the marks of its quote or list.
+    int TextFrom(Pos p) {
+        body_ = {.begin = SkipSpaces(p), .end = e_, .text = true, .plain = !quotes_ && !item_};
+        int count = 0;
+        bool nested = !paragraph_ && inItem_ && listAbove_ > 0;
+        if (quotes_) nested = item_ || (paragraph_ && (prev_ & InListItem));
+        if (GoesOn()) {
+            quotes_ = quotesAbove_;
+            list_ = listAbove_;
+            count = (LineInParagraph(prev_) + 1) & LineCountMax;
+        }
+        return StateOf(Paragraph | count << LineCountShift | (nested ? InListItem : 0));
     }
+
+    Result FrontMatter() {
+        const bool inside = (prev_ & ModeMask) == InFrontMatter;
+        if (!inside && !(number_ == 0 && s_ == "---")) return {};
+        line_.Fill(0, e_, Dim);
+        return inside && (s_ == "---" || s_ == "...") ? None : InFrontMatter;
+    }
+
+    // A line of the code block above. The block also ends with the quote or list item it is in.
+    Result InsideFence() {
+        const bool leftItem = !quotesAbove_ && b_ < e_ && Column(s_, b_) < list_;
+        if (!InCode(prev_) || leftItem || (quotesAbove_ && (b_ >= e_ || s_[b_] != '>'))) return {};
+        Pos code = 0;
+        for (int i = 0; i < quotesAbove_ && b_ < e_ && s_[b_] == '>'; ++i) {
+            QuoteMark(b_);
+            code = b_ + 1;
+            b_ = SkipSpaces(code);
+        }
+        line_.Fill(code, full_.size(), Code);
+        const Pos length = FenceAt(b_);
+        const bool tilde = (prev_ & TildeFence) != 0;
+        if (length > 0 && length >= static_cast<Pos>(prev_ >> FenceLenShift & FenceLenMax) && (s_[b_] == '~') == tilde &&
+            Column(s_, b_) < list_ + 4 + static_cast<int>(code ? code + 1 : 0) && SkipSpaces(b_ + length) == e_) {
+            line_.Mark(code, e_, CodeHidden, line_.ShowsFence(), CodeMark);
+            return list_ << ListShift;
+        }
+        return prev_ & ~IsRule;
+    }
+
+    // A line of the HTML block above. The block also ends with the quote or list item it is in.
+    Result InsideHtml() {
+        if ((prev_ & ModeMask) != InHtml) return {};
+        const Pos inside = InsideQuotes(s_, list_, quotesAbove_);
+        if (inside == npos) return {};
+        const Pos from = SkipSpaces(inside);
+        const int above = prev_ >> HtmlShift & HtmlMask, kind = above & html::HtmlKindMask;
+        const bool untilBlank = kind == html::Element || kind == html::Tag;
+        if (from >= e_ ? untilBlank
+                       : quotesAbove_ ? (prev_ & HtmlInQuotedItem) && marks::Indent(s_.substr(inside)) < 2 : Column(s_, b_) < list_)
+            return {};
+        QuoteMarksBefore(inside);
+        const int html = html::StyleHtml(line_, s_, from, e_, above);
+        return (html ? InHtml | html << HtmlShift | (prev_ & HtmlInQuotedItem) : 0) | list_ << ListShift | quotesAbove_ << QuoteShift;
+    }
+
+    // A line of the table above
+    Result TableRow() {
+        const int column = prev_ >> TableColumnShift & TableColumnMax;
+        if (!IsTable(prev_) || !IsTableRow(s_, listAbove_, quotesAbove_, column)) return {};
+        const Pos from = table::TableBegin(s_, quotesAbove_ << QuoteShift);
+        QuoteMarksBefore(from);
+        table::StyleTable(line_, s_, from, e_);
+        quotes_ = quotesAbove_;
+        list_ = listAbove_;
+        return StateOf(InTable | column << TableColumnShift);
+    }
+
+    Result IndentedCode() {
+        if (indent_ - list_ < 4) return {};
+        if (paragraph_) return TextFrom(b_);
+        line_.Fill(0, full_.size(), Code);
+        return StateOf(None);
+    }
+
+    // The marks of quotes, footnotes and list items. They can be nested and can contain other blocks.
+    Result Containers() {
+        while (b_ < e_) {
+            if (s_[b_] == '>') {
+                if (const Result state = StartQuote()) return state;
+            } else if (const Pos note = marks::Footnote(s_.substr(b_))) {
+                StartFootnote(note);
+            } else {
+                const Pos marker = marks::IsHorizontalRule(s_.substr(b_)) ? 0 : marks::ListItem(s_.substr(b_));
+                if (!marker || !CanStartList(marker)) break;
+                if (const Result state = StartListItem(marker)) return state;
+            }
+        }
+        return {};
+    }
+
+    Result StartQuote() {
+        QuoteMark(b_);
+        ++quotes_;
+        inside_ = b_ + 1 < e_ && IsBlank(s_[b_ + 1]) ? b_ + 2 : b_ + 1;
+        columnInQuote_ = 0;
+        const Pos code = b_ + 1, after = SkipSpaces(code);
+        const bool indented = after < e_ && Column(s_, after) - Column(s_, b_) >= 6;
+        b_ = after;
+        if (!indented) return {};
+        if (GoesOn()) return TextFrom(b_);
+        line_.Fill(code, full_.size(), Code);
+        return StateOf(None);
+    }
+
+    // The text of a footnote is like that of a list item, 4 columns further in.
+    void StartFootnote(Pos mark) {
+        const auto label = s_.substr(b_ + 2, mark - 4);
+        const auto note = references_.footnotes.find(link::NormalizeLabel(label));
+        const std::string number = std::to_string(note == references_.footnotes.end() ? 0 : note->second.number);
+        const bool raw = line_.Shows(b_, b_ + mark);
+        line_.Fill(b_, b_ + mark, Dim);
+        if (number != "0") {
+            const int style = raw || label == number ? 0 : entity::EntityStyle(Link, "[" + number + "]");
+            line_.Fill(b_ + (raw ? 2 : 0), b_ + mark - (raw ? 2 : 1), Link);
+            if (style) {
+                line_.Fill(b_, b_ + 1, style);
+                line_.Fill(b_ + 1, b_ + mark - 1, Hidden);
+            } else if (!raw && label == number) {
+                line_.Fill(b_ + 1, b_ + 2, Hidden);
+            }
+        }
+        if (links_) links_->push_back({b_, b_ + mark, std::string(label), link::LinkSpan::FootnoteDefinition});
+        if (quotes_) columnInQuote_ = 4;
+        else list_ += 4;
+        item_ = true;
+        b_ = SkipSpaces(b_ + mark);
+    }
+
+    // Only a bullet or the number 1 with text can start a list in the middle of a paragraph.
+    bool CanStartList(Pos marker) const {
+        if (!paragraph_ || item_ || quotes_ != quotesAbove_ || IsOutside()) return true;
+        const bool bullet = !common::ascii::IsDigit(s_[b_]);
+        return SkipSpaces(b_ + marker) < e_ && (bullet || s_.substr(b_, marker - 1) == "1");
+    }
+
+    Result StartListItem(Pos marker) {
+        const bool bullet = !common::ascii::IsDigit(s_[b_]);
+        const Pos text = SkipSpaces(b_ + marker);
+        const int column = Column(s_, b_), spaces = Column(s_, text) - column - static_cast<int>(marker);
+        if (!quotes_) list_ = column + static_cast<int>(marker) + (text < e_ && spaces <= 4 ? spaces : 1);
+        item_ = true;
+        if (quotes_) columnInQuote_ = Column(s_.substr(inside_), text - inside_);
+        const bool box = text + 3 < e_ && s_[text] == '[' && s_[text + 2] == ']' && IsBlank(s_[text + 3]) &&
+                         (s_[text + 1] == ' ' || s_[text + 1] == 'x' || s_[text + 1] == 'X');
+        const bool shown = line_.Shows(b_, box ? text + 3 : b_ + marker);
+        if (bullet && box) line_.Mark(b_, text, Hidden, shown);
+        else if (bullet) line_.Mark(b_, b_ + 1, Bullet1 + (quotes_ ? 0 : column / 2 % 4), shown);
+        else line_.Fill(b_, b_ + marker, Ordered);
+        b_ = text;
+        if (box) {
+            line_.Mark(text, text + 3, s_[text + 1] == ' ' ? Unchecked : Checked, shown);
+            return TextFrom(text + 3);
+        }
+        if (text >= e_ || spaces <= 4) return {};
+        line_.Fill(b_, e_, Code);
+        return StateOf(None);
+    }
+
+    // The line of === or --- below the text of a heading
+    Result Underline() {
+        const int level = paragraph_ && !item_ && quotes_ == quotesAbove_ && !IsOutside() ? heading::SetextLevel(s_.substr(b_)) : 0;
+        if (!level) return {};
+        if (!canUnderline_) return TextFrom(b_);
+        line_.Mark(b_, e_, Hidden, line_.ShowsAny());
+        body_.underline = level;
+        return StateOf(None);
+    }
+
     // Like GitHub, only at the start of a quote that is not inside another block.
-    if (const int outer = OutermostQuote(prevState); quotes == 1 && !item && !list && (outer == NoQuote || outer == EmptyQuote)) {
-        if (const int kind = CalloutKind(rest); kind >= 0 && QuoteGoesOn(next)) {
-            quote.callout = kind;
-            const Pos close = s.find(']', b);
-            const bool shown = line.Shows(b, close + 1);
-            line.Mark(b, b + 2, CalloutIcon1 + kind, shown);
-            line.Fill(b + 2, close, Callout1 + kind);
-            line.Mark(close, close + 1, Hidden, shown);
-            return stateOf(Paragraph);  // the text below it is the same paragraph to GitHub
-        }
+    Result Callout() {
+        const int outer = OutermostQuote(prev_);
+        if (quotes_ != 1 || item_ || list_ || (outer != NoQuote && outer != EmptyQuote)) return {};
+        const int kind = CalloutKind(s_.substr(b_));
+        if (kind < 0 || !QuoteGoesOn(next_)) return {};
+        quote_.callout = kind;
+        const Pos close = s_.find(']', b_);
+        const bool shown = line_.Shows(b_, close + 1);
+        line_.Mark(b_, b_ + 2, CalloutIcon1 + kind, shown);
+        line_.Fill(b_ + 2, close, Callout1 + kind);
+        line_.Mark(close, close + 1, Hidden, shown);
+        return StateOf(Paragraph);  // the text below it is the same paragraph to GitHub
     }
-    const Pos fence = fenceAt(b);
-    if (fence >= 3 && (s[b] == '~' || s.find('`', b + fence) == npos)) {
-        line.Fill(plain ? 0 : b, full.size(), Code);
-        line.Mark(b, b + fence, CodeHidden, line.ShowsFence(), CodeMark);
-        line.Fill(b + fence, e, CodeLang);
+
+    Result FenceStart() {
+        const Pos fence = FenceAt(b_);
+        if (fence < 3 || (s_[b_] == '`' && s_.find('`', b_ + fence) != npos)) return {};
+        line_.Fill(IsPlain() ? 0 : b_, full_.size(), Code);
+        line_.Mark(b_, b_ + fence, CodeHidden, line_.ShowsFence(), CodeMark);
+        line_.Fill(b_ + fence, e_, CodeLang);
         const int length = static_cast<int>(std::min<Pos>(fence, FenceLenMax));
-        return stateOf(InFence | (s[b] == '~' ? TildeFence : 0) | (length << FenceLenShift));
+        return StateOf(InFence | (s_[b_] == '~' ? TildeFence : 0) | (length << FenceLenShift));
     }
-    if (const int level = heading::StyleHeading(line, full, b, e)) {
-        // A heading inside a quote or list, or without content, is not enlarged.
-        if (!plain) return stateOf(0);
-        const Pos content = skipSpaces(b + static_cast<Pos>(level));
-        const bool empty = content >= e || (s[content] == '#' && skipSpaces(content + line.RunLength(content, e)) == e);
-        return stateOf(level << HeadingShift | (empty ? SmallHeading : 0) | (inItem && listAbove > 0 ? InListItem : 0));
+
+    // A heading inside a quote or list, or without content, is not enlarged.
+    Result Heading() {
+        const int level = heading::StyleHeading(line_, full_, b_, e_);
+        if (!level) return {};
+        if (!IsPlain()) return StateOf(0);
+        const Pos content = SkipSpaces(b_ + static_cast<Pos>(level));
+        const bool empty = content >= e_ || (s_[content] == '#' && SkipSpaces(content + line_.RunLength(content, e_)) == e_);
+        return StateOf(level << HeadingShift | (empty ? SmallHeading : 0) | (inItem_ && listAbove_ > 0 ? InListItem : 0));
     }
+
     // A paragraph can go on with a tag alone on its line.
-    if (const int kind = html::BlockStart(rest); kind && !(kind == html::Tag && paragraph && !item && quotes <= quotesAbove)) {
-        const int html = html::StyleHtml(line, s, b, e, 0);
-        return stateOf(html ? InHtml | html << HtmlShift | (columnInQuote ? HtmlInQuotedItem : 0) : 0);
+    Result HtmlStart() {
+        const int kind = html::BlockStart(s_.substr(b_));
+        if (!kind || (kind == html::Tag && GoesOn())) return {};
+        const int html = html::StyleHtml(line_, s_, b_, e_, 0);
+        return StateOf(html ? InHtml | html << HtmlShift | (columnInQuote_ ? HtmlInQuotedItem : 0) : 0);
     }
-    if (marks::IsHorizontalRule(rest)) {
-        // No line is drawn for a horizontal rule inside a quote or list, so keep the source.
-        if (plain) line.Mark(b, e, Hidden, line.ShowsAny());
-        else line.Fill(b, e, Dim);
-        return stateOf(plain ? IsRule : 0);
+
+    // No line is drawn for a horizontal rule inside a quote or list, so keep the source.
+    Result HorizontalRule() {
+        if (!marks::IsHorizontalRule(s_.substr(b_))) return {};
+        if (IsPlain()) line_.Mark(b_, e_, Hidden, line_.ShowsAny());
+        else line_.Fill(b_, e_, Dim);
+        return StateOf(IsPlain() ? IsRule : 0);
     }
+
+    // The header of a table, if the line below it is the delimiter row.
     // Text of a quote or list item without its mark or indentation cannot start a table.
-    const bool lazy = paragraph && !item && (quotes < quotesAbove || (quotes == quotesAbove && outside()));
-    if (!next.empty() && !lazy && quotes <= QuoteMax && columnInQuote <= TableColumnMax && IsTableRow(next, list, quotes, columnInQuote)) {
+    Result TableStart() {
+        const bool lazy = paragraph_ && !item_ && (quotes_ < quotesAbove_ || (quotes_ == quotesAbove_ && IsOutside()));
+        if (next_.empty() || lazy || quotes_ > QuoteMax || columnInQuote_ > TableColumnMax || !IsTableRow(next_, list_, quotes_, columnInQuote_)) return {};
         std::vector<table::Align> aligns;
-        const Pos below = quotes ? InsideQuotes(next, list, quotes) : 0;
-        if (table::IsRow(rest) && table::ParseDelimiter(next.substr(below), aligns) && table::Split(rest).size() == aligns.size()) {
-            table::StyleTable(line, s, b, e);
-            return stateOf(InTable | TableHeader | columnInQuote << TableColumnShift);
-        }
+        const auto rest = s_.substr(b_);
+        const Pos below = quotes_ ? InsideQuotes(next_, list_, quotes_) : 0;
+        if (!table::IsRow(rest) || !table::ParseDelimiter(next_.substr(below), aligns) || table::Split(rest).size() != aligns.size()) return {};
+        table::StyleTable(line_, s_, b_, e_);
+        return StateOf(InTable | TableHeader | columnInQuote_ << TableColumnShift);
     }
-    return textFrom(b);
-}
+
+    bool IsPlain() const { return !quotes_ && !item_; }
+
+    std::string_view full_, s_, next_;  // the line, the line without its line ending, and the line below
+    int number_, prev_;                 // prev: the state of the line above
+    bool canUnderline_;
+    const References& references_;
+    Body& body_;
+    link::Links* links_;
+    text::Line line_;
+    Quote quote_;
+
+    Pos b_ = 0, e_ = 0;                 // what is not styled yet
+    int indent_ = 0;                    // of the line, in columns
+    int list_ = 0, listAbove_ = 0;      // column where the text of the current list item starts, or 0
+    int quotes_ = 0, quotesAbove_ = 0;  // how many quotes the line and the line above are in
+    bool inItem_ = false;               // whether it is indented as far as the text of the list item above
+    bool paragraph_ = false;            // whether the paragraph above can go on
+    bool item_ = false;                 // whether the line has the mark of a list item or footnote
+    Pos inside_ = 0;                    // position after the last quote mark
+    int columnInQuote_ = 0;             // where the text of the list item after it starts
+};
 
 }  // namespace
 
 int StyleBlock(std::string_view full, int lineNumber, int prevState, Reveal reveal, std::string& styles, std::string_view next,
                const References& references, Body& body, bool canUnderline, link::Links* links) {
-    Quote quote;
-    const int state = StyleInQuote(full, lineNumber, prevState, reveal, styles, next, references, body, canUnderline, links, quote);
+    Styler styler(full, lineNumber, prevState, reveal, styles, next, references, body, canUnderline, links);
+    const int state = styler.Style();
+    const Quote& quote = styler.OuterQuote();
     // Text without a mark can go on with the paragraph in the quote.
-    const bool lazy = quote.bar == npos && body.text && (state >> QuoteShift & QuoteMax) && (state >> LineCountShift & LineCountMax);
+    const bool lazy = quote.bar == npos && body.text && (state >> QuoteShift & QuoteMax) && LineInParagraph(state);
     const int list = std::min(state >> ListShift & ListMax, prevState >> ListShift & ListMax);
     const bool outermost = quote.bar != npos && full.find_first_not_of(" \t") == quote.bar && (!list || Column(full, quote.bar) < list);
     int kind = NoQuote;

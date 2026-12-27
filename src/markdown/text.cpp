@@ -145,6 +145,12 @@ struct Line::Run {
     char c = 0;
     bool open = false, close = false;
     int prev = -1, next = -1;
+
+    // Whether this run can open what the other one closes
+    bool Matches(const Run& closer) const {
+        if (c != closer.c || !open) return false;
+        return !((close || closer.open) && (total + closer.total) % 3 == 0 && (total % 3 != 0 || closer.total % 3 != 0));
+    }
 };
 
 enum EmphasisKind { StrongKind, WeakKind, StrikeKind };
@@ -170,12 +176,8 @@ template <class Matched> void Line::Emphasis(std::vector<Run>& runs, int rawMark
             continue;
         }
         int& stop = bottom[(closer.c == '*' ? 0 : closer.c == '_' ? 6 : 12) + (closer.open ? 3 : 0) + static_cast<int>(closer.total % 3)];
-        const auto matches = [&](const Run& o) {
-            if (o.c != closer.c || !o.open) return false;
-            return !((o.close || closer.open) && (o.total + closer.total) % 3 == 0 && (o.total % 3 != 0 || closer.total % 3 != 0));
-        };
         int o = closer.prev;
-        while (o > stop && !matches(runs[static_cast<size_t>(o)])) o = runs[static_cast<size_t>(o)].prev;
+        while (o > stop && !runs[static_cast<size_t>(o)].Matches(closer)) o = runs[static_cast<size_t>(o)].prev;
         if (o <= stop || o < 0) {
             stop = closer.prev;
             const int next = closer.next;
@@ -241,236 +243,298 @@ const Footnote* Line::FootnoteAt(Pos p, Pos close) const {
     return found == references_.footnotes.end() ? nullptr : &found->second;
 }
 
-bool Line::Inline(Pos b, Pos e, int fixed) {
-    const int rawMark = fixed >= 0 ? fixed : Dim;
-    const auto inner = [&](int style) { return fixed >= 0 ? fixed : style; };
-    if (b >= e) return false;
-    Fill(b, e, inner(Text));
+// Styles the inline syntax from b to e. Each kind of mark has a function that styles what starts at p and returns where to go on.
+class Line::Inliner {
+public:
+    Inliner(Line& line, Pos b, Pos e, int fixed) : line_(line), s_(line.s_), b_(b), e_(e), fixed_(fixed), rawMark_(fixed >= 0 ? fixed : Dim), done_(e - b) {}
 
+    // Returns whether there is something that GitHub does not allow in math.
+    bool Style() {
+        line_.Fill(b_, e_, Inner(Text));
+        for (Pos p = b_; p < e_;) p = At(p);
+        StyleEmphasis();
+        if (fixed_ < 0) StyleAddresses();
+        ReplaceTexts();
+        return other_;
+    }
+
+private:
     struct Bracket {
         Pos at, text;  // the '[' or '![', and the position after it
         size_t runs;   // number of runs before it
         bool active;
     };
-    bool other = false;  // whether there is something that GitHub does not allow in math
-    std::vector<Bracket> brackets;
-    std::vector<Run> runs;
-    std::vector<Pos> addresses;  // what may be a web address (after a '[' that may not be a link, or before a closing '_') or the '@' of an email address
-    struct Reference {
+    // Something shown as other text: a character reference, or the label of a footnote
+    struct Replaced {
         Pos at, end;
         std::string glyph;
     };
-    std::vector<Reference> entities;
-    // They are shown as other text, as are the labels of footnotes. The text around a character reference has its style only after everything else is styled.
-    const auto replaceEntities = [&] {
-        for (const Reference& x : entities) {
-            const int style = entity::EntityStyle(static_cast<unsigned char>(out_[x.at]), x.glyph);
-            if (!style) continue;
-            Fill(x.at, x.at + 1, style);
-            Fill(x.at + 1, x.end, Hidden);
-        }
-    };
-    std::vector<std::string_view> unclosed;  // closing marks of comments and the like known not to follow
-    std::vector<char> done(e - b);  // bytes that emphasis does not restyle
-    const auto finish = [&](Pos from, Pos to) { std::fill(done.begin() + static_cast<ptrdiff_t>(from - b), done.begin() + static_cast<ptrdiff_t>(to - b), '\1'); };
-    Pos unclosedCode = 0;  // length of a run of '`' known to have no closing run
-    for (Pos p = b; p < e;) {
-        const char c = s_[p];
-        if (c == '\\' && p + 1 < e && (IsPunct(s_[p + 1]) || s_[p + 1] == '\n')) {
-            Mark(p, p + 1, Hidden, Shows(p, s_[p + 1] == '\n' ? p + 1 : p + 2), rawMark);
-            finish(p, p + 1);
-            p += 2;
-        } else if (c == '`') {
-            const Pos n = RunLength(p, e);
-            const Pos end = n == unclosedCode ? npos : CodeEnd(p, e);
-            if (end == npos) {
-                unclosedCode = n;
-                p += n;
-                continue;
-            }
-            Pos from = p + n, to = end - n;
-            const auto code = s_.substr(from, to - from);
-            const bool padded = code.size() > 2 && IsWhite(code.front()) && IsWhite(code.back()) && code.front() != '\t' &&
-                                code.back() != '\t' && code.find_first_not_of(" \n") != npos;
-            if (padded) ++from, --to;
-            const bool shown = Shows(p, end);
-            Mark(p, from, Hidden, shown, rawMark);
-            Fill(from, to, inner(InlineCode));
-            Mark(to, end, Hidden, shown, rawMark);
-            finish(p, end);
-            other = true;
-            p = end;
-        } else if (c == '<') {
-            if (const Pos link = AutolinkEnd(s_, p, e); link != npos) {
-                const bool shown = Shows(p, link);
-                Mark(p, p + 1, Hidden, shown, rawMark);
-                Fill(p + 1, link - 1, inner(Link));
-                Mark(link - 1, link, Hidden, shown, rawMark);
-                finish(p, link);
-                const auto address = s_.substr(p + 1, link - p - 2);
-                AddLink(p, link, address, address.find(':') == npos ? "mailto:" : "");
-                other = true;
-                p = link;
-            } else {
-                Pos tag = npos;
-                const auto closer = html::Closer(s_.substr(p, e - p));
-                if (closer.empty()) {
-                    tag = html::TagEnd(s_.substr(0, e), p);
-                } else if (std::find(unclosed.begin(), unclosed.end(), closer) == unclosed.end()) {
-                    tag = s_.substr(0, e).find(closer, p + 2);
-                    if (tag == npos) unclosed.push_back(closer);
-                    else tag += closer.size();
-                }
-                if (tag == npos) {
-                    ++p;
-                    continue;
-                }
-                Fill(p, tag, inner(Dim));
-                finish(p, tag);
-                other |= s_[p + 1] == '/';
-                p = tag;
-            }
-        } else if (c == '&') {
-            std::string glyph;
-            const Pos end = entity::EntityEnd(s_, p, e, references_.unicode, glyph);
-            if (end == npos || Shows(p, end)) {
-                ++p;
-                continue;
-            }
-            entities.push_back({p, end, std::move(glyph)});
-            p = end;
-        } else if (c == '@') {
-            addresses.push_back(p++);
-        } else if (c == '[' || (c == '!' && p + 1 < e && s_[p + 1] == '[')) {
-            const Pos text = p + (c == '!' ? 2 : 1);
-            brackets.push_back({p, text, runs.size(), true});
-            p = text;
-        } else if (c == ']' && !brackets.empty()) {
-            const Bracket open = brackets.back();
-            brackets.pop_back();
-            std::string_view address;
-            const Pos end = open.active ? LinkEnd(open.text, p, e, address) : npos;
-            if (const Pos at = open.text - 1; end == npos && open.active)
-                if (const Footnote* note = FootnoteAt(at, p)) {
-                    runs.resize(open.runs);  // there is no emphasis in a label
-                    const std::string number = std::to_string(note->number);
-                    Fill(at, p + 1, inner(Link));
-                    if (Shows(at, p + 1)) {
-                        Fill(at, at + 2, rawMark);
-                        Fill(p, p + 1, rawMark);
-                    } else if (s_.substr(at + 2, p - at - 2) == number) {
-                        Fill(at + 1, at + 2, Hidden);
-                    } else if (note->number) {
-                        entities.push_back({at, p + 1, "[" + number + "]"});
-                    }
-                    finish(at, p + 1);
-                    if (links_) links_->push_back({at, p + 1, std::string(s_.substr(at + 2, p - at - 2)), link::LinkSpan::FootnoteReference});
-                    other = true;
-                }
-            if (end == npos) {
-                ++p;
-                continue;
-            }
-            const bool image = s_[open.at] == '!';
-            // Emphasis inside a link is separate from emphasis outside.
-            std::vector<Run> inside(runs.begin() + static_cast<ptrdiff_t>(open.runs), runs.end());
-            runs.resize(open.runs);
-            Emphasis(inside, rawMark, [](Pos, Pos, Pos, Pos, int) {});
-            for (Pos q = open.text; q < p; ++q) {
-                const int style = static_cast<unsigned char>(out_[q]);
-                Fill(q, q + 1, style == Hidden || style == LinkIcon || style == ImageIcon ? Hidden : inner(Link));
-            }
-            const bool shown = Shows(open.at, end);
-            Mark(open.at, open.text, image && fixed < 0 ? ImageIcon : Hidden, shown, rawMark);
-            // Put the icon only on the single ']'. It would be drawn several times if Notepad++'s URL marking split the range.
-            Mark(p, p + 1, image || fixed >= 0 ? Hidden : LinkIcon, shown, rawMark);
-            Mark(p + 1, end, Hidden, shown, rawMark);
-            finish(open.at, end);
-            AddLink(open.at, end, address);
-            other |= !image;
-            // A link cannot contain another link; the inner one wins.
-            for (auto it = brackets.rbegin(); !image && it != brackets.rend(); ++it) {
-                if (s_[it->at] == '!') continue;
-                if (!it->active) break;
-                it->active = false;
-            }
-            p = end;
-        } else if (c == '*' || c == '_' || c == '~') {
-            const Pos n = RunLength(p, e);
-            // Like GitHub, look past any '~' next to the run.
-            Pos from = p, to = p + n;
-            while (from > b && s_[from - 1] == '~') --from;
-            while (to < e && s_[to] == '~') ++to;
-            const Kind before = KindBefore(s_, b, from), after = KindAt(s_.substr(to, e - to));
-            using enum Kind;
-            const bool left = after != Space && (after != Punct || before != Other);
-            const bool right = before != Space && (before != Punct || after != Other);
-            Run run{p, n, n, c, left, right};
-            if (c == '_') {
-                run.open = left && (!right || before == Punct);
-                run.close = right && (!left || after == Punct);
-            }
-            if ((run.open || run.close) && (c != '~' || n <= 2)) runs.push_back(run);
-            p += n;
-        } else if (c == 'h' || c == 'w') {
-            const Pos end = UrlEnd(s_, b, p, e);
-            const bool later = end != npos ? !brackets.empty() : s_.substr(p, 4) == "http" || s_.substr(p, 4) == "www.";
-            if (later) addresses.push_back(p);
-            if (end == npos || !brackets.empty()) {
-                ++p;
-                continue;
-            }
-            Fill(p, end, inner(Link));
-            finish(p, end);
-            AddLink(p, end, s_.substr(p, end - p), c == 'w' ? "http://" : "");
-            other = true;
-            p = end;
-        } else {
-            ++p;
+
+    int Inner(int style) const { return fixed_ >= 0 ? fixed_ : style; }
+    // Emphasis does not restyle these bytes.
+    void Finish(Pos from, Pos to) {
+        std::fill(done_.begin() + static_cast<ptrdiff_t>(from - b_), done_.begin() + static_cast<ptrdiff_t>(to - b_), '\1');
+    }
+    bool IsDone(Pos p) const { return done_[p - b_] != 0; }
+
+    Pos At(Pos p) {
+        switch (const char c = s_[p]) {
+        case '\\': return Escape(p);
+        case '`': return CodeSpan(p);
+        case '<': return Angle(p);
+        case '&': return CharacterReference(p);
+        case '@': addresses_.push_back(p); return p + 1;
+        case '!':
+        case '[': return OpenBracket(p);
+        case ']': return CloseBracket(p);
+        case '*':
+        case '_':
+        case '~': return EmphasisMark(p);
+        case 'h':
+        case 'w': return WebAddress(p, c == 'w' ? "http://" : "");
+        default: return p + 1;
         }
     }
 
-    // How many pairs of each kind start or end at each byte
-    std::vector<int> change[3];
-    for (auto& v : change) v.assign(runs.empty() ? 0 : e - b + 1, 0);
-    Emphasis(runs, rawMark, [&](Pos open, Pos begin, Pos end, Pos close, int kind) {
-        finish(open, begin);
-        finish(end, close);
-        ++change[kind][begin - b];
-        --change[kind][end - b];
-    });
-    if (fixed >= 0) {
-        replaceEntities();
-        return other;
+    Pos Escape(Pos p) {
+        if (p + 1 >= e_ || !(IsPunct(s_[p + 1]) || s_[p + 1] == '\n')) return p + 1;
+        line_.Mark(p, p + 1, Hidden, line_.Shows(p, s_[p + 1] == '\n' ? p + 1 : p + 2), rawMark_);
+        Finish(p, p + 1);
+        return p + 2;
     }
-    int open[3] = {};
-    for (Pos p = b; !runs.empty() && p < e; ++p) {
-        for (int k = 0; k < 3; ++k) open[k] += change[k][p - b];
-        if (done[p - b]) continue;
-        const int style = open[StrikeKind] ? Strike : open[StrongKind] ? (open[WeakKind] ? BoldItalic : Bold) : open[WeakKind] ? Italic : Text;
-        Fill(p, p + 1, style);
-    }
-    Pos last = b;
-    for (const Pos p : addresses) {
-        if (p < last || done[p - b]) continue;
-        Pos begin = p, end = p;
-        while (end < e && !done[end - b]) ++end;
-        if (s_[p] == '@') {
-            while (begin > last && !done[begin - 1 - b]) --begin;
-            end = EmailEnd(s_, begin, p, end, begin);
-        } else {
-            end = UrlEnd(s_, b, p, end);
+
+    Pos CodeSpan(Pos p) {
+        const Pos n = line_.RunLength(p, e_), end = n == unclosedCode_ ? npos : line_.CodeEnd(p, e_);
+        if (end == npos) {
+            unclosedCode_ = n;
+            return p + n;
         }
-        if (end == npos) continue;
-        Fill(begin, end, Link);
-        const auto address = s_.substr(begin, end - begin);
-        AddLink(begin, end, address, s_[p] == 'w' ? "http://" : s_[p] == '@' && address.find(':') == npos ? "mailto:" : "");
-        other = true;
-        last = end;
+        Pos from = p + n, to = end - n;
+        const auto code = s_.substr(from, to - from);
+        const bool padded = code.size() > 2 && IsWhite(code.front()) && IsWhite(code.back()) && code.front() != '\t' &&
+                            code.back() != '\t' && code.find_first_not_of(" \n") != npos;
+        if (padded) ++from, --to;
+        const bool shown = line_.Shows(p, end);
+        line_.Mark(p, from, Hidden, shown, rawMark_);
+        line_.Fill(from, to, Inner(InlineCode));
+        line_.Mark(to, end, Hidden, shown, rawMark_);
+        Finish(p, end);
+        other_ = true;
+        return end;
     }
-    replaceEntities();
-    return other;
-}
+
+    // An autolink or an HTML tag
+    Pos Angle(Pos p) {
+        if (const Pos end = AutolinkEnd(s_, p, e_); end != npos) {
+            const bool shown = line_.Shows(p, end);
+            line_.Mark(p, p + 1, Hidden, shown, rawMark_);
+            line_.Fill(p + 1, end - 1, Inner(Link));
+            line_.Mark(end - 1, end, Hidden, shown, rawMark_);
+            Finish(p, end);
+            const auto address = s_.substr(p + 1, end - p - 2);
+            line_.AddLink(p, end, address, address.find(':') == npos ? "mailto:" : "");
+            other_ = true;
+            return end;
+        }
+        const Pos end = TagEnd(p);
+        if (end == npos) return p + 1;
+        line_.Fill(p, end, Inner(Dim));
+        Finish(p, end);
+        other_ |= s_[p + 1] == '/';
+        return end;
+    }
+
+    // End of the tag, comment or the like at p, or npos
+    Pos TagEnd(Pos p) {
+        const auto closer = html::Closer(s_.substr(p, e_ - p));
+        if (closer.empty()) return html::TagEnd(s_.substr(0, e_), p);
+        if (std::find(unclosed_.begin(), unclosed_.end(), closer) != unclosed_.end()) return npos;
+        const Pos end = s_.substr(0, e_).find(closer, p + 2);
+        if (end != npos) return end + closer.size();
+        unclosed_.push_back(closer);
+        return npos;
+    }
+
+    Pos CharacterReference(Pos p) {
+        std::string glyph;
+        const Pos end = entity::EntityEnd(s_, p, e_, line_.references_.unicode, glyph);
+        if (end == npos || line_.Shows(p, end)) return p + 1;
+        replaced_.push_back({p, end, std::move(glyph)});
+        return end;
+    }
+
+    // The start of a link, image or footnote
+    Pos OpenBracket(Pos p) {
+        if (s_[p] == '!' && (p + 1 >= e_ || s_[p + 1] != '[')) return p + 1;
+        const Pos text = p + (s_[p] == '!' ? 2 : 1);
+        brackets_.push_back({p, text, runs_.size(), true});
+        return text;
+    }
+
+    Pos CloseBracket(Pos p) {
+        if (brackets_.empty()) return p + 1;
+        const Bracket open = brackets_.back();
+        brackets_.pop_back();
+        if (!open.active) return p + 1;
+        std::string_view address;
+        if (const Pos end = line_.LinkEnd(open.text, p, e_, address); end != npos) {
+            StyleLink(open, p, end, address);
+            return end;
+        }
+        if (const Footnote* note = line_.FootnoteAt(open.text - 1, p)) {
+            runs_.resize(open.runs);  // there is no emphasis in a label
+            StyleFootnote(open.text - 1, p, note->number);
+        }
+        return p + 1;
+    }
+
+    // A link or image whose text ends with the ']' at close
+    void StyleLink(const Bracket& open, Pos close, Pos end, std::string_view address) {
+        const bool image = s_[open.at] == '!';
+        // Emphasis inside a link is separate from emphasis outside.
+        std::vector<Line::Run> inside(runs_.begin() + static_cast<ptrdiff_t>(open.runs), runs_.end());
+        runs_.resize(open.runs);
+        line_.Emphasis(inside, rawMark_, [](Pos, Pos, Pos, Pos, int) {});
+        for (Pos q = open.text; q < close; ++q) {
+            const int style = static_cast<unsigned char>(line_.out_[q]);
+            line_.Fill(q, q + 1, style == Hidden || style == LinkIcon || style == ImageIcon ? Hidden : Inner(Link));
+        }
+        const bool shown = line_.Shows(open.at, end);
+        line_.Mark(open.at, open.text, image && fixed_ < 0 ? ImageIcon : Hidden, shown, rawMark_);
+        // Put the icon only on the single ']'. It would be drawn several times if Notepad++'s URL marking split the range.
+        line_.Mark(close, close + 1, image || fixed_ >= 0 ? Hidden : LinkIcon, shown, rawMark_);
+        line_.Mark(close + 1, end, Hidden, shown, rawMark_);
+        Finish(open.at, end);
+        line_.AddLink(open.at, end, address);
+        if (image) return;
+        other_ = true;
+        // A link cannot contain another link; the inner one wins.
+        for (auto it = brackets_.rbegin(); it != brackets_.rend(); ++it) {
+            if (s_[it->at] == '!') continue;
+            if (!it->active) break;
+            it->active = false;
+        }
+    }
+
+    // A footnote from the '[' at at to the ']' at close, shown as its number
+    void StyleFootnote(Pos at, Pos close, int number) {
+        const auto label = s_.substr(at + 2, close - at - 2);
+        const std::string shown = std::to_string(number);
+        line_.Fill(at, close + 1, Inner(Link));
+        if (line_.Shows(at, close + 1)) {
+            line_.Fill(at, at + 2, rawMark_);
+            line_.Fill(close, close + 1, rawMark_);
+        } else if (label == shown) {
+            line_.Fill(at + 1, at + 2, Hidden);
+        } else if (number) {
+            replaced_.push_back({at, close + 1, "[" + shown + "]"});
+        }
+        Finish(at, close + 1);
+        if (line_.links_) line_.links_->push_back({at, close + 1, std::string(label), link::LinkSpan::FootnoteReference});
+        other_ = true;
+    }
+
+    Pos EmphasisMark(Pos p) {
+        const char c = s_[p];
+        const Pos n = line_.RunLength(p, e_);
+        // Like GitHub, look past any '~' next to the run.
+        Pos from = p, to = p + n;
+        while (from > b_ && s_[from - 1] == '~') --from;
+        while (to < e_ && s_[to] == '~') ++to;
+        const Kind before = KindBefore(s_, b_, from), after = KindAt(s_.substr(to, e_ - to));
+        using enum Kind;
+        const bool left = after != Space && (after != Punct || before != Other);
+        const bool right = before != Space && (before != Punct || after != Other);
+        Line::Run run{p, n, n, c, left, right};
+        if (c == '_') {
+            run.open = left && (!right || before == Punct);
+            run.close = right && (!left || after == Punct);
+        }
+        if ((run.open || run.close) && (c != '~' || n <= 2)) runs_.push_back(run);
+        return p + n;
+    }
+
+    // An address written without marks. scheme: what it lacks if it starts with www.
+    Pos WebAddress(Pos p, const char* scheme) {
+        const Pos end = UrlEnd(s_, b_, p, e_);
+        const bool later = end != npos ? !brackets_.empty() : s_.substr(p, 4) == "http" || s_.substr(p, 4) == "www.";
+        if (later) addresses_.push_back(p);
+        if (end == npos || !brackets_.empty()) return p + 1;
+        line_.Fill(p, end, Inner(Link));
+        Finish(p, end);
+        line_.AddLink(p, end, s_.substr(p, end - p), scheme);
+        other_ = true;
+        return end;
+    }
+
+    // Styles the text between the marks of emphasis that belong together.
+    void StyleEmphasis() {
+        if (runs_.empty()) return;
+        std::vector<int> change[3];  // how many pairs of each kind start or end at each byte
+        for (auto& v : change) v.assign(e_ - b_ + 1, 0);
+        line_.Emphasis(runs_, rawMark_, [&](Pos open, Pos begin, Pos end, Pos close, int kind) {
+            Finish(open, begin);
+            Finish(end, close);
+            ++change[kind][begin - b_];
+            --change[kind][end - b_];
+        });
+        if (fixed_ >= 0) return;
+        int open[3] = {};
+        for (Pos p = b_; p < e_; ++p) {
+            for (int k = 0; k < 3; ++k) open[k] += change[k][p - b_];
+            if (IsDone(p)) continue;
+            line_.Fill(p, p + 1, open[StrikeKind] ? Strike : open[StrongKind] ? (open[WeakKind] ? BoldItalic : Bold) : open[WeakKind] ? Italic : Text);
+        }
+    }
+
+    // Styles the web and email addresses that could be told only when the brackets and emphasis around them were known.
+    void StyleAddresses() {
+        Pos last = b_;
+        for (const Pos p : addresses_) {
+            if (p < last || IsDone(p)) continue;
+            Pos begin = p, end = p;
+            while (end < e_ && !IsDone(end)) ++end;
+            if (s_[p] == '@') {
+                while (begin > last && !IsDone(begin - 1)) --begin;
+                end = EmailEnd(s_, begin, p, end, begin);
+            } else {
+                end = UrlEnd(s_, b_, p, end);
+            }
+            if (end == npos) continue;
+            line_.Fill(begin, end, Link);
+            const auto address = s_.substr(begin, end - begin);
+            line_.AddLink(begin, end, address, s_[p] == 'w' ? "http://" : s_[p] == '@' && address.find(':') == npos ? "mailto:" : "");
+            other_ = true;
+            last = end;
+        }
+    }
+
+    // The text around a character reference has its style only after everything else is styled.
+    void ReplaceTexts() {
+        for (const Replaced& x : replaced_) {
+            const int style = entity::EntityStyle(static_cast<unsigned char>(line_.out_[x.at]), x.glyph);
+            if (!style) continue;
+            line_.Fill(x.at, x.at + 1, style);
+            line_.Fill(x.at + 1, x.end, Hidden);
+        }
+    }
+
+    Line& line_;
+    std::string_view s_;
+    Pos b_, e_;
+    int fixed_, rawMark_;
+    bool other_ = false;
+    std::vector<char> done_;
+    std::vector<Bracket> brackets_;
+    std::vector<Line::Run> runs_;
+    // What may be a web address (after a '[' that may not be a link, or before a closing '_') or the '@' of an email address
+    std::vector<Pos> addresses_;
+    std::vector<Replaced> replaced_;
+    std::vector<std::string_view> unclosed_;  // closing marks of comments and the like known not to follow
+    Pos unclosedCode_ = 0;                    // length of a run of '`' known to have no closing run
+};
+
+bool Line::Inline(Pos b, Pos e, int fixed) { return b < e && Inliner(*this, b, e, fixed).Style(); }
 
 void StyleInline(std::string_view text, std::string& styles, const References& references, bool source) {
     styles.assign(text.size(), static_cast<char>(Text));

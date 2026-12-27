@@ -60,6 +60,15 @@ const Overlay::Table* Overlay::Find(Sci_Position line) {
     return &(tables_[t.first] = std::move(t));
 }
 
+// The cells of a row, with their positions in the whole line
+std::vector<markdown::table::Cell> Overlay::CellsIn(const std::string& text, Sci_Position line) const {
+    const size_t begin = markdown::table::TableBegin(text, State(line));
+    auto cells = markdown::table::Split(std::string_view(text).substr(begin));
+    for (auto& cell : cells)
+        for (size_t* p : {&cell.rawBegin, &cell.rawEnd, &cell.begin, &cell.end}) *p += begin;
+    return cells;
+}
+
 void Overlay::Measure(Table& t) {
     // As in GFM, the header decides the number of columns: missing cells are empty and extra cells are not shown.
     const size_t columns = t.aligns.size();
@@ -67,10 +76,8 @@ void Overlay::Measure(Table& t) {
         Row row;
         if (l != t.first + 1) {
             const std::string text = editor_.LineText(l);
-            const size_t begin = markdown::table::TableBegin(text, State(l));
-            for (markdown::table::Cell cell : markdown::table::Split(std::string_view(text).substr(begin))) {
+            for (const markdown::table::Cell& cell : CellsIn(text, l)) {
                 if (row.size() == columns) break;
-                for (size_t* p : {&cell.rawBegin, &cell.rawEnd, &cell.begin, &cell.end}) *p += begin;
                 row.push_back(BuildCell(text, cell, l == t.first, false));
             }
         }
@@ -285,78 +292,80 @@ bool Overlay::HitTable(POINT pt, Sci_Position& pos, Sci_Position& on) {
 
 // The '|' between cells are not visible, so the arrow keys move from cell to cell, and nothing deletes one unseen.
 bool Overlay::OnTableKey(WPARAM key) {
-    if ((key != VK_LEFT && key != VK_RIGHT && key != VK_UP && key != VK_DOWN && key != VK_BACK && key != VK_DELETE) || editor_(SCI_AUTOCACTIVE) ||
+    const bool vertical = key == VK_UP || key == VK_DOWN;
+    if ((!vertical && key != VK_LEFT && key != VK_RIGHT && key != VK_BACK && key != VK_DELETE) || editor_(SCI_AUTOCACTIVE) ||
         editor_(SCI_GETSELECTIONS) != 1 || !editor_(SCI_GETSELECTIONEMPTY) || !Prepare())
         return false;
     const Sci_Position caret = editor_(SCI_GETCURRENTPOS), line = editor_(SCI_LINEFROMPOSITION, static_cast<uptr_t>(caret));
-    const Sci_Position start = editor_(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line));
     const Table* t = Find(line);
     if (!t) return false;
-    const auto at = static_cast<size_t>(caret - start);
-    if (line == t->first + 1) {  // up and down stay in the column
-        const Sci_Position target = line + (key == VK_UP ? -1 : 1);
-        if ((key != VK_UP && key != VK_DOWN) || target > t->last || !editor_(SCI_GETLINEVISIBLE, static_cast<uptr_t>(target))) return false;
-        const std::string delimiter = editor_.LineText(line);
-        const size_t begin = markdown::table::TableBegin(delimiter, State(line));
-        const auto marks = markdown::table::Split(std::string_view(delimiter).substr(begin));
-        const auto mark = std::find_if(marks.begin(), marks.end(), [&](const markdown::table::Cell& cell) { return at <= begin + cell.rawEnd; });
-        const Row& cells = t->rows[static_cast<size_t>(target - t->first)];
+    const auto at = static_cast<size_t>(caret - editor_(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line)));
+    if (vertical) return MoveToRow(*t, line, line + (key == VK_UP ? -1 : 1), at);
+    return line != t->first + 1 && MoveToCell(*t, line, at, key);
+}
+
+bool Overlay::GoTo(Sci_Position pos) const {
+    editor_(SCI_GOTOPOS, static_cast<uptr_t>(pos));
+    editor_(SCI_CHOOSECARETX);
+    return true;
+}
+
+// Up and down stay in the column. at: where the caret is in its line
+bool Overlay::MoveToRow(const Table& t, Sci_Position line, Sci_Position target, size_t at) {
+    if (target < t.first || target > t.last || !editor_(SCI_GETLINEVISIBLE, static_cast<uptr_t>(target))) return false;
+    const Sci_Position there = editor_(SCI_POSITIONFROMLINE, static_cast<uptr_t>(target)), delimiter = t.first + 1;
+    const Row& others = t.rows[static_cast<size_t>(target - t.first)];
+    if (line == delimiter) {  // it is shown as source
+        const auto marks = CellsIn(editor_.LineText(line), line);
+        const auto mark = std::find_if(marks.begin(), marks.end(), [&](const markdown::table::Cell& cell) { return at <= cell.rawEnd; });
         const auto c = static_cast<size_t>(mark - marks.begin());
-        if (c >= cells.size()) return false;
-        editor_(SCI_GOTOPOS, static_cast<uptr_t>(editor_(SCI_POSITIONFROMLINE, static_cast<uptr_t>(target)) + static_cast<Sci_Position>(Home(cells[c].source))));
-        editor_(SCI_CHOOSECARETX);
-        return true;
+        return c < others.size() && GoTo(there + static_cast<Sci_Position>(Home(others[c].source)));
     }
-    const int column = CellAt(*t, line, at, at);
-    const Row& cells = t->rows[static_cast<size_t>(line - t->first)];
+    const int column = CellAt(t, line, at, at);
+    if (column < 0) return false;
+    const auto c = static_cast<size_t>(column);
+    if (target == delimiter) {
+        const auto marks = CellsIn(editor_.LineText(target), target);
+        return c < marks.size() && GoTo(there + static_cast<Sci_Position>(marks[c].begin));
+    }
+    if (c >= others.size()) return GoTo(editor_(SCI_GETLINEENDPOSITION, static_cast<uptr_t>(target)));
+    const CellText& other = others[c];
+    if (!other.layout) return GoTo(there + static_cast<Sci_Position>(Home(other.source)));
+    // Several keys can come before the next paint, so find out again where the caret is.
+    edited_ = {};
+    FindEdited(t);
+    LayoutCaret(edited_.text, Place(MakeRow(t, line), c, edited_.text), at);
+    const DrawnRow row = MakeRow(t, target);
+    Sci_Position on = -1;
+    return GoTo(there + PositionAt(other, Place(row, c, other), {static_cast<LONG>(caret_->left), (row.top + row.bottom) / 2}, on));
+}
+
+// The other keys, at the edge of a cell or beside the cells
+bool Overlay::MoveToCell(const Table& t, Sci_Position line, size_t at, WPARAM key) const {
+    const int column = CellAt(t, line, at, at);
+    const Row& cells = t.rows[static_cast<size_t>(line - t.first)];
     if (column == kElsewhere || cells.empty()) return false;
+    const Sci_Position start = editor_(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line));
     const std::string text = editor_.LineText(line);
-    const auto blank = [&](size_t from, size_t to) { return text.find_first_not_of(" \t", from) >= to; };
-    const auto goTo = [&](Sci_Position pos) {
-        editor_(SCI_GOTOPOS, static_cast<uptr_t>(pos));
-        editor_(SCI_CHOOSECARETX);
-        return true;
-    };
-    if (key == VK_UP || key == VK_DOWN) {
-        const Sci_Position target = line + (key == VK_UP ? -1 : 1);
-        if (column < 0 || target < t->first || target > t->last || !editor_(SCI_GETLINEVISIBLE, static_cast<uptr_t>(target))) return false;
-        const Sci_Position there = editor_(SCI_POSITIONFROMLINE, static_cast<uptr_t>(target));
-        const auto c = static_cast<size_t>(column);
-        if (target == t->first + 1) {  // the delimiter row is shown as source
-            const std::string delimiter = editor_.LineText(target);
-            const size_t begin = markdown::table::TableBegin(delimiter, State(target));
-            const auto marks = markdown::table::Split(std::string_view(delimiter).substr(begin));
-            return c < marks.size() && goTo(there + static_cast<Sci_Position>(begin + marks[c].begin));
-        }
-        const Row& others = t->rows[static_cast<size_t>(target - t->first)];
-        if (c >= others.size()) return goTo(editor_(SCI_GETLINEENDPOSITION, static_cast<uptr_t>(target)));
-        const CellText& other = others[c];
-        if (!other.layout) return goTo(there + static_cast<Sci_Position>(Home(other.source)));
-        // Several keys can come before the next paint, so find out again where the caret is.
-        edited_ = {};
-        FindEdited(*t);
-        LayoutCaret(edited_.text, Place(MakeRow(*t, line), c, edited_.text), at);
-        const DrawnRow row = MakeRow(*t, target);
-        Sci_Position on = -1;
-        return goTo(there + PositionAt(other, Place(row, c, other), {static_cast<LONG>(caret_->left), (row.top + row.bottom) / 2}, on));
-    }
+    const size_t begin = markdown::table::TableBegin(text, State(line));
     if (column < 0) {
-        if (key == VK_LEFT && column == kAfter) return goTo(start + static_cast<Sci_Position>(End(cells.back().source)));
-        if (key == VK_RIGHT && column == kBefore && at >= markdown::table::TableBegin(text, State(line))) return goTo(start + static_cast<Sci_Position>(Home(cells[0].source)));
+        if (key == VK_LEFT && column == kAfter) return GoTo(start + static_cast<Sci_Position>(End(cells.back().source)));
+        if (key == VK_RIGHT && column == kBefore && at >= begin) return GoTo(start + static_cast<Sci_Position>(Home(cells[0].source)));
         return false;
     }
+    const auto blank = [&](size_t from, size_t to) { return text.find_first_not_of(" \t", from) >= to; };
     const auto c = static_cast<size_t>(column);
     const markdown::table::Cell& cell = cells[c].source;
     if ((key == VK_LEFT || key == VK_BACK) && blank(cell.rawBegin, at)) {
-        if (cell.rawBegin == 0 || (cell.rawBegin <= markdown::table::TableBegin(text, State(line)))) return false;  // no '|' before it
+        if (cell.rawBegin == 0 || cell.rawBegin <= begin) return false;  // no '|' before it
         if (key == VK_BACK) return true;
-        return goTo(start + static_cast<Sci_Position>(c ? End(cells[c - 1].source) : cell.rawBegin - 1));
+        return GoTo(start + static_cast<Sci_Position>(c ? End(cells[c - 1].source) : cell.rawBegin - 1));
     }
     if ((key == VK_RIGHT || key == VK_DELETE) && blank(at, cell.rawEnd)) {
         const Sci_Position end = editor_(SCI_GETLINEENDPOSITION, static_cast<uptr_t>(line));
         if (start + static_cast<Sci_Position>(cell.rawEnd) >= end) return false;  // no '|' after it
         if (key == VK_DELETE) return true;
-        return goTo(c + 1 < cells.size() ? start + static_cast<Sci_Position>(Home(cells[c + 1].source)) : end);
+        return GoTo(c + 1 < cells.size() ? start + static_cast<Sci_Position>(Home(cells[c + 1].source)) : end);
     }
     return false;
 }

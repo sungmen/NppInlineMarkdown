@@ -20,6 +20,41 @@
 
 namespace overlay {
 
+std::optional<Overlay::Block> Overlay::ReadCode(const markdown::Source& source, int line) const {
+    const markdown::fence::CodeBlock found = markdown::fence::FindCodeBlock(source, line);
+    if (found.first < 0) return {};
+    const bool math = found.language == "math";
+    Block block{.first = found.first, .last = found.last, .kind = math ? Block::Math : Block::Diagram, .code = true, .columns = {found.column}};
+    if (found.closed && (math || found.language == "mermaid") && found.text.find_first_not_of(" \t\r\n") != std::string::npos)
+        block.items.push_back({.source = common::encoding::ToWide(found.text, editor_.CodePage())});
+    return block;
+}
+
+std::optional<Overlay::Block> Overlay::ReadMath(const markdown::Source& source, int line) const {
+    markdown::paragraph::MathLines math = markdown::paragraph::FindMath(source, line, *references_);
+    if (math.first < 0) return {};
+    Block block{.first = math.first, .last = math.last, .kind = Block::Math, .columns = std::move(math.columns)};
+    for (const std::string& formula : math.formulas) block.items.push_back({.source = common::encoding::ToWide(formula, editor_.CodePage()), .newRow = true});
+    return block;
+}
+
+std::optional<Overlay::Block> Overlay::ReadImages(const markdown::Source& source, int line) const {
+    const markdown::image::ImageLines images = markdown::image::FindImages(source, line, *references_);
+    if (images.first < 0) return {};
+    const auto codepage = editor_.CodePage();
+    Block block{.first = images.first, .last = images.last, .kind = Block::Image, .columns = images.columns};
+    for (const markdown::image::Image& image : images.images) {
+        const link::address::Target target = link::address::Parse(common::encoding::ToWide(image.address, codepage));
+        Item item{.text = common::encoding::ToWide(image.text, codepage), .line = image.line, .column = image.column, .space = image.space, .newRow = image.newRow};
+        item.fromWeb = webImages_ && link::address::IsSecure(target);
+        if (item.fromWeb) item.source = target.address;
+        else if (target.kind == link::address::Kind::File && !folder_.empty()) item.source = link::open::PathOf(folder_, target);
+        block.items.push_back(std::move(item));
+    }
+    if (std::all_of(block.items.begin(), block.items.end(), [](const Item& item) { return item.source.empty(); })) block.items.clear();
+    return block;
+}
+
 Overlay::Block* Overlay::FindBlock(Sci_Position line) {
     const int state = State(line);
     const bool code = markdown::InCode(state) || (line > 0 && markdown::InCode(State(line - 1)));
@@ -27,35 +62,10 @@ Overlay::Block* Overlay::FindBlock(Sci_Position line) {
     if (it != blocks_.begin() && line <= std::prev(it)->second.last) return &std::prev(it)->second;
 
     const markdown::Source source{static_cast<int>(editor_(SCI_GETLINECOUNT)), [&](int l) { return editor_.LineText(l); }, [&](int l) { return State(l); }};
-    const auto codepage = editor_.CodePage();
-    if (!code) {
-        markdown::paragraph::MathLines math = markdown::paragraph::FindMath(source, static_cast<int>(line), *references_);
-        if (math.first >= 0) {
-            Block block{.first = math.first, .last = math.last, .kind = Block::Math, .columns = std::move(math.columns)};
-            for (const std::string& formula : math.formulas) block.items.push_back({.source = common::encoding::ToWide(formula, codepage), .newRow = true});
-            return &(blocks_[block.first] = std::move(block));
-        }
-        const markdown::image::ImageLines images = markdown::image::FindImages(source, static_cast<int>(line), *references_);
-        if (images.first < 0) return nullptr;
-        Block block{.first = images.first, .last = images.last, .kind = Block::Image, .columns = images.columns};
-        for (const markdown::image::Image& image : images.images) {
-            const link::address::Target target = link::address::Parse(common::encoding::ToWide(image.address, codepage));
-            Item item{.text = common::encoding::ToWide(image.text, codepage), .line = image.line, .column = image.column, .space = image.space, .newRow = image.newRow};
-            item.fromWeb = webImages_ && link::address::IsSecure(target);
-            if (item.fromWeb) item.source = target.address;
-            else if (target.kind == link::address::Kind::File && !folder_.empty()) item.source = link::open::PathOf(folder_, target);
-            block.items.push_back(std::move(item));
-        }
-        if (std::all_of(block.items.begin(), block.items.end(), [](const Item& item) { return item.source.empty(); })) block.items.clear();
-        return &(blocks_[block.first] = std::move(block));
-    }
-    const markdown::fence::CodeBlock found = markdown::fence::FindCodeBlock(source, static_cast<int>(line));
-    if (found.first < 0) return nullptr;
-    const bool math = found.language == "math";
-    Block block{.first = found.first, .last = found.last, .kind = math ? Block::Math : Block::Diagram, .code = true, .columns = {found.column}};
-    if (found.closed && (math || found.language == "mermaid") && found.text.find_first_not_of(" \t\r\n") != std::string::npos)
-        block.items.push_back({.source = common::encoding::ToWide(found.text, codepage)});
-    return &(blocks_[found.first] = std::move(block));
+    const auto number = static_cast<int>(line);
+    std::optional<Block> block = code ? ReadCode(source, number) : ReadMath(source, number);
+    if (!block && !code) block = ReadImages(source, number);
+    return block ? &(blocks_[block->first] = std::move(*block)) : nullptr;
 }
 
 int Overlay::SourceLeft(const Block& block, Sci_Position line) const {
@@ -101,8 +111,8 @@ float Overlay::Arrange(const Block& block, std::vector<Placed>& placed, float ro
     return top + height;
 }
 
-Overlay::Sized Overlay::Measure(const Block& block, bool draw, bool below) {
-    Sized sized;
+// How the pictures of a block have to look, and the width there is for them
+media::picture::Look Overlay::LookOf(const Block& block) const {
     const auto back = static_cast<COLORREF>(editor_(SCI_STYLEGETBACK, STYLE_DEFAULT));
     const int points = std::max(1, static_cast<int>(editor_(SCI_STYLEGETSIZE, STYLE_DEFAULT)));
     const int indent = static_cast<int>(editor_(SCI_POINTXFROMPOSITION, 0, editor_(SCI_POSITIONFROMLINE, block.first) + block.columns[0]) + editor_(SCI_GETXOFFSET));
@@ -115,6 +125,23 @@ Overlay::Sized Overlay::Measure(const Block& block, bool draw, bool below) {
         look.percent = std::clamp(MulDiv(dpi_ * 100, points + zoom_, 72 * 16), 40, 400);  // as large as the text
     }
     look.width = std::max(pad_ * 8, static_cast<int>(size_.cx) - indent - pad_);
+    return look;
+}
+
+// Shows the text of an image that is missing.
+void Overlay::LayoutMissing(Placed& image, const std::wstring& text) const {
+    image.width = image.height = static_cast<float>(lineHeight_);
+    if (text.empty() || !(image.text = MakeLayout(text))) return;
+    SetFont(image.text.Get(), markdown::Link, false, {0, static_cast<UINT32>(text.size())});
+    image.text->SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, image.height, baseline_);
+    DWRITE_TEXT_METRICS metrics{};
+    image.text->GetMetrics(&metrics);
+    image.width = std::max(1.f, metrics.widthIncludingTrailingWhitespace);
+}
+
+Overlay::Sized Overlay::Measure(const Block& block, bool draw, bool below) {
+    Sized sized;
+    const media::picture::Look look = LookOf(block);
     sized.room = static_cast<float>(look.width);
     sized.known = true;
     bool any = false, all = true;
@@ -145,17 +172,8 @@ Overlay::Sized Overlay::Measure(const Block& block, bool draw, bool below) {
         return sized;
     }
     if (!sized.known || !any) return sized;
-    for (size_t i = 0; i < placed.size(); ++i) {
-        Placed& one = placed[i];
-        if (one.picture) continue;
-        one.width = one.height = static_cast<float>(lineHeight_);
-        if (block.items[i].text.empty() || !(one.text = MakeLayout(block.items[i].text))) continue;
-        SetFont(one.text.Get(), markdown::Link, false, {0, static_cast<UINT32>(block.items[i].text.size())});
-        one.text->SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, one.height, baseline_);
-        DWRITE_TEXT_METRICS metrics{};
-        one.text->GetMetrics(&metrics);
-        one.width = std::max(1.f, metrics.widthIncludingTrailingWhitespace);
-    }
+    for (size_t i = 0; i < placed.size(); ++i)
+        if (!placed[i].picture) LayoutMissing(placed[i], block.items[i].text);
     if (block.kind == Block::Math && draw && below) lastMath_ = block;
     sized.height = Arrange(block, placed, sized.room);
     sized.placed = std::move(placed);
@@ -178,6 +196,55 @@ Sci_Position Overlay::BlockEnd(Sci_Position line) {
     return block ? block->last : line;
 }
 
+// Asks for the space that the pictures need, or makes do with the rows there are. Returns whether they can be drawn now.
+bool Overlay::FitSpace(Block& block, Sized& sized, bool& below, int space) {
+    if (space != sized.space) {
+        // Make the space first. If that is not possible, such as in the other view of the document, the pictures are made to fit.
+        const bool ask = block.asked != sized.space;
+        block.asked = sized.space;
+        if (ask && !IsMouseBusy()) settling_ = SetTimer(editor_.hwnd, kSettleTimer, USER_TIMER_MINIMUM, nullptr) != 0;
+        // Until then, such as while a mouse button is down, and while the caret is there in the other view, they stay where they are.
+        Sized other = block.kind == Block::Diagram ? Sized{} : Measure(block, true, !below);
+        if (!other.placed.empty() && other.space == space) {
+            sized = std::move(other);
+            below = !below;
+        } else if (ask) {
+            return false;
+        }
+    }
+    return !below || space;
+}
+
+// start: position where the block starts
+void Overlay::PlacePictures(DrawnPicture& drawn, const Block& block, const Sized& sized, Sci_Position start) const {
+    const float scale = std::min(1.f, static_cast<float>(drawn.bottom - drawn.top) / sized.height);
+    const auto left = static_cast<float>(editor_(SCI_POINTXFROMPOSITION, 0, start + block.columns[0]));
+    const int free = drawn.bottom - drawn.top - static_cast<int>(sized.height * scale);
+    const bool math = block.kind == Block::Math;
+    const auto top = static_cast<float>(drawn.top + std::clamp(free / 2, 0, math ? free : pad_));
+    drawn.placed = sized.placed;
+    const bool centered = math && !markdown::InList(State(block.first));
+    for (Placed& p : drawn.placed) {  // to whole pixels, so that a picture in its own size stays sharp
+        if (centered) p.left = std::max(0.f, sized.room - p.width * scale) / 2 / scale;
+        p.left = std::floor(left + p.left * scale);
+        p.top = std::floor(top + p.top * scale);
+        p.width = std::max(1.f, std::floor(p.width * scale));
+        p.height = std::max(1.f, std::floor(p.height * scale));
+    }
+}
+
+// The marks of a quote or list to the left stay visible.
+void Overlay::CoverSource(DrawnPicture& drawn, const Block& block, bool below) const {
+    int y = drawn.top;
+    for (Sci_Position l = block.first; l <= block.last && !below; ++l) {
+        drawn.covers.push_back({y, y + lineHeight_, SourceLeft(block, l)});
+        const int next = y + lineHeight_ * static_cast<int>(editor_(SCI_WRAPCOUNT, static_cast<uptr_t>(l)));
+        drawn.covers.push_back({y + lineHeight_, next, clipLeft_});
+        y = next;
+    }
+    drawn.covers.push_back({y, drawn.bottom, clipLeft_});
+}
+
 Sci_Position Overlay::LayoutPicture(Sci_Position line) {
     Block* block = FindBlock(line);
     if (!block || (!block->code && block->items.empty())) return -1;
@@ -189,21 +256,8 @@ Sci_Position Overlay::LayoutPicture(Sci_Position line) {
     Sized sized = Measure(*block, true, below);
     if (sized.placed.empty()) return block->last;
     const int space = editor_(SCI_ANNOTATIONGETVISIBLE) ? editor::space::Rows(editor_, block->last) : 0;
-    if (space != sized.space) {
-        // Make the space first. If that is not possible, such as in the other view of the document, the pictures are made to fit.
-        const bool ask = block->asked != sized.space;
-        block->asked = sized.space;
-        if (ask && !IsMouseBusy()) settling_ = SetTimer(editor_.hwnd, kSettleTimer, USER_TIMER_MINIMUM, nullptr) != 0;
-        // Until then, such as while a mouse button is down, and while the caret is there in the other view, they stay where they are.
-        Sized other = block->kind == Block::Diagram ? Sized{} : Measure(*block, true, !below);
-        if (!other.placed.empty() && other.space == space) {
-            sized = std::move(other);
-            below = !below;
-        } else if (ask) {
-            return block->last;
-        }
-    }
-    if (below && !space) return block->last;
+    if (!FitSpace(*block, sized, below, space)) return block->last;
+
     DrawnPicture drawn;
     drawn.first = block->first;
     drawn.last = block->last;
@@ -211,29 +265,8 @@ Sci_Position Overlay::LayoutPicture(Sci_Position line) {
     const int first = static_cast<int>(editor_(SCI_POINTYFROMPOSITION, 0, start));
     drawn.top = first + (below ? sized.rows : 0) * lineHeight_;
     drawn.bottom = first + (sized.rows + std::max(0, space)) * lineHeight_;
-    const float scale = std::min(1.f, static_cast<float>(drawn.bottom - drawn.top) / sized.height);
-    const auto left = static_cast<float>(editor_(SCI_POINTXFROMPOSITION, 0, start + block->columns[0]));
-    const int free = drawn.bottom - drawn.top - static_cast<int>(sized.height * scale);
-    const bool math = block->kind == Block::Math;
-    const auto top = static_cast<float>(drawn.top + std::clamp(free / 2, 0, math ? free : pad_));
-    drawn.placed = sized.placed;
-    const bool centered = math && !markdown::InList(State(block->first));
-    for (Placed& p : drawn.placed) {  // to whole pixels, so that a picture in its own size stays sharp
-        if (centered) p.left = std::max(0.f, sized.room - p.width * scale) / 2 / scale;
-        p.left = std::floor(left + p.left * scale);
-        p.top = std::floor(top + p.top * scale);
-        p.width = std::max(1.f, std::floor(p.width * scale));
-        p.height = std::max(1.f, std::floor(p.height * scale));
-    }
-    // The marks of a quote or list to the left stay visible.
-    int y = drawn.top;
-    for (Sci_Position l = block->first; l <= block->last && !below; ++l) {
-        drawn.covers.push_back({y, y + lineHeight_, SourceLeft(*block, l)});
-        const int next = y + lineHeight_ * static_cast<int>(editor_(SCI_WRAPCOUNT, static_cast<uptr_t>(l)));
-        drawn.covers.push_back({y + lineHeight_, next, clipLeft_});
-        y = next;
-    }
-    drawn.covers.push_back({y, drawn.bottom, clipLeft_});
+    PlacePictures(drawn, *block, sized, start);
+    CoverSource(drawn, *block, below);
     pictures_.push_back(std::move(drawn));
     return block->last;
 }
