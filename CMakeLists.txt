@@ -38,8 +38,8 @@ add_library(NppInlineMarkdown SHARED
   ${MARKDOWN_SOURCES}
   src/media/browser.cpp src/media/browser.rc src/media/image.cpp src/media/picture.cpp src/media/web.cpp
   src/notepad/document.cpp src/notepad/language.cpp
-  src/overlay/overlay.cpp src/overlay/caret.cpp src/overlay/checkbox.cpp src/overlay/heading.cpp src/overlay/picture.cpp
-  src/overlay/table.cpp src/overlay/text.cpp
+  src/overlay/overlay.cpp src/overlay/canvas.cpp src/overlay/caret.cpp src/overlay/checkbox.cpp src/overlay/heading.cpp
+  src/overlay/picture.cpp src/overlay/selection.cpp src/overlay/table.cpp src/overlay/text.cpp
   src/settings/settings.cpp src/settings/dialog.cpp src/settings/dialog.rc src/settings/items.cpp src/settings/theme.cpp
   src/view/view.cpp src/view/fold.cpp src/view/rule.cpp src/view/space.cpp src/view/text.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/version.rc)
