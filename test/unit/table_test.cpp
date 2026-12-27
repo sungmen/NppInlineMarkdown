@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Unit tests for table structure. The number at the start of a name is the rule number in docs/BEHAVIOR.md.
-#include "table.h"
 
 #include <gtest/gtest.h>
 
 #include <string>
 
-using namespace table;
+#include "markdown/table.h"
+
+using namespace markdown::table;
 
 namespace {
 

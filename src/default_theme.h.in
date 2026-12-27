@@ -1,4 +1,0 @@
-// Generated from src/rendercustom.json. Do not edit.
-#pragma once
-
-inline constexpr char kDefaultThemeJson[] = R"JSON(@DEFAULT_THEME_JSON@)JSON";

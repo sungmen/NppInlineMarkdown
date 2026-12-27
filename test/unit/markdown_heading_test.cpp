@@ -6,8 +6,9 @@
 #include <string>
 #include <vector>
 
-#include "markdown.h"
 #include "markdown_tools.h"
+#include "markdown/heading.h"
+#include "markdown/markdown.h"
 
 using namespace markdown;
 using namespace markdown_tools;
@@ -72,7 +73,7 @@ TEST(Text, T16_TextOfHeadings) {
         const References references;
         std::string out;
         const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)] + "\r\n"; }, [](int) { return 0; }};
-        for (const HeadingText& h : FindHeadings(source, references)) out += std::to_string(h.line) + ":" + h.text + "|";
+        for (const heading::HeadingText& h : heading::FindHeadings(source, references)) out += std::to_string(h.line) + ":" + h.text + "|";
         return out;
     };
     EXPECT_EQ(texts({"# a **b** `c<d>` ##", "x", "## [e](u) f"}), "0:a b c<d>|2:e f|");

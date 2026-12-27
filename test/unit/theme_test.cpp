@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Unit tests for settings. The number at the start of a name is the rule number in docs/BEHAVIOR.md.
-#include "theme.h"
 
 #include <gtest/gtest.h>
 
 #include <set>
 
 #include "default_theme.h"
-#include "markdown.h"
+#include "markdown/markdown.h"
+#include "settings/theme.h"
+
+namespace theme = settings::theme;
 
 namespace {
 

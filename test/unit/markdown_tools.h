@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "markdown.h"
+#include "markdown/markdown.h"
 
 namespace markdown_tools {
 

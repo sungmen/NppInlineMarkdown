@@ -6,8 +6,11 @@
 #include <string>
 #include <vector>
 
-#include "markdown.h"
 #include "markdown_tools.h"
+#include "markdown/fence.h"
+#include "markdown/markdown.h"
+#include "markdown/paragraph.h"
+#include "markdown/references.h"
 
 using namespace markdown;
 using namespace markdown_tools;
@@ -103,7 +106,7 @@ TEST(Block, B12_LinesOfACodeBlock) {
         const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)]; }, [&](int l) { return states[static_cast<size_t>(l)]; }};
         std::string out;
         for (int l = 0; l < source.count; ++l) {
-            const auto [first, last] = CodeBlockLines(source, l);
+            const auto [first, last] = fence::CodeBlockLines(source, l);
             out += first < 0 ? "-" : std::to_string(first) + std::to_string(last);
             out += ' ';
         }
@@ -122,7 +125,7 @@ TEST(Block, B12_BothMarksAreShown) {
     const auto look = [&](std::string_view line, int above) {
         std::string styles, out;
         const Source source{2, [&](int l) { return std::string(l ? line : ""); }, [&](int) { return above; }};
-        StyleLines(source, 1, 1, [&](int) { return inside; }, {}, [&](int l, const std::string& s, int) { if (l == 1) styles = s; });
+        paragraph::StyleLines(source, 1, 1, [&](int) { return inside; }, {}, [&](int l, const std::string& s, int) { if (l == 1) styles = s; });
         for (const char s : styles) out += s == static_cast<char>(CodeHidden) ? '.' : s == static_cast<char>(CodeMark) ? 'm' : s == static_cast<char>(QuoteBar) ? '|' : ' ';
         return out;
     };
@@ -169,9 +172,9 @@ TEST(Block, B08_LineEndingsDoNotMatter) {
             ended[i].push_back(line + (i ? "\r\n" : "\n"));
             document[i] += ended[i].back();
         }
-    EXPECT_EQ(FindReferences(document[0]), FindReferences(document[1]));
-    const auto unix = StyleAll(ended[0], 0, 1, false, FindReferences(document[0]));
-    const auto windows = StyleAll(ended[1], 0, 1, false, FindReferences(document[1]));
+    EXPECT_EQ(references::FindReferences(document[0]), references::FindReferences(document[1]));
+    const auto unix = StyleAll(ended[0], 0, 1, false, references::FindReferences(document[0]));
+    const auto windows = StyleAll(ended[1], 0, 1, false, references::FindReferences(document[1]));
     for (size_t i = 0; i < lines.size(); ++i) {
         EXPECT_EQ(windows[i].styles.substr(0, lines[i].size()), unix[i].styles.substr(0, lines[i].size())) << lines[i];
         EXPECT_EQ(windows[i].state, unix[i].state) << lines[i];
@@ -181,7 +184,7 @@ TEST(Block, B08_LineEndingsDoNotMatter) {
 TEST(Block, B05_LongLinesAreFast) {
     const auto repeat = [](const char* s, int n) { std::string out; while (n--) out += s; return out; };
     Render(repeat("[", 2000) + "a" + repeat("](u)", 2000));
-    FindReferences(repeat("[a", 5000) + repeat("]:", 5000));
+    references::FindReferences(repeat("[a", 5000) + repeat("]:", 5000));
     for (const char* part : {"*", "*a", "a*", "_a ", "**a* ", "[", "[a](", "`", "` ``", "<", "<a ", "~", "\\", "www.", "http://a_ ", "a@", "a@b.", "<!--", "<?", "<a b=\"", "<a b='", "&", "&amp;", "&a", "_http://a_", "[http://"}) Render(repeat(part, 5000));
 }
 

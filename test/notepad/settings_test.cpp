@@ -6,7 +6,7 @@
 
 #include <string>
 
-#include "markdown.h"
+#include "markdown/markdown.h"
 
 using namespace notepad;
 using namespace real;

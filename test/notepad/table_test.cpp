@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "markdown.h"
+#include "markdown/markdown.h"
 
 using namespace notepad;
 using namespace real;

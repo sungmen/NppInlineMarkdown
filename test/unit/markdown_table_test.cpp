@@ -6,8 +6,9 @@
 #include <string>
 #include <vector>
 
-#include "markdown.h"
 #include "markdown_tools.h"
+#include "markdown/markdown.h"
+#include "markdown/table.h"
 
 using namespace markdown;
 using namespace markdown_tools;
@@ -36,7 +37,7 @@ TEST(Table, G10_WhereTheCellsStart) {
         for (size_t l = 0; l < 2; ++l) {
             ASSERT_TRUE(IsTable(styled[l].state)) << tables[i][l];
             EXPECT_EQ((styled[l].state & TableHeader) != 0, l == 0);
-            EXPECT_EQ(TableBegin(tables[i][l], styled[l].state), begins[i][l]) << tables[i][l];
+            EXPECT_EQ(table::TableBegin(tables[i][l], styled[l].state), begins[i][l]) << tables[i][l];
         }
         if (tables[i].size() > 2) EXPECT_FALSE(IsTable(styled[2].state));
     }

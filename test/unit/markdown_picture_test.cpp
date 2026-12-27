@@ -6,8 +6,12 @@
 #include <string>
 #include <vector>
 
-#include "markdown.h"
 #include "markdown_tools.h"
+#include "markdown/fence.h"
+#include "markdown/image.h"
+#include "markdown/markdown.h"
+#include "markdown/paragraph.h"
+#include "markdown/references.h"
 
 using namespace markdown;
 using namespace markdown_tools;
@@ -18,14 +22,14 @@ namespace {
 std::string Images(const std::vector<std::string>& lines, int line = 0) {
     std::string document;
     for (const std::string& l : lines) document += l + "\r\n";
-    const References references = FindReferences(document);
+    const References references = references::FindReferences(document);
     const auto styled = StyleAll(lines);
     const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)] + "\r\n"; },
                         [&](int l) { return styled[static_cast<size_t>(l)].state; }};
-    const ImageLines found = FindImages(source, line, references);
+    const image::ImageLines found = image::FindImages(source, line, references);
     if (found.first < 0) return "";
     std::string out = std::to_string(found.first) + "-" + std::to_string(found.last);
-    for (const Image& i : found.images)
+    for (const image::Image& i : found.images)
         out += std::string(i.newRow ? "/" : i.space ? "_" : " ") + std::to_string(i.line) + ":" + std::to_string(i.column) + "=" + i.address + "(" + i.text + ")";
     return out;
 }
@@ -35,7 +39,7 @@ std::string Formulas(const std::vector<std::string>& lines, int line) {
     const auto styled = StyleAll(lines);
     const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)] + "\r\n"; },
                         [&](int l) { return styled[static_cast<size_t>(l)].state; }};
-    const MathLines math = FindMath(source, line, {});
+    const paragraph::MathLines math = paragraph::FindMath(source, line, {});
     std::string out = std::to_string(math.first) + "-" + std::to_string(math.last);
     for (const int column : math.columns) out += "_" + std::to_string(column);
     for (size_t i = 0; i < math.formulas.size(); ++i) out += (i ? "|" : ":") + math.formulas[i];
@@ -49,7 +53,7 @@ TEST(Block, D01_FindingDiagrams) {
         const auto styled = StyleAll(lines);
         const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)] + "\n"; },
                             [&](int l) { return styled[static_cast<size_t>(l)].state; }};
-        const CodeBlock b = FindCodeBlock(source, line);
+        const fence::CodeBlock b = fence::FindCodeBlock(source, line);
         return std::to_string(b.first) + "-" + std::to_string(b.last) + (b.closed ? " " : " open ") + b.language + ":" + b.text;
     };
     const std::vector<std::string> simple = {"a", "```mermaid", "graph LR", "  A-->B", "```", "b"};

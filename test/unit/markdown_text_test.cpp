@@ -6,8 +6,11 @@
 #include <string>
 #include <vector>
 
-#include "markdown.h"
 #include "markdown_tools.h"
+#include "markdown/entity.h"
+#include "markdown/markdown.h"
+#include "markdown/paragraph.h"
+#include "markdown/references.h"
 
 using namespace markdown;
 using namespace markdown_tools;
@@ -33,7 +36,7 @@ TEST(Text, T08_AnyLineCanBeStyledAlone) {
         const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)]; },
                             [&](int l) { return all[static_cast<size_t>(l)].state; }};
         int seen = 0;
-        StyleLines(source, from, from, [](int) { return false; }, {}, [&](int l, const std::string& styles, int state) {
+        paragraph::StyleLines(source, from, from, [](int) { return false; }, {}, [&](int l, const std::string& styles, int state) {
             seen += l == from;
             EXPECT_EQ(styles, all[static_cast<size_t>(l)].styles) << from << " " << l;
             EXPECT_EQ(state, all[static_cast<size_t>(l)].state) << from << " " << l;
@@ -46,7 +49,7 @@ TEST(Text, T08_OnlyTheCaretLineIsSource) {
     const std::vector<std::string> lines{"**a", "b**"};
     const Source source{2, [&](int l) { return lines[static_cast<size_t>(l)]; }, [](int) { return 0; }};
     std::string out;
-    StyleLines(source, 0, 0, [](int l) { return l == 0; }, {},
+    paragraph::StyleLines(source, 0, 0, [](int l) { return l == 0; }, {},
                [&](int l, const std::string& styles, int) { out += Visible(lines[static_cast<size_t>(l)], styles, l == 0) + "\n"; });
     EXPECT_EQ(out, "**a\nb\n");
 }
@@ -117,7 +120,7 @@ TEST(Text, T04_OnlyWhatTheCaretTouches) {
             return from >= start && (from < end || end == text.size()) ? Reveal(from - start, to - start) : Reveal();
         };
         std::string all;
-        StyleLines(source, 0, source.count - 1, reveal, FindReferences(text), [&](int l, const std::string& styles, int) {
+        paragraph::StyleLines(source, 0, source.count - 1, reveal, references::FindReferences(text), [&](int l, const std::string& styles, int) {
             all += Visible(lines[static_cast<size_t>(l)], styles);
         });
         return all;
@@ -159,7 +162,7 @@ TEST(Text, T04_NothingHiddenNextToTheCaret) {
     for (int round = 0; round < 20000; ++round) {
         std::string text;
         for (size_t i = 0, n = 1 + random(14); i < n; ++i) text += pieces[random(std::size(pieces))];
-        const References references = FindReferences(text += "\n\n[x]: u\n[^n]: v\n");
+        const References references = references::FindReferences(text += "\n\n[x]: u\n[^n]: v\n");
         std::vector<std::string> lines(1);
         for (const char c : text) {
             lines.back() += c;
@@ -169,7 +172,7 @@ TEST(Text, T04_NothingHiddenNextToTheCaret) {
         const std::string& own = lines[static_cast<size_t>(line)];
         const size_t caret = random(own.size() + (own.ends_with('\n') ? 0 : 1));
         const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)]; }, [](int) { return 0; }};
-        StyleLines(source, 0, source.count - 1, [&](int l) { return l == line ? Reveal(caret, caret) : Reveal(); }, references, [&](int l, const std::string& styles, int) {
+        paragraph::StyleLines(source, 0, source.count - 1, [&](int l) { return l == line ? Reveal(caret, caret) : Reveal(); }, references, [&](int l, const std::string& styles, int) {
             if (l != line) return;
             for (const size_t p : {caret - 1, caret}) {
                 if (p >= own.size()) continue;
@@ -194,7 +197,7 @@ TEST(Text, T11_CharacterReferences) {
                              "<https://a.b?c&amp;d>", "https://a.b?c&copy;d", "&#1;", "&#x85;", "&NotEqualTilde;"})
         EXPECT_NE(Render(line).find('&'), std::string::npos) << line;
     EXPECT_EQ(Render("&amp;", 0, 5, true), "&amp;") << "source";
-    const auto base = [](const std::string& line, size_t at) { return EntityOf(static_cast<unsigned char>(StyleAll({line})[0].styles[at]))->base; };
+    const auto base = [](const std::string& line, size_t at) { return entity::EntityOf(static_cast<unsigned char>(StyleAll({line})[0].styles[at]))->base; };
     EXPECT_EQ(base("**&amp;**", 2), Bold);
     EXPECT_EQ(base("[&amp;](u)", 1), Link);
     EXPECT_EQ(base("&amp;", 0), Text);

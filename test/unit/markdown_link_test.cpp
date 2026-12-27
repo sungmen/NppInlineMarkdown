@@ -6,8 +6,11 @@
 #include <string>
 #include <vector>
 
-#include "markdown.h"
 #include "markdown_tools.h"
+#include "markdown/markdown.h"
+#include "markdown/paragraph.h"
+#include "markdown/references.h"
+#include "markdown/table.h"
 
 using namespace markdown;
 using namespace markdown_tools;
@@ -27,11 +30,11 @@ std::string LinkIn(std::vector<std::string> lines, char mark = '^') {
         }
         document += lines[i] + "\n";
     }
-    const References references = FindReferences(document);
+    const References references = references::FindReferences(document);
     const auto styled = StyleAll(lines, 0, 0, false, references);
     const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)]; },
                         [&](int l) { return styled[static_cast<size_t>(l)].state; }};
-    const LinkTarget target = LinkAt(source, line, column, references);
+    const paragraph::LinkTarget target = paragraph::LinkAt(source, line, column, references);
     return target.line < 0 ? target.address : std::to_string(target.line) + ":" + std::to_string(target.column);
 }
 
@@ -52,7 +55,7 @@ TEST(Text, T09_ReferenceLinks) {
 
 TEST(Text, T10_ReferenceDefinitions) {
     const auto labels = [](const std::string& document) {
-        const References found = FindReferences(document);
+        const References found = references::FindReferences(document);
         std::string out;
         for (const char* label : {"a", "b", "c d"}) out += found.contains(label) ? label[0] : '-';
         return out;
@@ -62,7 +65,7 @@ TEST(Text, T10_ReferenceDefinitions) {
     EXPECT_EQ(labels("[a]: x\n'not a title' b\n[b]: y"), "a--") << "a paragraph goes on";
     for (const char* none : {"text\n[a]: x", "```\n[a]: x\n```", "    [a]: x", "[a]:", "[a]: x y", "[a] : x", "\\[a]: x", "[a]: <x", "[a]: x \"t\" y"})
         EXPECT_EQ(labels(none), "---") << none;
-    EXPECT_TRUE(FindReferences("[^1]: x\n\n[ ]: y").empty());
+    EXPECT_TRUE(references::FindReferences("[^1]: x\n\n[ ]: y").empty());
     EXPECT_EQ(RenderAll({"[a]: x", "===", "", "[a]"}), "[a]: x\n===\n\na@\n") << "nothing to make a heading of";
     const auto styled = StyleAll({"[a]: x", "*b*"});
     EXPECT_EQ(styled[0].styles, std::string(6, static_cast<char>(Dim)));
@@ -143,7 +146,7 @@ TEST(Text, T17_NumbersOfFootnotes) {
     EXPECT_EQ(RenderAll({"a [^b c]", "", "[^b c]: u"}), "a ^b c@\n\n[^b c]: u\n") << "with a space it is a link";
     // Shown as source, nothing is replaced.
     const std::string document = "a[^x]\n\n[^x]: b\n";
-    const auto raw = StyleAll({"a[^x]", "", "[^x]: b"}, 0, 1, true, FindReferences(document));
+    const auto raw = StyleAll({"a[^x]", "", "[^x]: b"}, 0, 1, true, references::FindReferences(document));
     EXPECT_EQ(Visible("a[^x]", raw[0].styles, true), "a[^x]");
     EXPECT_EQ(Visible("[^x]: b", raw[2].styles, true), "[^x]: b");
 }
@@ -155,7 +158,7 @@ TEST(Block, T17_TextOfAFootnote) {
     EXPECT_EQ(RenderAll({"[^n]: > q", "", "> [^m]: r[^n]"}), "[1]: @ q\n\n@ [^m]: r[1]\n");
     const auto table = StyleAll({"[^n]: | a |", "    |---|", "    | b |"});
     for (const Styled& s : table) EXPECT_TRUE(IsTable(s.state));
-    EXPECT_EQ(TableBegin("[^n]: | a |", table[0].state), 6u);
+    EXPECT_EQ(table::TableBegin("[^n]: | a |", table[0].state), 6u);
 }
 
 TEST(Text, T18_WhereFootnotesLead) {

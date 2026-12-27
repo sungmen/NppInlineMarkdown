@@ -6,8 +6,8 @@
 #include <string>
 #include <vector>
 
-#include "markdown.h"
 #include "markdown_tools.h"
+#include "markdown/markdown.h"
 
 using namespace markdown;
 using namespace markdown_tools;

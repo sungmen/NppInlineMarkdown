@@ -10,19 +10,25 @@
 #include <utility>
 
 #include "PluginInterface.h"
-#include "browser.h"
-#include "custom_dialog.h"
-#include "document.h"
-#include "encoding.h"
-#include "image.h"
-#include "language.h"
-#include "link.h"
-#include "markdown.h"
-#include "overlay.h"
-#include "settings.h"
-#include "theme.h"
-#include "view.h"
-#include "web.h"
+#include "common/encoding.h"
+#include "link/address.h"
+#include "link/open.h"
+#include "markdown/markdown.h"
+#include "markdown/paragraph.h"
+#include "media/browser.h"
+#include "media/image.h"
+#include "media/web.h"
+#include "notepad/document.h"
+#include "notepad/language.h"
+#include "overlay/overlay.h"
+#include "settings/dialog.h"
+#include "settings/settings.h"
+#include "settings/theme.h"
+#include "view/fold.h"
+#include "view/rule.h"
+#include "view/space.h"
+#include "view/text.h"
+#include "view/view.h"
 
 namespace plugin {
 
@@ -35,7 +41,7 @@ constexpr Sci_Position kMaxFullStyle = 10000;  // longer documents are processed
 HINSTANCE g_instance = nullptr;
 
 // Notepad++ clears the fold levels when it shows another tab, so remember what was folded in each document and view.
-std::map<std::pair<UINT_PTR, int>, view::Folds> g_folds;
+std::map<std::pair<UINT_PTR, int>, view::fold::Folds> g_folds;
 struct Shown {
     UINT_PTR buffer = 0;
     sptr_t document = 0;
@@ -66,7 +72,7 @@ bool OwnsSpace(int i) {
 void RememberFolds(int i) {
     const view::View& v = g_views[i];
     if (!g_shown[i].buffer || v(SCI_GETDOCPOINTER) != g_shown[i].document) return;
-    view::Folds folds = view::ReadFolds(v);
+    view::fold::Folds folds = view::fold::ReadFolds(v);
     if (folds.lines.empty()) g_folds.erase({g_shown[i].buffer, i});
     else g_folds[{g_shown[i].buffer, i}] = std::move(folds);
 }
@@ -79,19 +85,19 @@ void Refresh() {
         view::View& v = g_views[i];
         const bool was = v.active;
         // Render only while the language is Markdown and the menu option is on.
-        const bool markdown = language::IsMarkdown(g_npp._nppHandle, i);
+        const bool markdown = notepad::language::IsMarkdown(g_npp._nppHandle, i);
         v.active = view::g_options.enabled && markdown;
         const Shown before = g_shown[i];
-        g_shown[i] = {document::Buffer(g_npp._nppHandle, i), v(SCI_GETDOCPOINTER)};
+        g_shown[i] = {notepad::document::Buffer(g_npp._nppHandle, i), v(SCI_GETDOCPOINTER)};
         if (!v.active) {
             g_folds.erase({g_shown[i].buffer, i});
             // If the language was changed, Notepad++ has already replaced the fold levels.
-            if (was && markdown && before.document == g_shown[i].document) view::ClearFolds(v);
+            if (was && markdown && before.document == g_shown[i].document) view::fold::ClearFolds(v);
             g_overlays[i].SetActive(false, 0);
             // Annotations made while it was on stay in the document, so clear them also in tabs that are shown later.
             if (was || markdown) {
                 v(SCI_EOLANNOTATIONCLEARALL);
-                view::UpdateSpace(v, 0, v(SCI_GETLINECOUNT) - 1);
+                view::space::UpdateSpace(v, 0, v(SCI_GETLINECOUNT) - 1);
             }
             if (was) {
                 v(SCI_EOLANNOTATIONSETVISIBLE, EOLANNOTATION_HIDDEN);
@@ -104,11 +110,11 @@ void Refresh() {
         view::ReadSelection(v);
         v.referencesOld = true;
         v(SCI_SETILEXER, 0, 0);  // container lexer: from here on we do the styling in SCN_STYLENEEDED
-        view::DefineStyles(v);
+        view::text::DefineStyles(v);
         g_overlays[i].SetHeadingScales(view::g_options.headingScales);
-        const auto drawn = [](const char* element) { return view::g_options.theme.Glyph(element) == theme::Theme::kBox; };
+        const auto drawn = [](const char* element) { return view::g_options.theme.Glyph(element) == settings::theme::Theme::kBox; };
         g_overlays[i].SetCheckboxes(drawn("taskUnchecked"), drawn("taskChecked"));
-        g_overlays[i].SetFolder(document::Folder(g_npp._nppHandle, i));
+        g_overlays[i].SetFolder(notepad::document::Folder(g_npp._nppHandle, i));
         g_overlays[i].SetWebImages(g_webImages);
         g_overlays[i].SetReveal(view::g_options.revealCaret);
         g_overlays[i].SetActive(true, static_cast<COLORREF>(v(SCI_STYLEGETFORE, markdown::TableLineA)));
@@ -120,22 +126,22 @@ void Refresh() {
         const auto lines = v(SCI_GETLINECOUNT);
         if (lines <= kMaxFullStyle) {
             v(SCI_COLOURISE, 0, -1);
-            if (OwnsSpace(i)) view::UpdateSpace(v, 0, lines - 1);
+            if (OwnsSpace(i)) view::space::UpdateSpace(v, 0, lines - 1);
         }
-        if (const auto folds = g_folds.find({g_shown[i].buffer, i}); folds != g_folds.end()) view::RestoreFolds(v, view::Folds(folds->second));
+        if (const auto folds = g_folds.find({g_shown[i].buffer, i}); folds != g_folds.end()) view::fold::RestoreFolds(v, view::fold::Folds(folds->second));
         InvalidateRect(v.hwnd, nullptr, FALSE);
     }
 }
 
 bool UpdateReferences(int i) {
-    if (!view::UpdateReferences(g_views[i])) return false;
+    if (!view::text::UpdateReferences(g_views[i])) return false;
     g_overlays[i].SetReferences(g_views[i].references);
     return true;
 }
 
 // Put off while a mouse button is down, and done in OnMouseSettled.
 void UpdateSpace(int i) {
-    if (OwnsSpace(i) && !g_overlays[i].IsMouseBusy()) view::UpdateVisibleSpace(g_views[i]);
+    if (OwnsSpace(i) && !g_overlays[i].IsMouseBusy()) view::space::UpdateVisibleSpace(g_views[i]);
 }
 
 void OnPicture() {
@@ -159,12 +165,12 @@ void OnLinkClicked(HWND editor, Sci_Position pos) {
         const view::View& v = g_views[i];
         if (v.hwnd != editor || !v.active) continue;
         const auto line = v(SCI_LINEFROMPOSITION, static_cast<uptr_t>(pos));
-        const auto target = markdown::LinkAt(view::SourceOf(v), static_cast<int>(line),
+        const auto target = markdown::paragraph::LinkAt(view::text::SourceOf(v), static_cast<int>(line),
                                               static_cast<size_t>(pos - v(SCI_POSITIONFROMLINE, line)), *v.references);
         if (target.address.empty() && target.line < 0) return;
         v(SCI_SETSEL, static_cast<uptr_t>(pos), pos);  // as Notepad++ does, do not leave the word selected
-        if (target.line < 0) link::Open(g_npp._nppHandle, g_views, i, target.address);
-        else link::GoTo(v, target.line, target.column);
+        if (target.line < 0) link::open::Open(g_npp._nppHandle, g_views, i, target.address);
+        else link::open::GoTo(v, target.line, target.column);
         return;
     }
 }
@@ -189,7 +195,7 @@ void OnSelectionChanged(view::View& v) {
             const auto from = l;
             while (l < last && changed(l + 1)) ++l;
             touched = std::max(touched, l);
-            if (from < styledLine) view::StyleLines(v, from, std::min(l, styledLine - 1));
+            if (from < styledLine) view::text::StyleLines(v, from, std::min(l, styledLine - 1));
         }
     };
     const auto lastLine = v(SCI_GETLINECOUNT) - 1;
@@ -209,7 +215,7 @@ void OnSelectionChanged(view::View& v) {
 // Called right after each paint, in which character references may have been found.
 void OnPainted() {
     for (view::View& v : g_views)
-        if (v.active) view::DefineEntities(v);
+        if (v.active) view::text::DefineEntities(v);
 }
 
 void SetCheck(int item, bool on) {
@@ -223,7 +229,7 @@ void ToggleEnabled() {
     // When turned off, restore the look without the plugin.
     if (view::g_options.enabled) return;
     for (int i = 0; i < 2; ++i)
-        if (was[i]) language::Restore(g_npp._nppHandle, i);
+        if (was[i]) notepad::language::Restore(g_npp._nppHandle, i);
 }
 void ToggleReveal() {
     view::g_options.revealCaret = !view::g_options.revealCaret;
@@ -234,11 +240,11 @@ void ToggleReveal() {
 void ToggleWebImages() {
     g_webImages = !g_webImages;
     SetCheck(2, g_webImages);
-    web::Clear();  // turning it on again also loads those again that have failed
+    media::web::Clear();  // turning it on again also loads those again that have failed
     Refresh();
 }
 
-bool SaveCustom(HWND owner, const std::string& element, const std::vector<theme::Change>& changes) {
+bool SaveCustom(HWND owner, const std::string& element, const std::vector<settings::theme::Change>& changes) {
     if (!settings::SaveCustom(owner, element, changes)) return false;
     Refresh();
     return true;
@@ -248,13 +254,13 @@ bool SaveCustom(HWND owner, const std::string& element, const std::vector<theme:
 void OpenThemeFile(const std::string& element) {
     const std::wstring path = settings::Path();
     if (!SendMessage(g_npp._nppHandle, NPPM_DOOPEN, 0, reinterpret_cast<LPARAM>(path.c_str()))) return;
-    const view::View& v = g_views[document::CurrentView(g_npp._nppHandle)];
+    const view::View& v = g_views[notepad::document::CurrentView(g_npp._nppHandle)];
     // If the tab was already open, load what was just saved. If it has unsaved edits, let Notepad++ ask.
     if (!v(SCI_GETMODIFY)) SendMessage(g_npp._nppHandle, NPPM_RELOADFILE, FALSE, reinterpret_cast<LPARAM>(path.c_str()));
     std::string text(static_cast<size_t>(v(SCI_GETLENGTH)) + 1, '\0');
     v(SCI_GETTEXT, text.size(), reinterpret_cast<sptr_t>(text.data()));
     text.pop_back();
-    const size_t at = theme::FindCustom(text, element);
+    const size_t at = settings::theme::FindCustom(text, element);
     if (at != std::string::npos) {
         v(SCI_GOTOPOS, at);
         v(SCI_SCROLLCARET);
@@ -264,19 +270,19 @@ void OpenThemeFile(const std::string& element) {
 
 void ShowCustom() {
     LoadTheme();
-    const view::View& v = g_views[document::CurrentView(g_npp._nppHandle)];
-    custom::Host host;
+    const view::View& v = g_views[notepad::document::CurrentView(g_npp._nppHandle)];
+    settings::dialog::Host host;
     host.npp = g_npp._nppHandle;
     host.instance = g_instance;
     host.theme = &view::g_options.theme;
     host.fg = static_cast<COLORREF>(v(SCI_STYLEGETFORE, STYLE_DEFAULT));
     host.bg = static_cast<COLORREF>(v(SCI_STYLEGETBACK, STYLE_DEFAULT));
-    host.dark = theme::IsDark(host.bg);
+    host.dark = settings::theme::IsDark(host.bg);
     char font[LF_FACESIZE * 4] = {};
     v(SCI_STYLEGETFONT, STYLE_DEFAULT, reinterpret_cast<sptr_t>(font));
-    host.font = encoding::ToWide(font);
+    host.font = common::encoding::ToWide(font);
     host.save = SaveCustom;
-    const std::string element = custom::Show(host);
+    const std::string element = settings::dialog::Show(host);
     if (!element.empty()) OpenThemeFile(element);
 }
 
@@ -307,10 +313,10 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
     if (n->nmhdr.hwndFrom == g_npp._nppHandle) {
         switch (n->nmhdr.code) {
         case NPPN_READY:
-            browser::Init(g_instance, DataFolder());
-            browser::g_diagrams.Open(OnPicture);
-            browser::g_formulas.Open(OnPicture);
-            image::Init(g_instance, OnPicture);
+            media::browser::Init(g_instance, DataFolder());
+            media::browser::g_diagrams.Open(OnPicture);
+            media::browser::g_formulas.Open(OnPicture);
+            media::image::Init(g_instance, OnPicture);
             for (int i = 0; i < 2; ++i) g_views[i].pictureSpace = [i](Sci_Position line, Sci_Position from, Sci_Position to) { return g_overlays[i].SpaceBelow(line, from, to); };
             for (int i = 0; i < 2; ++i) g_views[i].pictureEnd = [i](Sci_Position line) { return g_overlays[i].BlockEnd(line); };
             for (int i = 0; i < 2; ++i) g_overlays[i].Attach(g_views[i], OnMouseSettled, OnPainted, OnLinkClicked);
@@ -325,11 +331,11 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
             Refresh();
             break;
         case NPPN_SHUTDOWN:
-            browser::Close();
-            image::Close();
+            media::browser::Close();
+            media::image::Close();
             break;
         case NPPN_FILECLOSED:
-            language::Forget(n->nmhdr.idFrom);
+            notepad::language::Forget(n->nmhdr.idFrom);
             for (int i = 0; i < 2; ++i) g_folds.erase({n->nmhdr.idFrom, i});
             break;
         }
@@ -345,7 +351,7 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
         if (n->nmhdr.code == SCN_STYLENEEDED) {
             // A new or removed reference definition can change any line above.
             const bool all = UpdateReferences(static_cast<int>(&v - g_views));
-            view::StyleLines(v, all ? 0 : v(SCI_LINEFROMPOSITION, v(SCI_GETENDSTYLED)), v(SCI_LINEFROMPOSITION, n->position));
+            view::text::StyleLines(v, all ? 0 : v(SCI_LINEFROMPOSITION, v(SCI_GETENDSTYLED)), v(SCI_LINEFROMPOSITION, n->position));
         } else if (n->nmhdr.code == SCN_PAINTED) {
             RememberFolds(static_cast<int>(&v - g_views));
         } else if (n->nmhdr.code == SCN_UPDATEUI) {
@@ -354,7 +360,7 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
                 InvalidateRect(v.hwnd, nullptr, FALSE);
             }
             OnSelectionChanged(v);
-            view::UpdateRules(v);
+            view::rule::UpdateRules(v);
             UpdateSpace(static_cast<int>(&v - g_views));
         }
     }

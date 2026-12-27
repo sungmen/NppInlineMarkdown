@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Unit tests for the addresses of links. The number at the start of a name is the rule number in docs/BEHAVIOR.md.
-#include "link.h"
 
 #include <gtest/gtest.h>
 
-using namespace link;
+#include "link/address.h"
+
+using namespace link::address;
 
 TEST(Link, T15_WebAddresses) {
     for (const wchar_t* address : {L"https://a.b/c?d=e#f", L"HTTP://a.b", L"mailto:a@b.c"}) {

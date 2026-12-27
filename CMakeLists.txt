@@ -12,10 +12,10 @@ if(MSVC)
 endif()
 
 configure_file(src/version.rc.in version.rc @ONLY)
-# Build src/rendercustom.json in as the default settings.
-file(READ src/rendercustom.json DEFAULT_THEME_JSON)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/rendercustom.json)
-configure_file(src/default_theme.h.in default_theme.h @ONLY)
+# Build src/settings/rendercustom.json in as the default settings.
+file(READ src/settings/rendercustom.json DEFAULT_THEME_JSON)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/settings/rendercustom.json)
+configure_file(src/settings/default_theme.h.in default_theme.h @ONLY)
 
 # Used to draw Mermaid diagrams, formulas and SVG images. The browser itself is part of Windows 11.
 include(FetchContent)
@@ -25,25 +25,30 @@ FetchContent_Declare(webview2
   DOWNLOAD_NAME webview2.zip)
 FetchContent_MakeAvailable(webview2)
 
-set(MARKDOWN_SOURCES src/markdown.cpp src/markdown_text.cpp src/markdown_heading.cpp src/markdown_table.cpp
-  src/markdown_link.cpp src/markdown_lines.cpp src/markdown_html.cpp src/markdown_entity.cpp src/markdown_fence.cpp
-  src/markdown_image.cpp src/html.cpp src/table.cpp src/marks.cpp)
+# Does not depend on Notepad++ or Scintilla.
+set(MARKDOWN_SOURCES
+  src/markdown/markdown.cpp src/markdown/block.cpp src/markdown/entity.cpp src/markdown/fence.cpp src/markdown/heading.cpp src/markdown/html.cpp
+  src/markdown/image.cpp src/markdown/link.cpp src/markdown/marks.cpp src/markdown/paragraph.cpp src/markdown/references.cpp
+  src/markdown/table.cpp src/markdown/text.cpp)
 add_library(NppInlineMarkdown SHARED
-  src/encoding.cpp src/message_window.cpp src/editor.cpp src/document.cpp
-  src/plugin.cpp src/language.cpp src/settings.cpp src/theme.cpp
+  src/plugin.cpp
+  src/common/encoding.cpp src/common/message_window.cpp
+  src/editor/editor.cpp src/editor/space.cpp
+  src/link/address.cpp src/link/open.cpp
   ${MARKDOWN_SOURCES}
-  src/view.cpp src/view_text.cpp src/view_space.cpp src/view_fold.cpp src/view_rule.cpp
-  src/overlay.cpp src/overlay_text.cpp src/overlay_heading.cpp src/overlay_table.cpp src/overlay_checkbox.cpp src/overlay_caret.cpp
-  src/overlay_picture.cpp src/picture.cpp src/image.cpp src/web.cpp src/browser.cpp src/browser.rc
-  src/link.cpp src/link_open.cpp
-  src/custom_dialog.cpp src/custom_items.cpp src/custom_dialog.rc
+  src/media/browser.cpp src/media/browser.rc src/media/image.cpp src/media/picture.cpp src/media/web.cpp
+  src/notepad/document.cpp src/notepad/language.cpp
+  src/overlay/overlay.cpp src/overlay/caret.cpp src/overlay/checkbox.cpp src/overlay/heading.cpp src/overlay/picture.cpp
+  src/overlay/table.cpp src/overlay/text.cpp
+  src/settings/settings.cpp src/settings/dialog.cpp src/settings/dialog.rc src/settings/items.cpp src/settings/theme.cpp
+  src/view/view.cpp src/view/fold.cpp src/view/rule.cpp src/view/space.cpp src/view/text.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/version.rc)
 target_link_libraries(NppInlineMarkdown PRIVATE comctl32 comdlg32 imm32 d2d1 dwrite windowscodecs shlwapi ole32 version crypt32 winhttp
   ${webview2_SOURCE_DIR}/build/native/x64/WebView2LoaderStatic.lib)
 target_include_directories(NppInlineMarkdown SYSTEM PRIVATE third_party ${webview2_SOURCE_DIR}/build/native/include)
-set_property(SOURCE src/browser.rc PROPERTY OBJECT_DEPENDS
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/browser.html;${CMAKE_CURRENT_SOURCE_DIR}/third_party/mermaid/mermaid.min.js;${CMAKE_CURRENT_SOURCE_DIR}/third_party/mathjax/tex-svg-full.js")
-target_include_directories(NppInlineMarkdown PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+set_property(SOURCE src/media/browser.rc PROPERTY OBJECT_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/media/browser.html;${CMAKE_CURRENT_SOURCE_DIR}/third_party/mermaid/mermaid.min.js;${CMAKE_CURRENT_SOURCE_DIR}/third_party/mathjax/tex-svg-full.js")
+target_include_directories(NppInlineMarkdown PRIVATE src ${CMAKE_CURRENT_BINARY_DIR})
 set_target_properties(NppInlineMarkdown PROPERTIES PREFIX "")
 
 # Tests. The rules are in docs/BEHAVIOR.md. Turn off with cmake -DBUILD_TESTING=OFF.
@@ -65,10 +70,10 @@ if(BUILD_TESTING)
   endfunction()
   file(GLOB MARKDOWN_TESTS CONFIGURE_DEPENDS test/unit/markdown_*.cpp)
   add_unit_test(markdown ${MARKDOWN_TESTS} ${MARKDOWN_SOURCES})
-  add_unit_test(theme test/unit/theme_test.cpp src/theme.cpp)
-  add_unit_test(table test/unit/table_test.cpp src/table.cpp src/html.cpp src/marks.cpp)
-  add_unit_test(link test/unit/link_test.cpp src/link.cpp src/encoding.cpp)
-  add_unit_test(web test/unit/web_test.cpp src/web.cpp src/message_window.cpp)
+  add_unit_test(theme test/unit/theme_test.cpp src/settings/theme.cpp)
+  add_unit_test(table test/unit/table_test.cpp ${MARKDOWN_SOURCES})
+  add_unit_test(link test/unit/link_test.cpp src/link/address.cpp src/common/encoding.cpp)
+  add_unit_test(web test/unit/web_test.cpp src/media/web.cpp src/common/message_window.cpp)
   target_link_libraries(web_test PRIVATE winhttp ws2_32)
   add_unit_test(spec test/unit/spec_test.cpp)
   target_compile_definitions(spec_test PRIVATE SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

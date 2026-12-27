@@ -3,8 +3,6 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
-#include "web.h"
-
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -12,6 +10,10 @@
 #include <mutex>
 #include <thread>
 #include <vector>
+
+#include "media/web.h"
+
+namespace web = media::web;
 
 namespace {
 

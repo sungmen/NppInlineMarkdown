@@ -3,6 +3,10 @@
 
 #include <gtest/gtest.h>
 
+#include "markdown/entity.h"
+#include "markdown/paragraph.h"
+#include "markdown/references.h"
+
 namespace markdown_tools {
 
 using namespace markdown;
@@ -22,7 +26,7 @@ std::vector<Styled> StyleAll(const std::vector<std::string>& lines, int prev, in
         return out;
     }
     // Styling starts one line above the first line asked for.
-    StyleLines(source, number + 1, number + static_cast<int>(lines.size()) - 1, [&](int) { return raw; }, references,
+    paragraph::StyleLines(source, number + 1, number + static_cast<int>(lines.size()) - 1, [&](int) { return raw; }, references,
                [&](int l, const std::string& styles, int state) { out[static_cast<size_t>(l - number)] = {styles, state}; });
     return out;
 }
@@ -35,7 +39,7 @@ std::string Visible(const std::string& line, const std::string& styles, bool raw
         const int s = static_cast<unsigned char>(styles[i]);
         const bool icon = s == LinkIcon || s == ImageIcon || (s >= Bullet1 && s <= Bullet4) ||
             (s >= Unchecked && s <= TableRight) || (s >= HeadingIcon1 && s < Callout1) || (s >= CalloutIcon1 && s < StyleEnd);
-        if (const Entity* entity = EntityOf(s)) out += entity->glyph;
+        if (const entity::Entity* entity = entity::EntityOf(s)) out += entity->glyph;
         else if (raw || !(s == Hidden || s == CodeHidden || icon)) out += line[i];
         else if (icon && s != last) out += '@';
         last = s;
@@ -59,7 +63,7 @@ int StateAfter(const std::string& line, int prev, int number) {
 std::string RenderAll(const std::vector<std::string>& lines) {
     std::string document, out;
     for (const std::string& line : lines) document += line + "\n";
-    const auto styled = StyleAll(lines, 0, 1, false, FindReferences(document));
+    const auto styled = StyleAll(lines, 0, 1, false, references::FindReferences(document));
     for (size_t i = 0; i < lines.size(); ++i) out += Visible(lines[i], styled[i].styles) + "\n";
     return out;
 }
