@@ -11,6 +11,9 @@ if(MSVC)
   add_compile_options(/utf-8 /W4)
 endif()
 
+# x64 or x86, chosen with cmake -A x64 or -A Win32. The plugin must match its Notepad++.
+string(TOLOWER "${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}" ARCH)
+
 configure_file(src/version.rc.in version.rc @ONLY)
 # Build src/settings/rendercustom.json in as the default settings.
 file(READ src/settings/rendercustom.json DEFAULT_THEME_JSON)
@@ -44,7 +47,7 @@ add_library(NppInlineMarkdown SHARED
   src/view/view.cpp src/view/fold.cpp src/view/rule.cpp src/view/space.cpp src/view/text.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/version.rc)
 target_link_libraries(NppInlineMarkdown PRIVATE comctl32 comdlg32 imm32 d2d1 dwrite windowscodecs shlwapi ole32 version crypt32 winhttp
-  ${webview2_SOURCE_DIR}/build/native/x64/WebView2LoaderStatic.lib)
+  ${webview2_SOURCE_DIR}/build/native/${ARCH}/WebView2LoaderStatic.lib)
 target_include_directories(NppInlineMarkdown SYSTEM PRIVATE third_party ${webview2_SOURCE_DIR}/build/native/include)
 set_property(SOURCE src/media/browser.rc PROPERTY OBJECT_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/src/media/browser.html;${CMAKE_CURRENT_SOURCE_DIR}/third_party/mermaid/mermaid.min.js;${CMAKE_CURRENT_SOURCE_DIR}/third_party/mathjax/tex-svg-full.js")
@@ -53,7 +56,7 @@ set_target_properties(NppInlineMarkdown PROPERTIES PREFIX "")
 
 # The zip files of a release, in dist: cmake --build build --config Release --target release
 add_custom_target(release
-  COMMAND ${CMAKE_COMMAND} -DDLL=$<TARGET_FILE:NppInlineMarkdown> -DVERSION=${PROJECT_VERSION} -DOUT=${CMAKE_CURRENT_SOURCE_DIR}/dist
+  COMMAND ${CMAKE_COMMAND} -DDLL=$<TARGET_FILE:NppInlineMarkdown> -DARCH=${ARCH} -DVERSION=${PROJECT_VERSION} -DOUT=${CMAKE_CURRENT_SOURCE_DIR}/dist
     -DWORK=${CMAKE_CURRENT_BINARY_DIR}/package -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/release.cmake
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} VERBATIM)
 add_dependencies(release NppInlineMarkdown)

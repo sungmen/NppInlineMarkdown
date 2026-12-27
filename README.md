@@ -190,8 +190,9 @@ Headings stay folded when you save or switch tabs, but not after Notepad++ is re
 ## Install
 
 1. Close Notepad++.
-2. Copy `NppInlineMarkdown.dll` to `<Notepad++>\plugins\NppInlineMarkdown\NppInlineMarkdown.dll`.
-3. Start Notepad++ and open a Markdown file.
+2. Take the zip that matches your Notepad++: `x64` for 64-bit or `x86` for 32-bit. **? > About Notepad++** shows which one you have.
+3. Copy `NppInlineMarkdown.dll` from it to `<Notepad++>\plugins\NppInlineMarkdown\NppInlineMarkdown.dll`.
+4. Start Notepad++ and open a Markdown file.
 
 Toggle these options in the **Plugins > NppInlineMarkdown** menu:
 
@@ -202,7 +203,7 @@ Toggle these options in the **Plugins > NppInlineMarkdown** menu:
 
 **Custom...** in the same menu opens a window for choosing symbols and colors.
 
-Developed with 64-bit Notepad++ 8.9.8.1.
+Tested with 64-bit Notepad++ 8.9.8.1 and 32-bit Notepad++ 8.9.9.1.
 
 ## Customize
 
@@ -262,15 +263,23 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-To make the files of a release, commit all changes and run:
+For 32-bit Notepad++, use a second folder:
+
+```powershell
+cmake -S . -B build-x86 -A Win32
+cmake --build build-x86 --config Release
+```
+
+To make the files of a release, commit all changes and run this for each folder:
 
 ```powershell
 cmake --build build --config Release --target release
+cmake --build build-x86 --config Release --target release
 ```
 
-This puts two files in `dist`, which must be offered together:
+This puts three files in `dist`, which must be offered together:
 
-- `NppInlineMarkdown-<version>-x64.zip`: the DLL with `LICENSE`, `THIRD_PARTY_NOTICES.md` and the license of MathJax
+- `NppInlineMarkdown-<version>-x64.zip` and `-x86.zip`: the DLL with `LICENSE`, `THIRD_PARTY_NOTICES.md` and the license of MathJax
 - `NppInlineMarkdown-<version>-source.zip`: the source code of the same version, as the GPL requires
 
 ### Source layout
@@ -350,6 +359,7 @@ rule, in both the English and the Korean version, and its test.
 
 ```powershell
 pwsh test/run_tests.ps1 -NppExe "C:/Program Files/Notepad++/notepad++.exe"
+pwsh test/run_tests.ps1 -Arch x86 -NppExe "<folder of a 32-bit Notepad++>/notepad++.exe"
 ```
 
 | File | What it checks |

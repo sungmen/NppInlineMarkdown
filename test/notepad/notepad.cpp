@@ -202,7 +202,9 @@ void Editor::Key(WPARAM key) const {
 Notepad::Notepad(const Options& setup) {
     static int count = 0;
     const fs::path exe = Setting(L"NPP_TEST_EXE", NPP_EXE), dll = Setting(L"NPP_TEST_PLUGIN", PLUGIN_DLL);
-    dir_ = fs::temp_directory_path() / (L"nppmarkdown_test_" + std::to_wstring(GetCurrentProcessId()) + L"_" + std::to_wstring(count++));
+    // A run that was stopped leaves its folder behind, and Windows uses process ids again.
+    do dir_ = fs::temp_directory_path() / (L"nppmarkdown_test_" + std::to_wstring(GetCurrentProcessId()) + L"_" + std::to_wstring(count++));
+    while (fs::exists(dir_));
     const fs::path plugin = dir_ / "plugins" / "NppInlineMarkdown";
     fs::create_directories(plugin);
     for (const auto* name : {L"notepad++.exe", L"langs.model.xml", L"stylers.model.xml"})
