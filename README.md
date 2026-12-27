@@ -262,6 +262,17 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
+To make the files of a release, commit all changes and run:
+
+```powershell
+cmake --build build --config Release --target release
+```
+
+This puts two files in `dist`, which must be offered together:
+
+- `NppInlineMarkdown-<version>-x64.zip`: the DLL with `LICENSE`, `THIRD_PARTY_NOTICES.md` and the license of MathJax
+- `NppInlineMarkdown-<version>-source.zip`: the source code of the same version, as the GPL requires
+
 ### Source layout
 
 Each item has a header with its declarations and a `.cpp` with its implementation. The path is the namespace:
@@ -376,6 +387,7 @@ GPL-3.0-or-later. See [LICENSE](LICENSE).
 | [MathJax](https://github.com/mathjax/MathJax) 3.2.2 | Drawing formulas | Copyright (c) The MathJax Consortium | [Apache-2.0](third_party/mathjax/LICENSE) | Yes |
 | [Microsoft Edge WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2) 1.0.4443.33 | Starting the browser that draws them | Copyright (C) Microsoft Corporation | [BSD-3-Clause](THIRD_PARTY_NOTICES.md#microsoft-edge-webview2-sdk) | Yes |
 | [GoogleTest](https://github.com/google/googletest) 1.17.0 | Tests | Copyright 2008, Google Inc. | BSD-3-Clause | No, tests only |
+| [CommonMark Spec](https://spec.commonmark.org/0.31.2/) 0.31.2 | Examples in a test | Copyright (C) 2014-16 John MacFarlane | [CC-BY-SA-4.0](THIRD_PARTY_NOTICES.md#commonmark-spec) | No, tests only |
 
 The full license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the `LICENSE` files linked above.
 The files of Mermaid and MathJax are unchanged and contain code from other projects:

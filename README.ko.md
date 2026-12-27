@@ -257,6 +257,17 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
+배포할 파일을 만들려면 변경을 모두 커밋한 뒤 실행합니다.
+
+```powershell
+cmake --build build --config Release --target release
+```
+
+`dist`에 두 파일이 생기며, 반드시 함께 배포해야 합니다.
+
+- `NppInlineMarkdown-<버전>-x64.zip`: DLL과 `LICENSE`, `THIRD_PARTY_NOTICES.md`, MathJax의 라이선스
+- `NppInlineMarkdown-<버전>-source.zip`: GPL이 요구하는 같은 버전의 소스 코드
+
 ### 소스 구조
 
 항목마다 선언을 담은 헤더와 동작을 담은 `.cpp`가 있습니다. 경로가 곧 네임스페이스입니다.
@@ -368,6 +379,7 @@ GPL-3.0-or-later. [LICENSE](LICENSE)를 참고하세요.
 | [MathJax](https://github.com/mathjax/MathJax) 3.2.2 | 수식 그리기 | Copyright (c) The MathJax Consortium | [Apache-2.0](third_party/mathjax/LICENSE) | 예 |
 | [Microsoft Edge WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2) 1.0.4443.33 | 이것들을 그리는 브라우저 시작 | Copyright (C) Microsoft Corporation | [BSD-3-Clause](THIRD_PARTY_NOTICES.md#microsoft-edge-webview2-sdk) | 예 |
 | [GoogleTest](https://github.com/google/googletest) 1.17.0 | 테스트 | Copyright 2008, Google Inc. | BSD-3-Clause | 아니요, 테스트용 |
+| [CommonMark Spec](https://spec.commonmark.org/0.31.2/) 0.31.2 | 테스트의 예제 | Copyright (C) 2014-16 John MacFarlane | [CC-BY-SA-4.0](THIRD_PARTY_NOTICES.md#commonmark-spec) | 아니요, 테스트용 |
 
 라이선스 전문은 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)와 위에 연결한 `LICENSE` 파일에 있습니다.
 Mermaid와 MathJax 파일은 고치지 않았으며, 그 안에는 다른 프로젝트의 다음 코드가 들어 있습니다.

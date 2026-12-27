@@ -74,7 +74,7 @@ TEST(Text, T02_OtherMarksStay) {
 }
 
 TEST(Text, T02_EmphasisFollowsCommonMark) {
-    // Examples of the CommonMark spec, section "Emphasis and strong emphasis"
+    // Examples of the CommonMark spec 0.31.2, section "Emphasis and strong emphasis" (John MacFarlane, CC BY-SA 4.0, see THIRD_PARTY_NOTICES.md)
     const std::pair<const char*, const char*> cases[] = {
         {"a * foo bar*", "a * foo bar*"}, {"a*\"foo\"*", "a*\"foo\"*"}, {"foo*bar*", "foobar"}, {"5*6*78", "5678"},
         {"foo_bar_", "foo_bar_"}, {"aa_\"bb\"_cc", "aa_\"bb\"_cc"}, {"foo-_(bar)_", "foo-(bar)"}, {"_foo*", "_foo*"},

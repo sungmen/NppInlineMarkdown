@@ -1,6 +1,7 @@
 # Third-party notices
 
 NppInlineMarkdown is licensed under GPL-3.0-or-later (see `LICENSE`).
+Its source code is offered next to each release, as `NppInlineMarkdown-<version>-source.zip`.
 It includes the following third-party files in `third_party/`.
 
 ## Notepad++ plugin interface
@@ -42,6 +43,7 @@ OR PERFORMANCE OF THIS SOFTWARE.
 
 Files: `mermaid/mermaid.min.js` (version 13.0.0, unchanged), which is also part of the plugin DLL
 Source: https://github.com/mermaid-js/mermaid
+Source code of this version, before it was minified: https://github.com/mermaid-js/mermaid/tree/mermaid%4013.0.0
 The file contains code from other projects. Their notices are below the license of Mermaid.
 
 ```
@@ -403,16 +405,17 @@ Files: `mathjax/tex-svg-full.js` (`es5/tex-svg-full.js` of version 3.2.2, unchan
 Copyright (c) The MathJax Consortium
 License: Apache License, version 2.0 (see `third_party/mathjax/LICENSE`)
 Source: https://github.com/mathjax/MathJax
+Source code of this version, before it was minified: https://github.com/mathjax/MathJax-src/tree/3.2.2
 The file contains other libraries that MathJax uses, also under the Apache License, version 2.0:
 
-- mhchemParser, Copyright (c) 2015-2021 Martin Hensel, https://github.com/mhchem/mhchemParser
-- Speech Rule Engine, Copyright 2014-21 Volker Sorge, https://github.com/Speech-Rule-Engine/speech-rule-engine
-- mj-context-menu, Copyright (c) 2015-2016 The MathJax Consortium, https://github.com/zorkow/context-menu
+- mhchemParser 4.1.1, Copyright (c) 2015-2021 Martin Hensel, https://github.com/mhchem/mhchemParser
+- Speech Rule Engine 4.0.6, Copyright 2014-21 Volker Sorge, https://github.com/Speech-Rule-Engine/speech-rule-engine
+- mj-context-menu 0.6.1, Copyright (c) 2015-2016 The MathJax Consortium, https://github.com/zorkow/context-menu
 
 ## Microsoft Edge WebView2 SDK
 
 Not in this folder. The build downloads it (version 1.0.4443.33), and its loader becomes part of the plugin DLL.
-Source: https://www.nuget.org/packages/Microsoft.Web.WebView2
+Source: https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4443.33
 
 ```
 Copyright (C) Microsoft Corporation. All rights reserved.
@@ -443,3 +446,11 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## CommonMark Spec
+
+Not part of the plugin DLL. Examples from version 0.31.2, section "Emphasis and strong emphasis", are used in `test/unit/markdown_text_test.cpp`,
+where the expected HTML is replaced by the text that stays visible.
+Copyright (C) 2014-16 John MacFarlane
+License: Creative Commons Attribution-ShareAlike 4.0 International, https://creativecommons.org/licenses/by-sa/4.0/
+Source: https://spec.commonmark.org/0.31.2/

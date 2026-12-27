@@ -51,6 +51,13 @@ set_property(SOURCE src/media/browser.rc PROPERTY OBJECT_DEPENDS
 target_include_directories(NppInlineMarkdown PRIVATE src ${CMAKE_CURRENT_BINARY_DIR})
 set_target_properties(NppInlineMarkdown PROPERTIES PREFIX "")
 
+# The zip files of a release, in dist: cmake --build build --config Release --target release
+add_custom_target(release
+  COMMAND ${CMAKE_COMMAND} -DDLL=$<TARGET_FILE:NppInlineMarkdown> -DVERSION=${PROJECT_VERSION} -DOUT=${CMAKE_CURRENT_SOURCE_DIR}/dist
+    -DWORK=${CMAKE_CURRENT_BINARY_DIR}/package -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/release.cmake
+  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} VERBATIM)
+add_dependencies(release NppInlineMarkdown)
+
 # Tests. The rules are in docs/BEHAVIOR.md. Turn off with cmake -DBUILD_TESTING=OFF.
 include(CTest)
 if(BUILD_TESTING)
