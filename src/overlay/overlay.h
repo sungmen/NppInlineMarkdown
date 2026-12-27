@@ -74,29 +74,42 @@ private:
     };
 
     // --- What is drawn ---
+    // Forgets everything that depends on the document, the font or the colors.
     void Reset();
+    // Forgets where everything is on the screen.
     void ClearDrawn();
     bool IsEmpty() const { return tables_.IsEmpty() && headings_.IsEmpty() && checkboxes_.IsEmpty() && pictures_.IsEmpty(); }
+    // Prepares the canvas. Returns false if nothing can be drawn.
     bool Prepare();
+    // Finds out what to draw for the visible lines, and where.
     void Layout();
+    // Lays out and draws everything again. Call right after the editor paints.
     void Update();
+    // Shows the window with what was drawn, or hides it if that is nothing.
     void Show();
 
     // --- Mouse and keys. Those that return bool return whether the message was handled here instead of being passed to Scintilla. ---
+    // Keeps mouseDown_ and settling_ right, whoever handles the message.
     void TrackMouse(UINT msg, WPARAM w);
     void Settle();                         // calls settled_ soon
     bool OnButtonDown(POINT pt, WPARAM keys);
+    // A press on something else than a checkbox. Counts the clicks, and handles them if the overlay has drawn what is there.
     bool OnPress(POINT pt);
     bool OnMouseMove(POINT pt);
     bool OnButtonUp(POINT pt);
+    // A double-click on a link opens it.
     void OnRelease(POINT pt);
     bool OnKeyDown(WPARAM key);
     bool OnTimer(WPARAM timer);
+    // Finds the source position if something drawn by the overlay is at this point. on: that of the character there, or -1
     bool HitTest(POINT pt, Sci_Position& pos, Sci_Position& on) const;
     static bool IsNear(POINT a, POINT b);  // close enough for a double-click
+    // Where the editor shows a position
     POINT PointOf(Sci_Position pos) const;
     selection::Range Unit(Sci_Position pos) const;  // the position, word or line containing pos, by the number of clicks
+    // Releases everything when the editor window is destroyed.
     void Release();
+    // Handles or passes on every message of the editor window.
     LRESULT Handle(UINT msg, WPARAM w, LPARAM l);
     static LRESULT CALLBACK Proc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
 

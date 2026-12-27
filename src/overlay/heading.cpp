@@ -30,7 +30,6 @@ bool Headings::NeedsSpace(int level) const {
     return (ink.bottom - ink.top) * static_cast<float>(Percent(level) - kShrink) / 100 > static_cast<float>(canvas_.lineHeight);
 }
 
-// Empty if there is nothing to draw. edited: whether the caret is in the line. Then the spaces around the text count too.
 text::Content Headings::Build(Sci_Position line, const markdown::Reveal& reveal, bool edited) const {
     const std::string text = canvas_.LineText(line);
     std::string styles;
@@ -45,7 +44,6 @@ text::Content Headings::Build(Sci_Position line, const markdown::Reveal& reveal,
     return text::Build(canvas_, text, range, styles.substr(range.begin), false, false);
 }
 
-// Sets the size of the text, and where it and its band are. left: where the text starts
 void Headings::Place(Drawn& h, int level, int left, bool spaced) const {
     // The horizontal scroll range follows the original text width, so enlarge a long heading only as far as it fits the window.
     const int room = canvas_.size.cx - canvas_.stroke - (left + static_cast<int>(canvas_(SCI_GETXOFFSET)));

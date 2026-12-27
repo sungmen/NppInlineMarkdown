@@ -25,8 +25,8 @@ void Caret::Place(const text::Content& content, const text::Placement& at, size_
 
 void Caret::Place(int left, int top) { shown_ = Shown{static_cast<float>(left), static_cast<float>(top), 0, static_cast<float>(canvas_.lineHeight)}; }
 
-// Text that an input method is still composing, such as a Korean syllable, is in the document already.
 bool Caret::IsComposing() const {
+    // The text is in the document already, marked by an indicator.
     const auto caret = static_cast<sptr_t>(canvas_(SCI_GETCURRENTPOS));
     for (int i = INDICATOR_IME; i <= INDICATOR_IME_MAX; ++i)
         if (canvas_(SCI_INDICATORVALUEAT, static_cast<uptr_t>(i), caret)) return true;

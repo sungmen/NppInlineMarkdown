@@ -14,6 +14,7 @@ struct Fence {
     std::string text, styles;
 };
 
+// The fence that this line is, if it is one
 Fence FenceAt(const Source& source, int number) {
     Fence f;
     const int above = number ? source.state(number - 1) : 0, state = source.state(number);

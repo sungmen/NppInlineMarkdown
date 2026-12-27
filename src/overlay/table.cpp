@@ -14,7 +14,6 @@
 #include "settings/theme.h"
 
 namespace overlay::table {
-
 namespace {
 
 constexpr Sci_Position kMaxRows = 2000;  // longer tables are not rendered
@@ -53,7 +52,6 @@ const Tables::Table* Tables::Find(Sci_Position line) {
     return &(tables_[t.first] = std::move(t));
 }
 
-// The cells of a row, with their positions in the whole line
 std::vector<markdown::table::Cell> Tables::CellsIn(const std::string& text, Sci_Position line) const {
     const size_t begin = markdown::table::TableBegin(text, canvas_.State(line));
     auto cells = markdown::table::Split(std::string_view(text).substr(begin));
@@ -99,8 +97,6 @@ std::vector<int> Tables::FitWidths(const Table& t, int available) const {
     return widths;
 }
 
-// Which cell has all of these positions of a row: its index, or kBefore or kAfter if they are outside the cells.
-// kElsewhere if they are in several cells or in one that is not shown.
 int Tables::CellAt(const Table& t, Sci_Position line, size_t from, size_t to) const {
     const Row& cells = t.rows[static_cast<size_t>(line - t.first)];
     for (size_t c = 0; c < cells.size(); ++c)
@@ -117,7 +113,6 @@ static size_t Home(const markdown::table::Cell& cell) {
 }
 static size_t End(const markdown::table::Cell& cell) { return cell.begin < cell.end ? cell.end : Home(cell); }
 
-// Finds the row with the caret and builds the source of its cell. Called before the rows of the table are laid out.
 void Tables::FindEdited(const Table& t) {
     if (edited_.table == &t) return;
     size_t from = 0, to = 0;
@@ -307,7 +302,6 @@ bool Tables::GoTo(Sci_Position pos) const {
     return true;
 }
 
-// Up and down stay in the column. at: where the caret is in its line
 bool Tables::MoveToRow(const Table& t, Sci_Position line, Sci_Position target, size_t at) {
     if (target < t.first || target > t.last || !canvas_(SCI_GETLINEVISIBLE, static_cast<uptr_t>(target))) return false;
     const Sci_Position there = canvas_(SCI_POSITIONFROMLINE, static_cast<uptr_t>(target)), delimiter = t.first + 1;
@@ -337,7 +331,6 @@ bool Tables::MoveToRow(const Table& t, Sci_Position line, Sci_Position target, s
     return GoTo(there + text::PositionAt(other, Place(row, c, other), {static_cast<LONG>(caret_.Left()), (row.top + row.bottom) / 2}, on));
 }
 
-// The other keys, at the edge of a cell or beside the cells
 bool Tables::MoveToCell(const Table& t, Sci_Position line, size_t at, WPARAM key) const {
     const int column = CellAt(t, line, at, at);
     const Row& cells = t.rows[static_cast<size_t>(line - t.first)];

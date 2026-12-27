@@ -9,7 +9,6 @@
 #include "overlay/selection.h"
 
 namespace overlay::text {
-
 namespace {
 
 size_t CharLength(const std::string& s, size_t p, size_t end, UINT cp) {

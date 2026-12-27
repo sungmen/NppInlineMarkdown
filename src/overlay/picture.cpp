@@ -113,7 +113,6 @@ float Pictures::Arrange(const Block& block, std::vector<Placed>& placed, float r
     return top + height;
 }
 
-// How the pictures of a block have to look, and the width there is for them
 media::picture::Look Pictures::LookOf(const Block& block) const {
     const auto back = static_cast<COLORREF>(canvas_(SCI_STYLEGETBACK, STYLE_DEFAULT));
     const int points = std::max(1, static_cast<int>(canvas_(SCI_STYLEGETSIZE, STYLE_DEFAULT)));
@@ -130,7 +129,6 @@ media::picture::Look Pictures::LookOf(const Block& block) const {
     return look;
 }
 
-// Shows the text of an image that is missing.
 void Pictures::LayoutMissing(Placed& image, const std::wstring& text) const {
     image.width = image.height = static_cast<float>(canvas_.lineHeight);
     if (text.empty() || !(image.text = text::MakeLayout(canvas_, text))) return;
@@ -198,7 +196,6 @@ Sci_Position Pictures::BlockEnd(Sci_Position line) {
     return block ? block->last : line;
 }
 
-// Asks for the space that the pictures need, or makes do with the rows there are. Returns whether they can be drawn now.
 bool Pictures::FitSpace(Block& block, Sized& sized, bool& below, int space) {
     if (space != sized.space) {
         // Make the space first. If that is not possible, such as in the other view of the document, the pictures are made to fit.
@@ -217,7 +214,6 @@ bool Pictures::FitSpace(Block& block, Sized& sized, bool& below, int space) {
     return !below || space;
 }
 
-// start: position where the block starts
 void Pictures::Place(Drawn& drawn, const Block& block, const Sized& sized, Sci_Position start) const {
     const float scale = std::min(1.f, static_cast<float>(drawn.bottom - drawn.top) / sized.height);
     const auto left = static_cast<float>(canvas_(SCI_POINTXFROMPOSITION, 0, start + block.columns[0]));
@@ -235,7 +231,6 @@ void Pictures::Place(Drawn& drawn, const Block& block, const Sized& sized, Sci_P
     }
 }
 
-// The marks of a quote or list to the left stay visible.
 void Pictures::CoverSource(Drawn& drawn, const Block& block, bool below) const {
     int y = drawn.top;
     for (Sci_Position l = block.first; l <= block.last && !below; ++l) {

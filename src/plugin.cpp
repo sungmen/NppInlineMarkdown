@@ -54,6 +54,7 @@ void ShowCustom();
 FuncItem g_items[4];
 bool g_webImages = false;  // off at each start, because loading them tells servers that the document was opened
 
+// Reads the settings, and tells the user if the file is not valid.
 void LoadTheme() {
     if (settings::Load(view::g_options.theme)) return;
     SendMessage(g_npp._nppHandle, NPPM_SETSTATUSBAR, STATUSBAR_DOC_TYPE,
@@ -77,6 +78,7 @@ void RememberFolds(int i) {
     else g_folds[{g_shown[i].buffer, i}] = std::move(folds);
 }
 
+// Brings both views up to date after a change of the document, its language or the settings.
 void Refresh() {
     LoadTheme();  // saving rendercustom.json takes effect at once
     for (size_t i = 0; i < view::g_options.headingScales.size(); ++i)
@@ -133,6 +135,7 @@ void Refresh() {
     }
 }
 
+// Hands changed reference definitions to the overlay. Returns whether they have changed.
 bool UpdateReferences(int i) {
     if (!view::text::UpdateReferences(g_views[i])) return false;
     g_overlays[i].SetReferences(g_views[i].references);
@@ -144,6 +147,7 @@ void UpdateSpace(int i) {
     if (OwnsSpace(i) && !g_overlays[i].IsMouseBusy()) view::space::UpdateVisibleSpace(g_views[i]);
 }
 
+// A diagram, formula or image is ready.
 void OnPicture() {
     for (const auto& o : g_overlays) o.Redraw();
 }
@@ -155,11 +159,13 @@ std::wstring DataFolder() {
     return std::wstring(folder) + L"\\NppInlineMarkdown\\WebView2";
 }
 
+// The mouse action is over, so lines may move now.
 void OnMouseSettled(HWND editor) {
     for (int i = 0; i < 2; ++i)
         if (g_views[i].hwnd == editor && g_views[i].active) UpdateSpace(i);
 }
 
+// Follows the link at a position that was double-clicked, if there is one.
 void OnLinkClicked(HWND editor, Sci_Position pos) {
     for (int i = 0; i < 2; ++i) {
         const view::View& v = g_views[i];
@@ -175,6 +181,7 @@ void OnLinkClicked(HWND editor, Sci_Position pos) {
     }
 }
 
+// Restyles the lines whose marks appear or disappear with the new selection.
 void OnSelectionChanged(view::View& v) {
     const view::View old = v;
     // Where a code block ends is known only after styling. The lines on screen are about to be styled anyway.
@@ -218,6 +225,7 @@ void OnPainted() {
         if (v.active) view::text::DefineEntities(v);
 }
 
+// Shows whether a menu item is on.
 void SetCheck(int item, bool on) {
     SendMessage(g_npp._nppHandle, NPPM_SETMENUITEMCHECK, g_items[item]._cmdID, on);
 }
@@ -244,6 +252,7 @@ void ToggleWebImages() {
     Refresh();
 }
 
+// Saves a choice of the Custom window and shows it in the editor.
 bool SaveCustom(HWND owner, const std::string& element, const std::vector<settings::theme::Change>& changes) {
     if (!settings::SaveCustom(owner, element, changes)) return false;
     Refresh();
@@ -268,6 +277,7 @@ void OpenThemeFile(const std::string& element) {
     SetFocus(v.hwnd);
 }
 
+// The menu item for the Custom window
 void ShowCustom() {
     LoadTheme();
     const view::View& v = g_views[notepad::document::CurrentView(g_npp._nppHandle)];

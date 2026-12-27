@@ -11,6 +11,7 @@
 
 namespace settings::dialog {
 
+// What the window needs from the plugin
 struct Host {
     HWND npp = nullptr;
     HINSTANCE instance = nullptr;

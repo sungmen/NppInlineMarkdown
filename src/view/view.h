@@ -16,6 +16,7 @@
 
 namespace view {
 
+// An editor and what the plugin knows about it
 struct View : editor::Editor {
     size_t entities = 0;       // how many of markdown::Entities() have a style in this view
     bool active = false;       // whether Markdown is rendered in this view
@@ -35,6 +36,7 @@ struct View : editor::Editor {
     Sci_Position selFirst = 0, selLast = -1;  // lines touched by the selection; if there is none, selLast < selFirst
 };
 
+// Settings for both views
 struct Options {
     bool enabled = true;
     bool revealCaret = true;
@@ -43,6 +45,7 @@ struct Options {
 };
 extern Options g_options;
 
+// Reads where the caret and the selected text are. Call when they may have moved.
 void ReadSelection(View& v);
 // Whether the line has the caret, if its source is to be shown, or selected text
 bool IsRaw(const View& v, Sci_Position line);

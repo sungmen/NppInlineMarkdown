@@ -42,6 +42,7 @@ std::string TextOf(std::string_view s, Pos p, Pos end) {
     return text;
 }
 
+// The images of one line
 Found FindInLine(const Source& source, int line, const References& references) {
     const std::string text = source.line(line);
     if (text.find("![") == npos) return {};

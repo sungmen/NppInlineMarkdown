@@ -22,6 +22,7 @@ enum Line { First, Blank, Heading1, Body, Heading2, Heading3 = 6, Heading4, Head
             Header = 14, Delimiter, Row1, Row2, AfterTable, Last = 18 + 80 };
 // A document with a little of everything, long enough to be scrolled
 std::string Document();
+// Milliseconds within which two clicks are a double-click
 int DoubleClickTime();
 // Leaves the screen and the state of the editors in the TEST_OUTPUT folder.
 void SaveFailure(const notepad::Notepad& npp);

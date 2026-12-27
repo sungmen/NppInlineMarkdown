@@ -98,7 +98,7 @@ void Overlay::Layout() {
     }
 }
 
-// Call right after the editor paints. As a separate window, it does not let the source show through when the caret blinks.
+// As a separate window, the overlay does not let the source show through when the caret blinks.
 void Overlay::Update() {
     if (!active_ || !Prepare()) return;
     Layout();
@@ -144,7 +144,6 @@ void Overlay::Show() {
     if (!IsWindowVisible(overlay_)) ShowWindow(overlay_, SW_SHOWNA);
 }
 
-// Finds the source position if something drawn by the overlay was clicked. Leaves everything else to Scintilla.
 bool Overlay::HitTest(POINT pt, Sci_Position& pos, Sci_Position& on) const {
     return pt.x >= canvas_.clipLeft && (headings_.HitTest(pt, pos, on) || tables_.HitTest(pt, pos, on) || pictures_.HitTest(pt, pos, on));
 }
@@ -232,7 +231,7 @@ bool Overlay::OnPress(POINT pt) {
     return true;
 }
 
-// A double-click on a link opens it. It is opened later, when Scintilla has processed the release too.
+// The link is opened later, when Scintilla has processed the release too.
 void Overlay::OnRelease(POINT pt) {
     if (clicks_.count != 2 || clicks_.on < 0 || dragMoved_ || !IsNear(pt, clicks_.at)) return;
     // If Scintilla got the double-click, Notepad++ has already opened the address.

@@ -12,6 +12,7 @@ namespace {
 
 HINSTANCE g_module = nullptr;
 
+// Returns false if there is no file or it cannot be read.
 bool ReadFileText(std::string& json) {
     std::ifstream in(Path().c_str(), std::ios::binary);
     if (!in) return false;

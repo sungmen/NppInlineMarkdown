@@ -23,6 +23,7 @@ public:
     bool IsEmpty() const { return drawn_.empty(); }
     // Finds out where to draw the checkbox of the line, if it has one.
     void Layout(Sci_Position line);
+    // Draws what Layout found.
     void Draw();
     // Position of the '[' of the checkbox at this point, or -1. Also finds those shown as a character.
     Sci_Position At(POINT pt) const;

@@ -10,7 +10,9 @@
 
 namespace settings {
 
+// Call first. instance: the DLL, whose folder has the file
 void Init(HINSTANCE instance);
+// Path of the file, whether it is there or not
 std::wstring Path();
 // Applies the file, if there is one, over the built-in defaults. On a syntax error, uses only the defaults and returns false.
 bool Load(theme::Theme& theme);

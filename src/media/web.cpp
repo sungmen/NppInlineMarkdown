@@ -44,15 +44,18 @@ std::map<std::wstring, Entry> g_files;
 std::list<std::wstring> g_waiting;
 std::map<int, std::pair<std::wstring, Download*>> g_active;
 
+// Tells the window that the download is over. Only the first call counts.
 void End(Download& d, bool ok) {
     if (std::exchange(d.ended, true)) return;
     PostMessageW(g_window.Handle(), kEnded, static_cast<WPARAM>(d.number), ok);
 }
 
+// Asks for the next part.
 void Read(Download& d) {
     if (!WinHttpReadData(d.request, d.buffer, sizeof d.buffer, nullptr)) End(d, false);
 }
 
+// Called by WinHTTP after each step of a download
 void CALLBACK OnStatus(HINTERNET handle, DWORD_PTR context, DWORD status, void*, DWORD length) {
     if (!context) return;
     Download& d = *reinterpret_cast<Download*>(context);
@@ -114,6 +117,7 @@ std::wstring Encode(const std::wstring& s) {
 
 void SetOption(HINTERNET handle, DWORD option, DWORD value) { WinHttpSetOption(handle, option, &value, sizeof value); }
 
+// Starts a download with this number. Returns false if that is not possible.
 bool Start(const std::wstring& address, int number) {
     if (!g_session) {
         g_session = WinHttpOpen(L"NppInlineMarkdown", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS,
@@ -160,6 +164,7 @@ void Stop(const Download* d) {
     WinHttpCloseHandle(connection);
 }
 
+// Forgets the files used longest ago if there are too many, but none that may still be in use.
 void RemoveOld() {
     const ULONGLONG now = GetTickCount64();
     size_t size = 0;
@@ -175,6 +180,7 @@ void RemoveOld() {
     }
 }
 
+// Starts waiting downloads as long as there are not too many at once.
 void StartNext() {
     while (!g_waiting.empty() && g_active.size() < kMaxActive) {
         const std::wstring address = std::move(g_waiting.front());

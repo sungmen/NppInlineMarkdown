@@ -18,12 +18,14 @@ struct Picture {
     std::vector<DWORD> pixels;  // rows from the top, 0xAARRGGBB with the color already multiplied by the alpha
 };
 
+// How a picture has to look
 struct Look {
     bool dark = false;
     COLORREF back = 0, fore = 0;  // fore only for formulas
     int percent = 100;          // size
     int width = 0;              // the space there is. A wider picture is made to fit.
 };
+// What came of making a picture
 struct Drawing {
     std::shared_ptr<const Picture> picture;  // null if it cannot be shown
     int natural = 0;                         // its width if it had not been made to fit
@@ -45,6 +47,7 @@ public:
     void Open(void (*changed)()) { changed_ = changed; }
     // make: whether to start making it if it is not there yet
     Result Find(const std::wstring& source, const Look& look, bool make);
+    // Stops making pictures. Call when the plugin ends.
     void Close();
 
 private:
@@ -59,9 +62,13 @@ private:
         std::wstring key, source;
         Look look;
     };
+    // What tells one picture from another
     static std::wstring Key(const std::wstring& source, const Look& look, int width);
+    // Starts making the first picture asked for, unless one is being made.
     void MakeNext();
+    // Keeps the picture that was made and goes on with the next.
     void Finish(const Drawing& drawing);
+    // Forgets the pictures used longest ago if there are too many.
     void RemoveOld();
 
     Make make_;

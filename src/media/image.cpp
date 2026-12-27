@@ -32,6 +32,7 @@ Drawing g_drawing;
 std::string g_svg;           // what was read if it is SVG, which Windows cannot decode
 std::function<void(const Drawing&)> g_done;
 
+// Waits for the thread to end.
 void Wait() {
     if (!g_thread) return;
     WaitForSingleObject(g_thread, INFINITE);
@@ -63,6 +64,7 @@ std::string ReadSvg(IStream* file) {
     return text.find('\0') == std::string::npos && text.find("<svg") != std::string::npos ? text : std::string();
 }
 
+// The thread, which reads and decodes one file
 DWORD WINAPI Read(void*) {
     const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     {
@@ -77,6 +79,7 @@ DWORD WINAPI Read(void*) {
     return 0;
 }
 
+// Starts reading an image. source: a line that starts with kWeb for one from the web, and then its path or address
 void Make(const std::wstring& source, const picture::Look& look, std::function<void(const Drawing&)> done) {
     g_window.Open(g_instance);
     g_path = source.substr(source.find(L'\n') + 1);

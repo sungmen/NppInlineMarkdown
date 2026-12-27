@@ -43,6 +43,7 @@ public:
     bool IsEmpty() const { return drawn_.empty(); }
     // Finds out where to draw the pictures of the block with this line. Returns the last line of the block, or -1 if the line is not in one.
     Sci_Position Layout(Sci_Position line);
+    // Draws what Layout found.
     void Draw();
     // A click leads to the line of code below the pointer, or to the image at the pointer. on: position of that image, or -1
     bool HitTest(POINT pt, Sci_Position& pos, Sci_Position& on) const;
@@ -91,19 +92,26 @@ private:
         std::vector<Placed> placed;        // on the screen
     };
 
+    // The block with this line, or null
     Block* FindBlock(Sci_Position line);
     // The block with this line, if it is of that kind
     std::optional<Block> ReadCode(const markdown::Source& source, int line) const;
     std::optional<Block> ReadMath(const markdown::Source& source, int line) const;
     std::optional<Block> ReadImages(const markdown::Source& source, int line) const;
+    // How the pictures of a block have to look, and the width there is for them
     media::picture::Look LookOf(const Block& block) const;
+    // Prepares the text of an image that is missing.
     void LayoutMissing(Placed& image, const std::wstring& text) const;
-    // below: whether the pictures are shown below the source instead of in its place
+    // Finds the pictures of a block and arranges them. draw: whether to start making those that are not there yet.
+    // below: whether they are shown below the source instead of in its place
     Sized Measure(const Block& block, bool draw, bool below);
     // Puts the pictures side by side as in a web page, and returns their height.
     float Arrange(const Block& block, std::vector<Placed>& placed, float room) const;
+    // Asks for the space that the pictures need, or makes do with the rows there are. Returns whether they can be drawn now.
     bool FitSpace(Block& block, Sized& sized, bool& below, int space);
+    // Moves the pictures to their place on the screen. start: position where the block starts
     void Place(Drawn& drawn, const Block& block, const Sized& sized, Sci_Position start) const;
+    // Finds out what to hide of the source. The marks of a quote or list to the left stay visible.
     void CoverSource(Drawn& drawn, const Block& block, bool below) const;
     int SourceLeft(const Block& block, Sci_Position line) const;  // x coordinate where the marks of its quote or list end
     void Draw(const Drawn& p);

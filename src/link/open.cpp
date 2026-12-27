@@ -20,6 +20,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
+// Shows this heading at the top, or the start of the document if name is empty. Returns false if there is none.
 bool GoToHeading(const view::View& v, const std::wstring& name) {
     Sci_Position line = 0;
     if (!name.empty()) {
@@ -36,10 +37,12 @@ bool GoToHeading(const view::View& v, const std::wstring& name) {
     return true;
 }
 
+// Lets Windows open something. Returns whether that worked.
 bool Run(HWND npp, const wchar_t* verb, const std::wstring& what) {
     return reinterpret_cast<INT_PTR>(ShellExecuteW(npp, verb, what.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
 }
 
+// Opens a folder in Explorer, a picture in its program and any other file in Notepad++. Returns false if it is not there.
 bool OpenFile(HWND npp, const view::View (&views)[2], int which, const address::Target& target) {
     const std::wstring folder = notepad::document::Folder(npp, which);
     if (folder.empty()) return false;

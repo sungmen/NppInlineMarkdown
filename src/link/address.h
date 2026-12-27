@@ -18,6 +18,7 @@ struct Target {
     std::wstring heading;  // what follows the '#', for a file or the document itself
 };
 
+// Tells what kind of address it is, and separates the heading from it.
 Target Parse(const std::wstring& address);
 // Whether an image with this address can be loaded: only a web address with https
 bool IsSecure(const Target& target);

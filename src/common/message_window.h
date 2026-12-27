@@ -13,6 +13,7 @@ public:
     void Open(HINSTANCE instance);
     // Must be called before the DLL is unloaded.
     void Close();
+    // The window, or null while it is not open
     HWND Handle() const { return window_; }
 
 private:

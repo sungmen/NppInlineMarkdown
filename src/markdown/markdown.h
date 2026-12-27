@@ -72,6 +72,7 @@ enum Outermost {
     EmptyQuote = 6,          // without any text yet, so that it can still become a callout
     PlainQuote = 7
 };
+// What the quote around the line is. See Outermost.
 inline int OutermostQuote(int state) { return state >> OutermostShift & 7; }
 // How many lines of the paragraph are above this line
 inline int LineInParagraph(int state) { return state >> LineCountShift & LineCountMax; }

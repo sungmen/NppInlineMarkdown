@@ -127,7 +127,6 @@ Pos UrlEnd(std::string_view s, Pos b, Pos p, Pos e) {
 
 }  // namespace
 
-// End of the code span starting at p, or npos
 Pos Line::CodeEnd(Pos p, Pos e) const {
     const Pos n = RunLength(p, e);
     for (Pos q = p + n; q < e;) {

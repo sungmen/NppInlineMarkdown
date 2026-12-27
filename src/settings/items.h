@@ -10,13 +10,16 @@ namespace settings::items {
 
 enum class Kind { Plain, Bullet, Heading, Link, Image, Unchecked, Checked, Quote, Rule, Callout };
 
+// An element of the settings, with its names in the two languages
 struct Item {
     const char* element;
     Kind kind;
     const wchar_t *en, *ko;
 };
 
+// All items in the order of the window
 std::span<const Item> Items();
+// The symbols to choose from for an item
 std::vector<std::wstring> Candidates(const Item& item);
 // Korean names of the colors
 std::span<const std::pair<const char*, const wchar_t*>> ColorNames();

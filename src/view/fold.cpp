@@ -7,6 +7,7 @@
 
 namespace view::fold {
 
+// Level of the heading that starts at this line, or 0
 static int Section(const View& v, Sci_Position line) {
     return markdown::SectionLevel(v.LineState(line));
 }

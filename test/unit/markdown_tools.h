@@ -8,6 +8,7 @@
 
 namespace markdown_tools {
 
+// A style for each byte of a line, and the state after it
 struct Styled {
     std::string styles;
     int state = 0;
@@ -21,6 +22,7 @@ std::string Visible(const std::string& line, const std::string& styles, bool raw
 // Styles one line and returns what is visible of it. next receives the state after it.
 std::string Render(const std::string& line, int prev = 0, int number = 5, bool raw = false, int* next = nullptr,
                    const std::string& below = "");
+// The state after one line
 int StateAfter(const std::string& line, int prev = 0, int number = 5);
 // Renders several lines together, with the reference definitions among them.
 std::string RenderAll(const std::vector<std::string>& lines);

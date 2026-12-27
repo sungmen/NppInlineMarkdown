@@ -10,7 +10,6 @@
 #include "notepad/document.h"
 
 namespace notepad::language {
-
 namespace {
 
 // Command numbers assigned to user-defined languages in Notepad++'s menuCmdID.h

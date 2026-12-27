@@ -20,6 +20,7 @@ struct HeadingText {
     int line = 0;
     std::string text;
 };
+// All headings of the document that links can lead to, in order
 std::vector<HeadingText> FindHeadings(const Source& source, const References& references);
 
 }  // namespace markdown::heading

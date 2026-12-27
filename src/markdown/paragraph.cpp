@@ -18,6 +18,7 @@ struct Pending {
     Reveal reveal;
 };
 
+// The text of the lines with a line break between them
 std::string Join(const std::vector<Pending>& lines) {
     std::string joined;
     for (const Pending& line : lines) {

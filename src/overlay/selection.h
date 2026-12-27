@@ -18,6 +18,7 @@ struct Range {
 bool Touches(const editor::Editor& e, Sci_Position first, Sci_Position last);
 // Whether the only caret, or all of the selected text, is in this line. from and to receive its columns.
 bool IsInside(const editor::Editor& e, Sci_Position line, size_t& from, size_t& to);
+// Whether the editor has the keyboard
 bool HasFocus(const editor::Editor& e);
 // Whether the editor marks the line with the caret now
 bool MarksLine(const editor::Editor& e);

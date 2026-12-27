@@ -16,6 +16,7 @@ namespace overlay::canvas {
 
 template <class T> using ComPtr = Microsoft::WRL::ComPtr<T>;
 
+// The same color for Direct2D
 D2D1_COLOR_F Color(COLORREF c);
 
 struct Canvas : editor::Editor {
@@ -27,8 +28,10 @@ struct Canvas : editor::Editor {
     bool End();
     // Puts what was drawn on the window. Only what was covered is visible.
     void Present(HWND window);
+    // Must be called before the DLL is unloaded.
     void Release();
 
+    // Fills a rectangle.
     void Fill(float left, float top, float right, float bottom, COLORREF color);
     // Hides the editor between these y coordinates, from left to the right edge. The last call for a place counts.
     void Cover(int top, int bottom, int left) { covers_.push_back({top, bottom, left}); }
@@ -37,6 +40,7 @@ struct Canvas : editor::Editor {
 
     // The state after a line. Styles the line first if needed.
     int State(Sci_Position line) const;
+    // The document for the functions of markdown
     markdown::Source Source() const;
 
     std::shared_ptr<const markdown::References> references = std::make_shared<markdown::References>();
@@ -56,7 +60,9 @@ private:
     struct Covered {
         int top = 0, bottom = 0, left = 0;
     };
+    // Creates what Direct2D needs, if it is not there yet.
     bool MakeTarget();
+    // Makes the bitmap as large as the editor.
     bool Resize();
 
     ComPtr<ID2D1Factory> d2d_;

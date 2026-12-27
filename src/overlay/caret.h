@@ -17,6 +17,7 @@ class Caret {
 public:
     explicit Caret(canvas::Canvas& canvas) : canvas_(canvas) {}
 
+    // Leaves the caret to the editor.
     void Clear() { shown_.reset(); }
     // Shows it in this text, at a column of the source line.
     void Place(const text::Content& content, const text::Placement& at, size_t column);
@@ -24,9 +25,11 @@ public:
     void Place(int left, int top);
     // x coordinate where it is shown, or 0
     float Left() const { return shown_ ? shown_->left : 0; }
+    // Draws it unless it is blinking off.
     void Draw();
     // Starts or stops blinking like the caret of the editor. Returns whether the caret has moved.
     bool Update();
+    // Call when the timer ends.
     void Blink() { on_ = !on_; }
     // The editor scrolls to its own caret, which can be far from where the overlay shows it. Returns whether it has scrolled.
     bool ScrollTo();
@@ -39,6 +42,7 @@ private:
         float next = 0;                    // width of the character after it, or 0
         float height = 0;
     };
+    // Whether an input method is still composing text, such as a Korean syllable, at the caret
     bool IsComposing() const;
 
     canvas::Canvas& canvas_;

@@ -32,6 +32,7 @@ public:
     bool IsEmpty() const { return drawn_.empty(); }
     // Finds out where to draw the line, if it is a row of a table.
     void Layout(Sci_Position line);
+    // Draws what Layout found.
     void Draw();
     // Finds the source position if a row or a border was clicked. on: that of the character there, or -1
     bool HitTest(POINT pt, Sci_Position& pos, Sci_Position& on) const;
@@ -69,20 +70,34 @@ private:
         text::Content text;                // of the cell
     };
 
+    // The table with this line, or null
     const Table* Find(Sci_Position line);
+    // Builds the text of all cells and finds the column widths.
     void Measure(Table& t) const;
+    // The cells of a row, with their positions in the whole line
     std::vector<markdown::table::Cell> CellsIn(const std::string& text, Sci_Position line) const;
+    // source: whether the marks in the cell are shown
     text::Content BuildCell(const std::string& line, const markdown::table::Cell& cell, bool header, bool source) const;
+    // The column widths on the screen. available: the width there is with word wrap
     std::vector<int> FitWidths(const Table& t, int available) const;
+    // Where the row and its borders are on the screen
     Drawn MakeRow(const Table& t, Sci_Position line) const;
+    // Where the text of a cell is in its row
     text::Placement Place(const Drawn& row, size_t column, const text::Content& cell) const;
+    // Which cell has all of these positions of a row: its index, or kBefore or kAfter if they are outside the cells.
+    // kElsewhere if they are in several cells or in one that is not shown.
     int CellAt(const Table& t, Sci_Position line, size_t from, size_t to) const;
+    // Finds the row with the caret and builds the source of its cell. Call before the rows of the table are laid out.
     void FindEdited(const Table& t);
     bool IsEdited(const Table* t, Sci_Position line) const { return edited_.table == t && edited_.line == line; }
+    // The text of a cell, which is its source if the caret is in it
     const text::Content& CellOf(const Drawn& row, size_t column) const;
     void Draw(const Drawn& row);
+    // Moves the caret there. Always returns true.
     bool GoTo(Sci_Position pos) const;
+    // Up and down. They stay in the column. at: where the caret is in its line
     bool MoveToRow(const Table& t, Sci_Position line, Sci_Position target, size_t at);
+    // The other keys, at the edge of a cell or beside the cells
     bool MoveToCell(const Table& t, Sci_Position line, size_t at, WPARAM key) const;
 
     canvas::Canvas& canvas_;

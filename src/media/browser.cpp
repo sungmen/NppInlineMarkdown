@@ -46,6 +46,7 @@ std::list<Job> g_jobs;                      // the first one is being drawn
 void Start();
 void Begin();
 
+// Closes the browser. The drawings that are waiting stay in the list.
 void Stop() {
     ++g_session;
     g_ready = false;
@@ -58,6 +59,7 @@ void Stop() {
     KillTimer(g_host, kIdleTimer);
 }
 
+// Hands over the first drawing and goes on with the next.
 void Finish(const Drawing& drawing) {
     if (g_jobs.empty()) return;
     const auto done = std::move(g_jobs.front().done);
@@ -69,6 +71,7 @@ void Finish(const Drawing& drawing) {
     done(drawing);
 }
 
+// Gives up on all drawings, because the browser cannot be started.
 void Unavailable() {
     Stop();
     g_attempts = 0;
@@ -93,6 +96,7 @@ LRESULT CALLBACK HostProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     return DefWindowProcW(h, msg, w, l);
 }
 
+// A file built into the DLL
 ComPtr<IStream> Resource(int id) {
     const HRSRC found = FindResourceW(g_instance, MAKEINTRESOURCEW(id), RT_RCDATA);
     const HGLOBAL loaded = found ? LoadResource(g_instance, found) : nullptr;
@@ -101,12 +105,14 @@ ComPtr<IStream> Resource(int id) {
     return stream;
 }
 
+// Copies a text that WebView2 has allocated, and frees it.
 std::wstring Take(LPWSTR text) {
     const std::wstring copy = text ? text : L"";
     CoTaskMemFree(text);
     return copy;
 }
 
+// Sends the first drawing to the page.
 void Post() {
     KillTimer(g_host, kIdleTimer);
     SetTimer(g_host, kLimitTimer, kDrawLimit, nullptr);
@@ -130,6 +136,7 @@ void Capture(int width, int height, int natural, int tries) {
         }).Get());
 }
 
+// The page says that it is ready, or that a picture is drawn and how large it is.
 void OnMessage(const std::wstring& message) {
     if (message == L"ready") {
         g_ready = true;
@@ -146,6 +153,7 @@ void OnMessage(const std::wstring& message) {
     Capture(width, height, natural, 5);
 }
 
+// Answers what the page loads with the files in the DLL, and refuses everything else.
 HRESULT OnRequest(ICoreWebView2WebResourceRequestedEventArgs* args) {
     ComPtr<ICoreWebView2WebResourceRequest> request;
     args->get_Request(&request);
@@ -162,6 +170,7 @@ HRESULT OnRequest(ICoreWebView2WebResourceRequestedEventArgs* args) {
     return args->put_Response(response.Get());
 }
 
+// Sets up a new browser so that it can only show the page in the DLL, and loads that page.
 void Prepare(unsigned session) {
     g_controller->get_CoreWebView2(&g_web);
     ComPtr<ICoreWebView2Controller3> scale;
@@ -206,6 +215,7 @@ void Prepare(unsigned session) {
     g_web->Navigate(kPage);
 }
 
+// Starts the browser. This goes on in the background.
 void Start() {
     if (!g_host) {
         WNDCLASSW wc{};
@@ -243,11 +253,13 @@ void Start() {
     if (FAILED(result)) PostMessageW(g_host, kEnded, session, 0);  // such as when WebView2 is not installed
 }
 
+// Draws the first drawing, now or as soon as the browser is ready.
 void Begin() {
     if (g_ready) Post();
     else if (!g_environment) Start();
 }
 
+// Puts a drawing at the end of the list. type: what browser.html should do with source
 void Add(const wchar_t* type, const std::wstring& source, const picture::Look& look, std::function<void(const Drawing&)> done) {
     const auto name = [](COLORREF color) {
         wchar_t text[8] = {};
