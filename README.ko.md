@@ -346,4 +346,31 @@ GoogleTest는 처음 구성할 때 내려받으며 플러그인 DLL에는 들어
 
 Copyright (C) 2026 NppInlineMarkdown contributors
 
-GPL-3.0-or-later. [LICENSE](LICENSE)와 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)를 참고하세요.
+GPL-3.0-or-later. [LICENSE](LICENSE)를 참고하세요.
+
+### 사용 중인 라이브러리
+
+| 라이브러리 | 쓰는 곳 | 저작권 | 라이선스 | DLL에 포함 |
+|---|---|---|---|---|
+| [Scintilla](https://www.scintilla.org/) | 편집기 연결(헤더 파일) | Copyright 1998-2021 Neil Hodgson | [Scintilla](THIRD_PARTY_NOTICES.md#scintilla) (HPND) | 예 |
+| [Notepad++](https://github.com/notepad-plus-plus/notepad-plus-plus) | Notepad++ 연결(헤더 파일) | Copyright (C) 2024 Don HO | GPL-3.0-or-later | 예 |
+| [Mermaid](https://github.com/mermaid-js/mermaid) 13.0.0 | 다이어그램 그리기 | Copyright (c) 2014 - 2026 Knut Sveidqvist | [MIT](third_party/mermaid/LICENSE) | 예 |
+| [MathJax](https://github.com/mathjax/MathJax) 3.2.2 | 수식 그리기 | Copyright (c) The MathJax Consortium | [Apache-2.0](third_party/mathjax/LICENSE) | 예 |
+| [Microsoft Edge WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2) 1.0.4443.33 | 이것들을 그리는 브라우저 시작 | Copyright (C) Microsoft Corporation | [BSD-3-Clause](THIRD_PARTY_NOTICES.md#microsoft-edge-webview2-sdk) | 예 |
+| [GoogleTest](https://github.com/google/googletest) 1.17.0 | 테스트 | Copyright 2008, Google Inc. | BSD-3-Clause | 아니요, 테스트용 |
+
+라이선스 전문은 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)와 위에 연결한 `LICENSE` 파일에 있습니다.
+Mermaid와 MathJax 파일은 고치지 않았으며, 그 안에 든 다른 프로젝트의 코드에는 다음 표시가 있습니다.
+
+- Mermaid
+  - d3-sankey (BSD-3-Clause, Copyright 2015 Mike Bostock), d3-array (BSD-3-Clause, Copyright 2010-2020 Mike Bostock),
+    d3-shape (BSD-3-Clause, Copyright 2010-2015 Mike Bostock), d3-hierarchy (ISC, Copyright 2010-2021 Mike Bostock),
+    d3-format (ISC, Copyright 2010-2026 Mike Bostock)
+  - venn.js (MIT, Copyright (c) 2013 Ben Frederickson, 2021 Samuel Gratzl), fmin (BSD-3-Clause, Copyright 2016 Ben Frederickson)
+  - ZenUML Core (MIT, Copyright (c) 2022 Peng Xiao), @braintree/sanitize-url (MIT, Copyright (c) 2017 Braintree),
+    mermaid-ascii (MIT, Copyright (c) 2023 Alexander Grooff)
+- MathJax
+  - mhchemParser (Apache-2.0, Copyright (c) 2015-2021 Martin Hensel)
+  - Speech Rule Engine (Apache-2.0)
+
+Direct2D, DirectWrite, WIC, WinHTTP처럼 Windows에 들어 있는 기능은 함께 배포하지 않습니다.

@@ -353,4 +353,31 @@ endorsed by its author or the Notepad++ project.
 
 Copyright (C) 2026 NppInlineMarkdown contributors
 
-GPL-3.0-or-later. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+GPL-3.0-or-later. See [LICENSE](LICENSE).
+
+### Libraries in use
+
+| Library | Used for | Copyright | License | In the DLL |
+|---|---|---|---|---|
+| [Scintilla](https://www.scintilla.org/) | Interface to the editor (header files) | Copyright 1998-2021 Neil Hodgson | [Scintilla](THIRD_PARTY_NOTICES.md#scintilla) (HPND) | Yes |
+| [Notepad++](https://github.com/notepad-plus-plus/notepad-plus-plus) | Interface to Notepad++ (header files) | Copyright (C) 2024 Don HO | GPL-3.0-or-later | Yes |
+| [Mermaid](https://github.com/mermaid-js/mermaid) 13.0.0 | Drawing diagrams | Copyright (c) 2014 - 2026 Knut Sveidqvist | [MIT](third_party/mermaid/LICENSE) | Yes |
+| [MathJax](https://github.com/mathjax/MathJax) 3.2.2 | Drawing formulas | Copyright (c) The MathJax Consortium | [Apache-2.0](third_party/mathjax/LICENSE) | Yes |
+| [Microsoft Edge WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2) 1.0.4443.33 | Starting the browser that draws them | Copyright (C) Microsoft Corporation | [BSD-3-Clause](THIRD_PARTY_NOTICES.md#microsoft-edge-webview2-sdk) | Yes |
+| [GoogleTest](https://github.com/google/googletest) 1.17.0 | Tests | Copyright 2008, Google Inc. | BSD-3-Clause | No, tests only |
+
+The full license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the `LICENSE` files linked above.
+The files of Mermaid and MathJax are unchanged and contain code from other projects, with these notices in them:
+
+- Mermaid
+  - d3-sankey (BSD-3-Clause, Copyright 2015 Mike Bostock), d3-array (BSD-3-Clause, Copyright 2010-2020 Mike Bostock),
+    d3-shape (BSD-3-Clause, Copyright 2010-2015 Mike Bostock), d3-hierarchy (ISC, Copyright 2010-2021 Mike Bostock),
+    d3-format (ISC, Copyright 2010-2026 Mike Bostock)
+  - venn.js (MIT, Copyright (c) 2013 Ben Frederickson, 2021 Samuel Gratzl), fmin (BSD-3-Clause, Copyright 2016 Ben Frederickson)
+  - ZenUML Core (MIT, Copyright (c) 2022 Peng Xiao), @braintree/sanitize-url (MIT, Copyright (c) 2017 Braintree),
+    mermaid-ascii (MIT, Copyright (c) 2023 Alexander Grooff)
+- MathJax
+  - mhchemParser (Apache-2.0, Copyright (c) 2015-2021 Martin Hensel)
+  - Speech Rule Engine (Apache-2.0)
+
+The other parts of Windows that it uses, such as Direct2D, DirectWrite, WIC and WinHTTP, are not distributed with it.
