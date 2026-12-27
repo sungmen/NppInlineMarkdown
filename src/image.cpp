@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "browser.h"
+#include "message_window.h"
 #include "web.h"
 
 namespace image {
@@ -16,12 +17,12 @@ namespace {
 
 using picture::Drawing;
 
-constexpr wchar_t kWindowClass[] = L"NppInlineMarkdownImage";
 constexpr UINT kReady = WM_APP;
 constexpr wchar_t kWeb = L'w';  // starts the source of an image from the web
 
 HINSTANCE g_instance = nullptr;
-HWND g_window = nullptr;     // only for messages from the thread
+LRESULT CALLBACK WindowProc(HWND h, UINT msg, WPARAM w, LPARAM l);
+message_window::MessageWindow g_window(L"NppInlineMarkdownImage", WindowProc);  // for messages from the thread
 HANDLE g_thread = nullptr;   // one at a time
 // Used by the thread until it has posted kReady
 std::wstring g_path;
@@ -72,30 +73,23 @@ DWORD WINAPI Read(void*) {
         if (file && !g_drawing.picture) g_svg = ReadSvg(file.Get());
     }
     if (SUCCEEDED(com)) CoUninitialize();
-    PostMessageW(g_window, kReady, 0, 0);
+    PostMessageW(g_window.Handle(), kReady, 0, 0);
     return 0;
 }
 
 void Make(const std::wstring& source, const picture::Look& look, std::function<void(const Drawing&)> done) {
-    if (!g_window) {
-        WNDCLASSW wc{};
-        wc.lpfnWndProc = WindowProc;
-        wc.hInstance = g_instance;
-        wc.lpszClassName = kWindowClass;
-        RegisterClassW(&wc);
-        g_window = CreateWindowExW(0, kWindowClass, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, g_instance, nullptr);
-    }
+    g_window.Open(g_instance);
     g_path = source.substr(source.find(L'\n') + 1);
     g_look = look;
     g_drawing = {};
     g_svg.clear();
     g_done = std::move(done);
     if (source[0] == kWeb && !(g_data = web::Find(g_path, false).data)) {
-        PostMessageW(g_window, kReady, 0, 0);  // removed meanwhile
+        PostMessageW(g_window.Handle(), kReady, 0, 0);  // removed meanwhile
         return;
     }
     g_thread = CreateThread(nullptr, 0, Read, nullptr, 0, nullptr);
-    if (!g_thread) PostMessageW(g_window, kReady, 0, 0);
+    if (!g_thread) PostMessageW(g_window.Handle(), kReady, 0, 0);
 }
 
 picture::Store g_images(Make);
@@ -134,9 +128,7 @@ void Close() {
     g_images.Close();
     Wait();
     g_done = nullptr;
-    if (g_window) DestroyWindow(g_window);
-    g_window = nullptr;
-    UnregisterClassW(kWindowClass, g_instance);
+    g_window.Close();
 }
 
 }  // namespace image

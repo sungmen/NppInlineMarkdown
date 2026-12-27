@@ -7,6 +7,7 @@
 #include <string>
 
 #include "PluginInterface.h"
+#include "document.h"
 
 namespace language {
 
@@ -44,23 +45,14 @@ void Forget(UINT_PTR buffer) { g_known.erase(buffer); }
 
 // Extensions that Notepad++ opens as Markdown by default
 static bool HasMarkdownExtension(HWND npp, UINT_PTR buffer) {
-    const auto length = SendMessage(npp, NPPM_GETFULLPATHFROMBUFFERID, buffer, 0);
-    if (length <= 0) return false;
-    std::wstring path(static_cast<size_t>(length) + 1, L'\0');
-    SendMessage(npp, NPPM_GETFULLPATHFROMBUFFERID, buffer, reinterpret_cast<LPARAM>(path.data()));
-    path.resize(static_cast<size_t>(length));
+    const std::wstring path = document::Path(npp, buffer);
     const auto dot = path.find_last_of(L'.');
     return dot != std::wstring::npos &&
            (_wcsicmp(path.c_str() + dot, L".md") == 0 || _wcsicmp(path.c_str() + dot, L".markdown") == 0);
 }
 
-UINT_PTR Buffer(HWND npp, int view) {
-    const auto index = SendMessage(npp, NPPM_GETCURRENTDOCINDEX, 0, view);
-    return index < 0 ? 0 : static_cast<UINT_PTR>(SendMessage(npp, NPPM_GETBUFFERIDFROMPOS, static_cast<WPARAM>(index), view));
-}
-
 bool IsMarkdown(HWND npp, int view) {
-    const auto buffer = Buffer(npp, view);
+    const auto buffer = document::Buffer(npp, view);
     if (!buffer) return false;
     if (SendMessage(npp, NPPM_GETBUFFERLANGTYPE, buffer, 0) != L_USER) {
         g_known.erase(buffer);
@@ -91,8 +83,7 @@ static void Reapply(HWND npp) {
 }
 
 void Restore(HWND npp, int view) {
-    int current = 0;
-    SendMessage(npp, NPPM_GETCURRENTSCINTILLA, 0, reinterpret_cast<LPARAM>(&current));
+    const int current = document::CurrentView(npp);
     if (current == view) {
         Reapply(npp);
         return;

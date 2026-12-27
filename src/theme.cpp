@@ -267,6 +267,8 @@ uint32_t Mix(uint32_t a, uint32_t b, int percentB) {
     return ch(0) | ch(8) | ch(16);
 }
 
+bool IsDark(uint32_t c) { return (c & 0xFF) * 299 + (c >> 8 & 0xFF) * 587 + (c >> 16 & 0xFF) * 114 < 128000; }
+
 bool Theme::Load(std::string_view json) {
     std::map<std::string, std::string> parsed;
     if (!json::Json(json, parsed).Parse()) return false;

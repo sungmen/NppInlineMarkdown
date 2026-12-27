@@ -2,6 +2,7 @@
 // Lines of HTML blocks. Their Markdown marks are left as they are, and only tags and comments are dimmed.
 #include <algorithm>
 
+#include "ascii.h"
 #include "html.h"
 #include "markdown_internal.h"
 
@@ -25,9 +26,8 @@ int OpenAt(std::string_view s) {
     const auto closer = html::Closer(s);
     for (const int open : {InComment, InInstruction, InCData, InDeclaration})
         if (!closer.empty() && closer == CloserOf(open)) return open;
-    const auto letter = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); };
     const Pos name = s.size() > 1 && s[1] == '/' ? 2 : 1;
-    return name < s.size() && letter(s[name]) ? InTag : Nothing;
+    return name < s.size() && ascii::IsLetter(s[name]) ? InTag : Nothing;
 }
 
 }  // namespace

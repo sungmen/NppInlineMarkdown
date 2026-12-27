@@ -3,10 +3,9 @@
 #pragma once
 #include <windows.h>
 
-#include <algorithm>
 #include <string>
 
-#include "Scintilla.h"
+#include "editor.h"
 
 namespace space {
 
@@ -14,11 +13,11 @@ namespace space {
 inline std::string Text(int rows) { return rows > 0 ? " " + std::string(static_cast<size_t>(rows - 1), '\n') : std::string(); }
 
 // Rows below a line, or -1 if it has an annotation of another plugin
-inline int Rows(SciFnDirect fn, sptr_t ptr, Sci_Position line) {
-    const auto length = fn(ptr, SCI_ANNOTATIONGETTEXT, static_cast<uptr_t>(line), 0);
+inline int Rows(const editor::Editor& e, Sci_Position line) {
+    const auto length = e(SCI_ANNOTATIONGETTEXT, static_cast<uptr_t>(line), 0);
     if (length <= 0) return 0;
     std::string text(static_cast<size_t>(length) + 1, '\0');
-    fn(ptr, SCI_ANNOTATIONGETTEXT, static_cast<uptr_t>(line), reinterpret_cast<sptr_t>(text.data()));
+    e(SCI_ANNOTATIONGETTEXT, static_cast<uptr_t>(line), reinterpret_cast<sptr_t>(text.data()));
     text.pop_back();
     return text == Text(static_cast<int>(length)) ? static_cast<int>(length) : -1;
 }

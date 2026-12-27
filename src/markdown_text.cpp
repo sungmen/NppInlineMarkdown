@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Inline syntax of CommonMark and GFM: emphasis, strikethrough, inline code, links, images, autolinks, HTML tags
 #include <algorithm>
-#include <cctype>
 #include <vector>
 
+#include "ascii.h"
 #include "html.h"
 #include "markdown_internal.h"
 
 namespace markdown {
 namespace text {
 
-bool IsAlnum(char c) {
-    const auto u = static_cast<unsigned char>(c);
-    return u < 0x80 && std::isalnum(u);
-}
-bool IsLetter(char c) { return IsAlnum(c) && !(c >= '0' && c <= '9'); }
+using ascii::IsAlnum, ascii::IsLetter;
 
 enum class Kind { Space, Punct, Other };
 

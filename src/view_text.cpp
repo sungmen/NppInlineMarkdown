@@ -20,13 +20,6 @@ std::string Encode(const std::string& glyph, const std::string& fallback, UINT c
     return n > 1 && !lossy ? buf : fallback;
 }
 
-UINT CodePage(const View& v) {
-    const auto codepage = static_cast<UINT>(v(SCI_GETCODEPAGE));
-    return codepage ? codepage : GetACP();
-}
-
-bool IsDark(COLORREF bg) { return GetRValue(bg) * 299 + GetGValue(bg) * 587 + GetBValue(bg) * 114 < 128000; }
-
 // Spaces that, together with the space after the mark, make room for a drawn checkbox
 static std::string BoxSpace(const View& v) {
     const auto space = std::max<sptr_t>(v(SCI_TEXTWIDTH, STYLE_DEFAULT, reinterpret_cast<sptr_t>(" ")), 1);
@@ -37,8 +30,8 @@ static std::string BoxSpace(const View& v) {
 void DefineStyles(View& v) {
     const auto fg = static_cast<COLORREF>(v(SCI_STYLEGETFORE, STYLE_DEFAULT));
     const auto bg = static_cast<COLORREF>(v(SCI_STYLEGETBACK, STYLE_DEFAULT));
-    const bool dark = IsDark(bg);
-    const UINT cp = CodePage(v);
+    const bool dark = theme::IsDark(bg);
+    const UINT cp = v.CodePage();
 
     const auto set = [&](int style, COLORREF fore, COLORREF back) {
         v(SCI_STYLESETFORE, style, fore);
@@ -105,7 +98,7 @@ bool UpdateReferences(View& v) {
     const auto length = static_cast<size_t>(v(SCI_GETLENGTH));
     const auto* text = reinterpret_cast<const char*>(v(SCI_GETCHARACTERPOINTER));
     auto found = markdown::FindReferences({text, length});
-    found.unicode = CodePage(v) == CP_UTF8;
+    found.unicode = v.CodePage() == CP_UTF8;
     const bool same = found.LooksLike(*v.references);
     v.references = std::make_shared<markdown::References>(std::move(found));
     return !same;
@@ -114,12 +107,8 @@ bool UpdateReferences(View& v) {
 markdown::Source SourceOf(const View& v) {
     markdown::Source source;
     source.count = static_cast<int>(v(SCI_GETLINECOUNT));
-    source.line = [&v](int line) {
-        std::string text(static_cast<size_t>(v(SCI_LINELENGTH, line)), '\0');
-        if (!text.empty()) v(SCI_GETLINE, line, reinterpret_cast<sptr_t>(text.data()));
-        return text;
-    };
-    source.state = [&v](int line) { return static_cast<int>(v(SCI_GETLINESTATE, line)); };
+    source.line = [&v](int line) { return v.LineText(line); };
+    source.state = [&v](int line) { return v.LineState(line); };
     return source;
 }
 

@@ -25,16 +25,14 @@ LRESULT CALLBACK OverlayProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
 
 }  // namespace window
 
-void Overlay::Attach(HWND editor, SciFnDirect fn, sptr_t ptr, void (*settled)(HWND), void (*painted)(),
+void Overlay::Attach(const editor::Editor& editor, void (*settled)(HWND), void (*painted)(),
                      void (*linkClicked)(HWND, Sci_Position)) {
-    if (editor_) return;
+    if (editor_.hwnd) return;
     settled_ = settled;
     painted_ = painted;
     linkClicked_ = linkClicked;
     editor_ = editor;
-    fn_ = fn;
-    ptr_ = ptr;
-    SetWindowSubclass(editor, Proc, 1, reinterpret_cast<DWORD_PTR>(this));
+    SetWindowSubclass(editor_.hwnd, Proc, 1, reinterpret_cast<DWORD_PTR>(this));
 }
 
 void Overlay::SetActive(bool active, COLORREF line) {
@@ -42,12 +40,6 @@ void Overlay::SetActive(bool active, COLORREF line) {
     lineColor_ = line;
     Reset();  // the font and colors may have changed
     if (!active && overlay_) ShowWindow(overlay_, SW_HIDE);
-}
-
-std::string Overlay::LineText(Sci_Position line) const {
-    std::string text(static_cast<size_t>(Sci(SCI_LINELENGTH, line)), '\0');
-    if (!text.empty()) Sci(SCI_GETLINE, line, reinterpret_cast<sptr_t>(text.data()));
-    return text;
 }
 
 void Overlay::Reset() {
@@ -67,12 +59,12 @@ void Overlay::ClearDrawn() {
 }
 
 bool Overlay::IsSource(Sci_Position first, Sci_Position last) const {
-    const Sci_Position caret = Sci(SCI_LINEFROMPOSITION, Sci(SCI_GETCURRENTPOS));
+    const Sci_Position caret = editor_(SCI_LINEFROMPOSITION, editor_(SCI_GETCURRENTPOS));
     if (caret >= first && caret <= last) return true;
-    const Sci_Position begin = Sci(SCI_POSITIONFROMLINE, first), end = Sci(SCI_GETLINEENDPOSITION, last);
-    const auto count = Sci(SCI_GETSELECTIONS);
+    const Sci_Position begin = editor_(SCI_POSITIONFROMLINE, first), end = editor_(SCI_GETLINEENDPOSITION, last);
+    const auto count = editor_(SCI_GETSELECTIONS);
     for (sptr_t i = 0; i < count; ++i) {
-        const Sci_Position from = Sci(SCI_GETSELECTIONNSTART, i), to = Sci(SCI_GETSELECTIONNEND, i);
+        const Sci_Position from = editor_(SCI_GETSELECTIONNSTART, i), to = editor_(SCI_GETSELECTIONNEND, i);
         if (from == to ? from >= begin && from <= end : from <= end && to > begin) return true;
     }
     return false;
@@ -93,7 +85,7 @@ bool Overlay::Prepare() {
     }
 
     RECT rc{};
-    GetClientRect(editor_, &rc);
+    GetClientRect(editor_.hwnd, &rc);
     if (rc.right <= 0 || rc.bottom <= 0) return false;
     if (!dc_) dc_ = CreateCompatibleDC(nullptr);
     if (size_.cx != rc.right || size_.cy != rc.bottom) {
@@ -109,8 +101,8 @@ bool Overlay::Prepare() {
         size_ = {rc.right, rc.bottom};
     }
 
-    const int dpi = static_cast<int>(GetDpiForWindow(editor_)), zoom = static_cast<int>(Sci(SCI_GETZOOM));
-    const int height = static_cast<int>(Sci(SCI_TEXTHEIGHT, 0));
+    const int dpi = static_cast<int>(GetDpiForWindow(editor_.hwnd)), zoom = static_cast<int>(editor_(SCI_GETZOOM));
+    const int height = static_cast<int>(editor_(SCI_TEXTHEIGHT, 0));
     if (dpi != dpi_ || zoom != zoom_ || height != lineHeight_) {
         ClearDrawn();
         tables_.clear();
@@ -119,9 +111,9 @@ bool Overlay::Prepare() {
     zoom_ = zoom;
     lineHeight_ = height;
     stroke_ = std::max(1, dpi / 96);
-    pad_ = std::max<int>(4, static_cast<int>(Sci(SCI_TEXTWIDTH, STYLE_DEFAULT, reinterpret_cast<sptr_t>("0"))));
+    pad_ = std::max<int>(4, static_cast<int>(editor_(SCI_TEXTWIDTH, STYLE_DEFAULT, reinterpret_cast<sptr_t>("0"))));
     clipLeft_ = 0;
-    for (sptr_t m = 0, n = Sci(SCI_GETMARGINS); m < n; ++m) clipLeft_ += static_cast<int>(Sci(SCI_GETMARGINWIDTHN, m));
+    for (sptr_t m = 0, n = editor_(SCI_GETMARGINS); m < n; ++m) clipLeft_ += static_cast<int>(editor_(SCI_GETMARGINWIDTHN, m));
 
     if (const auto sample = MakeLayout(L"0")) {
         SetFont(sample.Get(), markdown::Text, false, {0, 1});
@@ -135,16 +127,16 @@ bool Overlay::Prepare() {
 
 void Overlay::Layout() {
     ClearDrawn();
-    const auto firstVisible = Sci(SCI_GETFIRSTVISIBLELINE);
-    const Sci_Position from = Sci(SCI_DOCLINEFROMVISIBLE, firstVisible);
-    const Sci_Position to = std::min<Sci_Position>(Sci(SCI_GETLINECOUNT) - 1,
-        Sci(SCI_DOCLINEFROMVISIBLE, firstVisible + Sci(SCI_LINESONSCREEN) + 1));
+    const auto firstVisible = editor_(SCI_GETFIRSTVISIBLELINE);
+    const Sci_Position from = editor_(SCI_DOCLINEFROMVISIBLE, firstVisible);
+    const Sci_Position to = std::min<Sci_Position>(editor_(SCI_GETLINECOUNT) - 1,
+        editor_(SCI_DOCLINEFROMVISIBLE, firstVisible + editor_(SCI_LINESONSCREEN) + 1));
     // Line states must be computed up to the visible lines to know whether they are inside a code block.
-    const Sci_Position styled = Sci(SCI_GETENDSTYLED), end = Sci(SCI_GETLINEENDPOSITION, to);
-    if (styled < end) Sci(SCI_COLOURISE, styled, end);
+    const Sci_Position styled = editor_(SCI_GETENDSTYLED), end = editor_(SCI_GETLINEENDPOSITION, to);
+    if (styled < end) editor_(SCI_COLOURISE, styled, end);
 
     for (Sci_Position line = from; line <= to; ++line) {
-        if (!Sci(SCI_GETLINEVISIBLE, line)) continue;
+        if (!editor_(SCI_GETLINEVISIBLE, line)) continue;
         if (const Sci_Position last = LayoutPicture(line); last >= line) {
             for (; line < last; ++line) LayoutCheckbox(line);  // before an image
             LayoutCheckbox(line);
@@ -201,12 +193,12 @@ void Overlay::Show() {
         wc.lpszClassName = window::kOverlayClass;
         RegisterClassW(&wc);
         overlay_ = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_NOPARENTNOTIFY,
-                                   window::kOverlayClass, L"", WS_CHILD, 0, 0, size_.cx, size_.cy, editor_, nullptr, module,
+                                   window::kOverlayClass, L"", WS_CHILD, 0, 0, size_.cx, size_.cy, editor_.hwnd, nullptr, module,
                                    nullptr);
         if (!overlay_) return;
         // With this property, the editor would not repaint the area under the transparent child window.
-        SetWindowLongPtrW(editor_, GWL_STYLE, GetWindowLongPtrW(editor_, GWL_STYLE) & ~WS_CLIPCHILDREN);
-        InvalidateRect(editor_, nullptr, FALSE);
+        SetWindowLongPtrW(editor_.hwnd, GWL_STYLE, GetWindowLongPtrW(editor_.hwnd, GWL_STYLE) & ~WS_CLIPCHILDREN);
+        InvalidateRect(editor_.hwnd, nullptr, FALSE);
     }
     // Keep the checkboxes, because the rows they are in are transparent.
     std::vector<std::pair<size_t, DWORD>> kept;
@@ -270,7 +262,7 @@ void Overlay::TrackMouse(UINT msg, WPARAM w) {
         if (!mouseDown_) break;
         mouseDown_ = false;
         // Move lines only after Scintilla has processed the position where the button was released.
-        settling_ = SetTimer(editor_, kSettleTimer, USER_TIMER_MINIMUM, nullptr) != 0;
+        settling_ = SetTimer(editor_.hwnd, kSettleTimer, USER_TIMER_MINIMUM, nullptr) != 0;
         break;
     case WM_KEYDOWN:
         settling_ = false;
@@ -280,20 +272,20 @@ void Overlay::TrackMouse(UINT msg, WPARAM w) {
 }
 
 POINT Overlay::PointOf(Sci_Position pos) const {
-    return {static_cast<LONG>(Sci(SCI_POINTXFROMPOSITION, 0, pos)), static_cast<LONG>(Sci(SCI_POINTYFROMPOSITION, 0, pos))};
+    return {static_cast<LONG>(editor_(SCI_POINTXFROMPOSITION, 0, pos)), static_cast<LONG>(editor_(SCI_POINTYFROMPOSITION, 0, pos))};
 }
 
 Overlay::Range Overlay::Unit(Sci_Position pos) const {
     if (clicks_.count == 2) {
         for (const uptr_t wordOnly : {1, 0}) {  // where there is no word, take the run of spaces or symbols
-            const Range r{Sci(SCI_WORDSTARTPOSITION, static_cast<uptr_t>(pos), static_cast<sptr_t>(wordOnly)),
-                          Sci(SCI_WORDENDPOSITION, static_cast<uptr_t>(pos), static_cast<sptr_t>(wordOnly))};
+            const Range r{editor_(SCI_WORDSTARTPOSITION, static_cast<uptr_t>(pos), static_cast<sptr_t>(wordOnly)),
+                          editor_(SCI_WORDENDPOSITION, static_cast<uptr_t>(pos), static_cast<sptr_t>(wordOnly))};
             if (r.begin < r.end) return r;
         }
     } else if (clicks_.count == 3) {
-        const auto line = static_cast<uptr_t>(Sci(SCI_LINEFROMPOSITION, static_cast<uptr_t>(pos)));
-        const Sci_Position begin = Sci(SCI_POSITIONFROMLINE, line);
-        return {begin, begin + Sci(SCI_LINELENGTH, line)};
+        const auto line = static_cast<uptr_t>(editor_(SCI_LINEFROMPOSITION, static_cast<uptr_t>(pos)));
+        const Sci_Position begin = editor_(SCI_POSITIONFROMLINE, line);
+        return {begin, begin + editor_(SCI_LINELENGTH, line)};
     }
     return {pos, pos};
 }
@@ -315,19 +307,19 @@ bool Overlay::OnPress(POINT pt) {
         clicks_.at = pt;
         clicks_.ours = HitTest(pt, clicks_.pos, clicks_.on);
         if (!clicks_.ours) {
-            clicks_.pos = Sci(SCI_POSITIONFROMPOINT, static_cast<uptr_t>(pt.x), pt.y);
-            clicks_.on = Sci(SCI_CHARPOSITIONFROMPOINTCLOSE, static_cast<uptr_t>(pt.x), pt.y);
+            clicks_.pos = editor_(SCI_POSITIONFROMPOINT, static_cast<uptr_t>(pt.x), pt.y);
+            clicks_.on = editor_(SCI_CHARPOSITIONFROMPOINTCLOSE, static_cast<uptr_t>(pt.x), pt.y);
         }
         clicks_.shown = PointOf(clicks_.pos);
     }
     clicks_.time = time;
     if (!clicks_.ours) return false;
 
-    SetFocus(editor_);
+    SetFocus(editor_.hwnd);
     dragAnchor_ = Unit(clicks_.pos);
-    if (clicks_.count == 1) Sci(SCI_GOTOPOS, static_cast<uptr_t>(clicks_.pos));
-    else Sci(SCI_SETSEL, static_cast<uptr_t>(dragAnchor_.begin), dragAnchor_.end);
-    SetCapture(editor_);
+    if (clicks_.count == 1) editor_(SCI_GOTOPOS, static_cast<uptr_t>(clicks_.pos));
+    else editor_(SCI_SETSEL, static_cast<uptr_t>(dragAnchor_.begin), dragAnchor_.end);
+    SetCapture(editor_.hwnd);
     dragging_ = true;
     dragStart_ = pt;
     return true;
@@ -337,13 +329,13 @@ bool Overlay::OnPress(POINT pt) {
 void Overlay::OnRelease(POINT pt) {
     if (clicks_.count != 2 || clicks_.on < 0 || dragMoved_ || !IsNear(pt, clicks_.at)) return;
     // If Scintilla got the double-click, Notepad++ has already opened the address.
-    if (!clicks_.ours && Sci(SCI_INDICATORVALUEAT, window::kUrlIndicator, clicks_.pos)) return;
+    if (!clicks_.ours && editor_(SCI_INDICATORVALUEAT, window::kUrlIndicator, clicks_.pos)) return;
     openAt_ = clicks_.on;
 }
 
 LRESULT Overlay::Handle(UINT msg, WPARAM w, LPARAM l) {
     TrackMouse(msg, w);
-    const auto pass = [&] { return DefSubclassProc(editor_, msg, w, l); };
+    const auto pass = [&] { return DefSubclassProc(editor_.hwnd, msg, w, l); };
     const POINT pt{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
     Sci_Position pos = 0, on = -1;
     switch (msg) {
@@ -357,11 +349,11 @@ LRESULT Overlay::Handle(UINT msg, WPARAM w, LPARAM l) {
         if (active_ && (w & (MK_SHIFT | MK_CONTROL)) == MK_SHIFT && GetKeyState(VK_MENU) >= 0 && HitTest(pt, pos, on)) {
             // Extend the selection up to what was clicked, and go on by dragging.
             clicks_.count = 0;
-            const Sci_Position anchor = Sci(SCI_GETANCHOR);
+            const Sci_Position anchor = editor_(SCI_GETANCHOR);
             dragAnchor_ = {anchor, anchor};
-            SetFocus(editor_);
-            Sci(SCI_SETSEL, static_cast<uptr_t>(anchor), pos);
-            SetCapture(editor_);
+            SetFocus(editor_.hwnd);
+            editor_(SCI_SETSEL, static_cast<uptr_t>(anchor), pos);
+            SetCapture(editor_.hwnd);
             dragging_ = true;
             dragMoved_ = false;
             dragStart_ = pt;
@@ -372,8 +364,8 @@ LRESULT Overlay::Handle(UINT msg, WPARAM w, LPARAM l) {
         else if (pressedBox_ = CheckboxAt(pt); pressedBox_ >= 0) {
             // Like a button, and without moving the caret, which would show the line as source
             clicks_.count = 0;
-            SetFocus(editor_);
-            SetCapture(editor_);
+            SetFocus(editor_.hwnd);
+            SetCapture(editor_.hwnd);
             return 0;
         } else if (OnPress(pt))
             return 0;
@@ -385,11 +377,11 @@ LRESULT Overlay::Handle(UINT msg, WPARAM w, LPARAM l) {
             std::abs(pt.y - dragStart_.y) <= GetSystemMetrics(SM_CYDRAG))
             return 0;
         dragMoved_ = true;
-        if (!HitTest(pt, pos, on)) pos = Sci(SCI_POSITIONFROMPOINT, pt.x, pt.y);
+        if (!HitTest(pt, pos, on)) pos = editor_(SCI_POSITIONFROMPOINT, pt.x, pt.y);
         if (const Range to = Unit(pos); to.begin < dragAnchor_.begin)
-            Sci(SCI_SETSEL, static_cast<uptr_t>(dragAnchor_.end), to.begin);
+            editor_(SCI_SETSEL, static_cast<uptr_t>(dragAnchor_.end), to.begin);
         else
-            Sci(SCI_SETSEL, static_cast<uptr_t>(dragAnchor_.begin), std::max(dragAnchor_.end, to.end));
+            editor_(SCI_SETSEL, static_cast<uptr_t>(dragAnchor_.begin), std::max(dragAnchor_.end, to.end));
         return 0;
     case WM_LBUTTONUP:
         if (pressedBox_ >= 0) {
@@ -438,15 +430,15 @@ LRESULT Overlay::Handle(UINT msg, WPARAM w, LPARAM l) {
             return 0;
         }
         if (w != kSettleTimer) break;
-        KillTimer(editor_, kSettleTimer);
+        KillTimer(editor_.hwnd, kSettleTimer);
         settling_ = false;
-        if (!mouseDown_ && settled_) settled_(editor_);
-        if (const Sci_Position link = std::exchange(openAt_, -1); link >= 0 && !mouseDown_ && active_) linkClicked_(editor_, link);
+        if (!mouseDown_ && settled_) settled_(editor_.hwnd);
+        if (const Sci_Position link = std::exchange(openAt_, -1); link >= 0 && !mouseDown_ && active_) linkClicked_(editor_.hwnd, link);
         return 0;
     case WM_NCDESTROY: {
-        KillTimer(editor_, kSettleTimer);
-        KillTimer(editor_, kCaretTimer);
-        RemoveWindowSubclass(editor_, Proc, 1);
+        KillTimer(editor_.hwnd, kSettleTimer);
+        KillTimer(editor_.hwnd, kCaretTimer);
+        RemoveWindowSubclass(editor_.hwnd, Proc, 1);
         const LRESULT result = pass();
         active_ = false;
         overlay_ = nullptr;

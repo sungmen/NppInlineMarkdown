@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The parts of links: addresses, titles, labels and reference definitions
+#include "ascii.h"
 #include "markdown_internal.h"
-#include "table.h"
+#include "marks.h"
 
 namespace markdown {
 namespace {
@@ -56,7 +57,7 @@ Pos LabelEnd(std::string_view s, Pos p) {
 std::string NormalizeLabel(std::string_view label) {
     std::string out;
     for (const char c : label) {
-        if (!IsWhite(c)) out += c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
+        if (!IsWhite(c)) out += ascii::Lower(c);
         else if (!out.empty() && out.back() != ' ') out += ' ';
     }
     if (!out.empty() && out.back() == ' ') out.pop_back();
@@ -78,7 +79,7 @@ Pos TargetEnd(std::string_view s, Pos p, std::string_view& address) {
 
 Pos DefinitionEnd(std::string_view s, Pos p, std::string& label, std::string_view& address) {
     const Pos close = LabelEnd(s, p);
-    if (close == npos || close >= s.size() || s[close] != ':' || table::FootnoteMark(s.substr(p))) return npos;
+    if (close == npos || close >= s.size() || s[close] != ':' || marks::Footnote(s.substr(p))) return npos;
     label = NormalizeLabel(s.substr(p + 1, close - p - 2));
     if (label.empty()) return npos;
     const Pos begin = SkipWhite(s, close + 1);

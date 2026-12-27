@@ -4,11 +4,13 @@
 #include <cmath>
 
 #include "browser.h"
+#include "encoding.h"
 #include "image.h"
 #include "link.h"
 #include "overlay.h"
 #include "overlay_color.h"
 #include "space.h"
+#include "theme.h"
 
 namespace overlay {
 
@@ -18,21 +20,21 @@ Overlay::Block* Overlay::FindBlock(Sci_Position line) {
     auto it = blocks_.upper_bound(line);
     if (it != blocks_.begin() && line <= std::prev(it)->second.last) return &std::prev(it)->second;
 
-    const markdown::Source source{static_cast<int>(Sci(SCI_GETLINECOUNT)), [&](int l) { return LineText(l); }, [&](int l) { return State(l); }};
-    const auto codepage = static_cast<UINT>(Sci(SCI_GETCODEPAGE));
+    const markdown::Source source{static_cast<int>(editor_(SCI_GETLINECOUNT)), [&](int l) { return editor_.LineText(l); }, [&](int l) { return State(l); }};
+    const auto codepage = editor_.CodePage();
     if (!code) {
         markdown::MathLines math = markdown::FindMath(source, static_cast<int>(line), *references_);
         if (math.first >= 0) {
             Block block{.first = math.first, .last = math.last, .kind = Block::Math, .columns = std::move(math.columns)};
-            for (const std::string& formula : math.formulas) block.items.push_back({.source = link::Wide(formula, codepage), .newRow = true});
+            for (const std::string& formula : math.formulas) block.items.push_back({.source = encoding::ToWide(formula, codepage), .newRow = true});
             return &(blocks_[block.first] = std::move(block));
         }
         const markdown::ImageLines images = markdown::FindImages(source, static_cast<int>(line), *references_);
         if (images.first < 0) return nullptr;
         Block block{.first = images.first, .last = images.last, .kind = Block::Image, .columns = images.columns};
         for (const markdown::Image& image : images.images) {
-            const link::Target target = link::Parse(link::Wide(image.address, codepage));
-            Item item{.text = link::Wide(image.text, codepage), .line = image.line, .column = image.column, .space = image.space, .newRow = image.newRow};
+            const link::Target target = link::Parse(encoding::ToWide(image.address, codepage));
+            Item item{.text = encoding::ToWide(image.text, codepage), .line = image.line, .column = image.column, .space = image.space, .newRow = image.newRow};
             item.fromWeb = webImages_ && link::IsSecure(target);
             if (item.fromWeb) item.source = target.address;
             else if (target.kind == link::Kind::File && !folder_.empty()) item.source = link::PathOf(folder_, target);
@@ -46,22 +48,22 @@ Overlay::Block* Overlay::FindBlock(Sci_Position line) {
     const bool math = found.language == "math";
     Block block{.first = found.first, .last = found.last, .kind = math ? Block::Math : Block::Diagram, .code = true, .columns = {found.column}};
     if (found.closed && (math || found.language == "mermaid") && found.text.find_first_not_of(" \t\r\n") != std::string::npos)
-        block.items.push_back({.source = link::Wide(found.text, codepage)});
+        block.items.push_back({.source = encoding::ToWide(found.text, codepage)});
     return &(blocks_[found.first] = std::move(block));
 }
 
 int Overlay::SourceLeft(const Block& block, Sci_Position line) const {
     if (!block.code) {
         const int column = block.columns[static_cast<size_t>(line - block.first)];
-        return column ? std::max(clipLeft_, static_cast<int>(Sci(SCI_POINTXFROMPOSITION, 0, Sci(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line)) + column))) : clipLeft_;
+        return column ? std::max(clipLeft_, static_cast<int>(editor_(SCI_POINTXFROMPOSITION, 0, editor_(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line)) + column))) : clipLeft_;
     }
-    const Sci_Position begin = Sci(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line)), end = Sci(SCI_GETLINEENDPOSITION, static_cast<uptr_t>(line));
+    const Sci_Position begin = editor_(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line)), end = editor_(SCI_GETLINEENDPOSITION, static_cast<uptr_t>(line));
     Sci_Position at = begin;
     for (; at < end; ++at) {
-        const auto style = static_cast<int>(Sci(SCI_GETSTYLEAT, static_cast<uptr_t>(at)) & 0xFF);
+        const auto style = static_cast<int>(editor_(SCI_GETSTYLEAT, static_cast<uptr_t>(at)) & 0xFF);
         if (style >= markdown::Code && style <= markdown::CodeLang) break;
     }
-    return at == begin ? clipLeft_ : std::max(clipLeft_, static_cast<int>(Sci(SCI_POINTXFROMPOSITION, 0, at)));
+    return at == begin ? clipLeft_ : std::max(clipLeft_, static_cast<int>(editor_(SCI_POINTXFROMPOSITION, 0, at)));
 }
 
 float Overlay::Arrange(const Block& block, std::vector<Placed>& placed, float room) const {
@@ -95,15 +97,15 @@ float Overlay::Arrange(const Block& block, std::vector<Placed>& placed, float ro
 
 Overlay::Sized Overlay::Measure(const Block& block, bool draw, bool below) {
     Sized sized;
-    const auto back = static_cast<COLORREF>(Sci(SCI_STYLEGETBACK, STYLE_DEFAULT));
-    const int points = std::max(1, static_cast<int>(Sci(SCI_STYLEGETSIZE, STYLE_DEFAULT)));
-    const int indent = static_cast<int>(Sci(SCI_POINTXFROMPOSITION, 0, Sci(SCI_POSITIONFROMLINE, block.first) + block.columns[0]) + Sci(SCI_GETXOFFSET));
+    const auto back = static_cast<COLORREF>(editor_(SCI_STYLEGETBACK, STYLE_DEFAULT));
+    const int points = std::max(1, static_cast<int>(editor_(SCI_STYLEGETSIZE, STYLE_DEFAULT)));
+    const int indent = static_cast<int>(editor_(SCI_POINTXFROMPOSITION, 0, editor_(SCI_POSITIONFROMLINE, block.first) + block.columns[0]) + editor_(SCI_GETXOFFSET));
     picture::Look look;
-    look.dark = block.kind == Block::Diagram && GetRValue(back) * 299 + GetGValue(back) * 587 + GetBValue(back) * 114 < 128000;
+    look.dark = block.kind == Block::Diagram && theme::IsDark(back);
     look.back = back;
     look.percent = std::clamp(MulDiv(dpi_ * 100 / 96, points + zoom_, points), 40, 400);
     if (block.kind == Block::Math) {
-        look.fore = static_cast<COLORREF>(Sci(SCI_STYLEGETFORE, STYLE_DEFAULT));
+        look.fore = static_cast<COLORREF>(editor_(SCI_STYLEGETFORE, STYLE_DEFAULT));
         look.percent = std::clamp(MulDiv(dpi_ * 100, points + zoom_, 72 * 16), 40, 400);  // as large as the text
     }
     look.width = std::max(pad_ * 8, static_cast<int>(size_.cx) - indent - pad_);
@@ -120,7 +122,7 @@ Overlay::Sized Overlay::Measure(const Block& block, bool draw, bool below) {
         any = any || made.picture;
         all = all && made.picture;
         Placed one{.picture = made.picture};
-        if (block.kind == Block::Image) one.pos = Sci(SCI_POSITIONFROMLINE, static_cast<uptr_t>(item.line)) + item.column;
+        if (block.kind == Block::Image) one.pos = editor_(SCI_POSITIONFROMLINE, static_cast<uptr_t>(item.line)) + item.column;
         if (one.picture) {
             one.width = static_cast<float>(one.picture->width);
             one.height = static_cast<float>(one.picture->height);
@@ -151,7 +153,7 @@ Overlay::Sized Overlay::Measure(const Block& block, bool draw, bool below) {
     if (block.kind == Block::Math && draw && below) lastMath_ = block;
     sized.height = Arrange(block, placed, sized.room);
     sized.placed = std::move(placed);
-    for (Sci_Position l = block.first; l <= block.last; ++l) sized.rows += static_cast<int>(Sci(SCI_WRAPCOUNT, static_cast<uptr_t>(l)));
+    for (Sci_Position l = block.first; l <= block.last; ++l) sized.rows += static_cast<int>(editor_(SCI_WRAPCOUNT, static_cast<uptr_t>(l)));
     const int height = static_cast<int>(sized.height) + 2 * pad_;
     sized.space = std::max(0, (height + lineHeight_ - 1) / lineHeight_ - (below ? 0 : sized.rows));
     return sized;
@@ -177,15 +179,15 @@ Sci_Position Overlay::LayoutPicture(Sci_Position line) {
     bool below = IsSource(block->first, block->last);
     if (block->items.empty() || (below && block->kind == Block::Diagram)) return block->last;
     for (Sci_Position l = block->first; l <= block->last; ++l)
-        if (!Sci(SCI_GETLINEVISIBLE, static_cast<uptr_t>(l))) return block->last;
+        if (!editor_(SCI_GETLINEVISIBLE, static_cast<uptr_t>(l))) return block->last;
     Sized sized = Measure(*block, true, below);
     if (sized.placed.empty()) return block->last;
-    const int space = Sci(SCI_ANNOTATIONGETVISIBLE) ? space::Rows(fn_, ptr_, block->last) : 0;
+    const int space = editor_(SCI_ANNOTATIONGETVISIBLE) ? space::Rows(editor_, block->last) : 0;
     if (space != sized.space) {
         // Make the space first. If that is not possible, such as in the other view of the document, the pictures are made to fit.
         const bool ask = block->asked != sized.space;
         block->asked = sized.space;
-        if (ask && !IsMouseBusy()) settling_ = SetTimer(editor_, kSettleTimer, USER_TIMER_MINIMUM, nullptr) != 0;
+        if (ask && !IsMouseBusy()) settling_ = SetTimer(editor_.hwnd, kSettleTimer, USER_TIMER_MINIMUM, nullptr) != 0;
         // Until then, such as while a mouse button is down, and while the caret is there in the other view, they stay where they are.
         Sized other = block->kind == Block::Diagram ? Sized{} : Measure(*block, true, !below);
         if (!other.placed.empty() && other.space == space) {
@@ -199,12 +201,12 @@ Sci_Position Overlay::LayoutPicture(Sci_Position line) {
     DrawnPicture drawn;
     drawn.first = block->first;
     drawn.last = block->last;
-    const Sci_Position start = Sci(SCI_POSITIONFROMLINE, static_cast<uptr_t>(block->first));
-    const int first = static_cast<int>(Sci(SCI_POINTYFROMPOSITION, 0, start));
+    const Sci_Position start = editor_(SCI_POSITIONFROMLINE, static_cast<uptr_t>(block->first));
+    const int first = static_cast<int>(editor_(SCI_POINTYFROMPOSITION, 0, start));
     drawn.top = first + (below ? sized.rows : 0) * lineHeight_;
     drawn.bottom = first + (sized.rows + std::max(0, space)) * lineHeight_;
     const float scale = std::min(1.f, static_cast<float>(drawn.bottom - drawn.top) / sized.height);
-    const auto left = static_cast<float>(Sci(SCI_POINTXFROMPOSITION, 0, start + block->columns[0]));
+    const auto left = static_cast<float>(editor_(SCI_POINTXFROMPOSITION, 0, start + block->columns[0]));
     const int free = drawn.bottom - drawn.top - static_cast<int>(sized.height * scale);
     const bool math = block->kind == Block::Math;
     const auto top = static_cast<float>(drawn.top + std::clamp(free / 2, 0, math ? free : pad_));
@@ -221,7 +223,7 @@ Sci_Position Overlay::LayoutPicture(Sci_Position line) {
     int y = drawn.top;
     for (Sci_Position l = block->first; l <= block->last && !below; ++l) {
         drawn.covers.push_back({y, y + lineHeight_, SourceLeft(*block, l)});
-        const int next = y + lineHeight_ * static_cast<int>(Sci(SCI_WRAPCOUNT, static_cast<uptr_t>(l)));
+        const int next = y + lineHeight_ * static_cast<int>(editor_(SCI_WRAPCOUNT, static_cast<uptr_t>(l)));
         drawn.covers.push_back({y + lineHeight_, next, clipLeft_});
         y = next;
     }
@@ -232,13 +234,13 @@ Sci_Position Overlay::LayoutPicture(Sci_Position line) {
 
 void Overlay::DrawPicture(const DrawnPicture& p) {
     Fill(static_cast<float>(clipLeft_), static_cast<float>(p.top), static_cast<float>(size_.cx), static_cast<float>(p.bottom),
-         static_cast<COLORREF>(Sci(SCI_STYLEGETBACK, STYLE_DEFAULT)));
+         static_cast<COLORREF>(editor_(SCI_STYLEGETBACK, STYLE_DEFAULT)));
     target_->PushAxisAlignedClip(D2D1::RectF(static_cast<float>(clipLeft_), static_cast<float>(p.top), static_cast<float>(size_.cx),
                                              static_cast<float>(p.bottom)), D2D1_ANTIALIAS_MODE_ALIASED);
     for (const Placed& one : p.placed) {
         const D2D1_RECT_F area = D2D1::RectF(one.left, one.top, one.left + one.width, one.top + one.height);
         if (one.text) {
-            brush_->SetColor(Color(static_cast<COLORREF>(Sci(SCI_STYLEGETFORE, markdown::Link))));
+            brush_->SetColor(Color(static_cast<COLORREF>(editor_(SCI_STYLEGETFORE, markdown::Link))));
             target_->PushAxisAlignedClip(area, D2D1_ANTIALIAS_MODE_ALIASED);
             target_->DrawTextLayout({one.left, one.top}, one.text.Get(), brush_.Get());
             target_->PopAxisAlignedClip();
@@ -263,8 +265,8 @@ bool Overlay::HitPicture(POINT pt, Sci_Position& pos, Sci_Position& on) const {
         const auto cover = std::find_if(p.covers.begin(), p.covers.end(), [&](const Cover& c) { return pt.y >= c.top && pt.y < c.bottom; });
         if (cover == p.covers.end()) continue;
         if (pt.x < cover->left) return false;
-        pos = std::clamp<Sci_Position>(Sci(SCI_POSITIONFROMPOINT, static_cast<uptr_t>(pt.x), pt.y), Sci(SCI_POSITIONFROMLINE, static_cast<uptr_t>(p.first)),
-                                       Sci(SCI_GETLINEENDPOSITION, static_cast<uptr_t>(p.last)));
+        pos = std::clamp<Sci_Position>(editor_(SCI_POSITIONFROMPOINT, static_cast<uptr_t>(pt.x), pt.y), editor_(SCI_POSITIONFROMLINE, static_cast<uptr_t>(p.first)),
+                                       editor_(SCI_GETLINEENDPOSITION, static_cast<uptr_t>(p.last)));
         on = -1;
         if (p.placed[0].pos < 0) return true;
         pos = p.placed[0].pos;

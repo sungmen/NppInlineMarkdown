@@ -31,6 +31,8 @@ size_t FindCustom(std::string_view json, const std::string& element);
 
 // Colors are 0x00BBGGRR, the same as COLORREF.
 uint32_t Mix(uint32_t a, uint32_t b, int percentB);
+// Whether text on this background should be light
+bool IsDark(uint32_t background);
 
 class Theme {
 public:

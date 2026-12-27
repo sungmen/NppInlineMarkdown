@@ -10,18 +10,15 @@
 #include <utility>
 #include <vector>
 
-#include "Scintilla.h"
+#include "editor.h"
 #include "markdown.h"
 #include "theme.h"
 
 namespace view {
 
-struct View {
+struct View : editor::Editor {
     size_t entities = 0;       // how many of markdown::Entities() have a style in this view
-    HWND hwnd = nullptr;
-    SciFnDirect fn = nullptr;
-    sptr_t ptr = 0;
-    bool active = false;       // Markdown redering active for this view 
+    bool active = false;       // whether Markdown is rendered in this view
     sptr_t annotations = ANNOTATION_HIDDEN;  // how annotations were shown before the plugin changed it
     std::array<bool, 6> headingSpace{};      // whether each heading level needs space below
     // Rows needed below a line for a diagram or image while the lines from the second to the third show their source, or -1 if not known yet
@@ -36,8 +33,6 @@ struct View {
     bool referencesOld = true;               // whether the text may have changed since they were collected
     bool several = false;                    // whether there is more than one caret or selection
     Sci_Position selFirst = 0, selLast = -1;  // lines touched by the selection; if there is none, selLast < selFirst
-
-    sptr_t operator()(unsigned msg, uptr_t w = 0, sptr_t l = 0) const { return fn(ptr, msg, w, l); }
 };
 
 // Folded headings of a document and the first row on screen, to put them back
@@ -64,8 +59,6 @@ markdown::Reveal RevealOf(const View& v, Sci_Position line);
 std::pair<Sci_Position, Sci_Position> CompactLines(const View& v);
 
 // --- view_text.cpp ---
-bool IsDark(COLORREF bg);
-UINT CodePage(const View& v);
 std::string Encode(const std::string& glyph, const std::string& fallback, UINT codepage);
 void DefineStyles(View& v);
 // Makes the styles for character references used since the last call. Must not be called while Scintilla paints.

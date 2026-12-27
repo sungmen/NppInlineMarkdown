@@ -4,6 +4,9 @@
 #include <algorithm>
 #include <map>
 
+#include "ascii.h"
+#include "encoding.h"
+
 namespace link {
 namespace {
 
@@ -15,13 +18,9 @@ std::wstring Lower(std::wstring s) {
 // Replaces %20 and the like. Returns an empty string if the result is not UTF-8.
 std::wstring Decode(const std::wstring& s) {
     if (s.find(L'%') == std::wstring::npos) return s;
-    const int length = WideCharToMultiByte(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0, nullptr, nullptr);
-    std::string bytes(static_cast<size_t>(length), '\0'), out;
-    WideCharToMultiByte(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), bytes.data(), length, nullptr, nullptr);
-    const auto digit = [&](size_t i) {
-        const char c = i < bytes.size() ? bytes[i] : '\0';
-        return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
-    };
+    const std::string bytes = encoding::ToUtf8(s);
+    std::string out;
+    const auto digit = [&](size_t i) { return i < bytes.size() ? ascii::HexDigit(bytes[i]) : -1; };
     for (size_t i = 0; i < bytes.size(); ++i) {
         if (bytes[i] == '%' && digit(i + 1) >= 0 && digit(i + 2) >= 0) {
             out += static_cast<char>(digit(i + 1) * 16 + digit(i + 2));
@@ -30,10 +29,7 @@ std::wstring Decode(const std::wstring& s) {
             out += bytes[i];
         }
     }
-    const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, out.data(), static_cast<int>(out.size()), nullptr, 0);
-    std::wstring wide(static_cast<size_t>(count), L'\0');
-    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, out.data(), static_cast<int>(out.size()), wide.data(), count);
-    return wide;
+    return encoding::ToWide(out, CP_UTF8, MB_ERR_INVALID_CHARS);
 }
 
 // Characters that could end the address early on the command line of the browser

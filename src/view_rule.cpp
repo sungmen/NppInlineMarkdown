@@ -16,7 +16,7 @@ void UpdateRules(const View& v) {
     std::string rule;
     for (auto line = first; line <= last; ++line) {
         if (!v(SCI_GETLINEVISIBLE, line)) continue;
-        const bool want = (v(SCI_GETLINESTATE, line) & markdown::IsRule) && !IsRaw(v, line);
+        const bool want = (v.LineState(line) & markdown::IsRule) && !IsRaw(v, line);
         const bool have = v(SCI_EOLANNOTATIONGETTEXT, line) > 0;
         if (want == have) continue;
         if (!want) {
@@ -25,7 +25,7 @@ void UpdateRules(const View& v) {
         }
         if (rule.empty()) {
             const std::string unit =
-                Encode(g_options.theme.Glyph("horizontalRule"), g_options.theme.Fallback("horizontalRule"), CodePage(v));
+                Encode(g_options.theme.Glyph("horizontalRule"), g_options.theme.Fallback("horizontalRule"), v.CodePage());
             if (unit.empty()) return;
             RECT rc{};
             GetClientRect(v.hwnd, &rc);

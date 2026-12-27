@@ -27,8 +27,9 @@ FetchContent_MakeAvailable(webview2)
 
 set(MARKDOWN_SOURCES src/markdown.cpp src/markdown_text.cpp src/markdown_heading.cpp src/markdown_table.cpp
   src/markdown_link.cpp src/markdown_lines.cpp src/markdown_html.cpp src/markdown_entity.cpp src/markdown_fence.cpp
-  src/markdown_image.cpp src/html.cpp src/table.cpp)
+  src/markdown_image.cpp src/html.cpp src/table.cpp src/marks.cpp)
 add_library(NppInlineMarkdown SHARED
+  src/encoding.cpp src/message_window.cpp src/editor.cpp src/document.cpp
   src/plugin.cpp src/language.cpp src/settings.cpp src/theme.cpp
   ${MARKDOWN_SOURCES}
   src/view.cpp src/view_text.cpp src/view_space.cpp src/view_fold.cpp src/view_rule.cpp
@@ -65,9 +66,9 @@ if(BUILD_TESTING)
   file(GLOB MARKDOWN_TESTS CONFIGURE_DEPENDS test/unit/markdown_*.cpp)
   add_unit_test(markdown ${MARKDOWN_TESTS} ${MARKDOWN_SOURCES})
   add_unit_test(theme test/unit/theme_test.cpp src/theme.cpp)
-  add_unit_test(table test/unit/table_test.cpp src/table.cpp src/html.cpp)
-  add_unit_test(link test/unit/link_test.cpp src/link.cpp)
-  add_unit_test(web test/unit/web_test.cpp src/web.cpp)
+  add_unit_test(table test/unit/table_test.cpp src/table.cpp src/html.cpp src/marks.cpp)
+  add_unit_test(link test/unit/link_test.cpp src/link.cpp src/encoding.cpp)
+  add_unit_test(web test/unit/web_test.cpp src/web.cpp src/message_window.cpp)
   target_link_libraries(web_test PRIVATE winhttp ws2_32)
   add_unit_test(spec test/unit/spec_test.cpp)
   target_compile_definitions(spec_test PRIVATE SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

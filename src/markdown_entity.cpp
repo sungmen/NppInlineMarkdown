@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <iterator>
 
+#include "ascii.h"
 #include "markdown_internal.h"
 
 namespace markdown {
@@ -39,8 +40,8 @@ char32_t Decode(std::string_view name) {
     if (digits.empty() || digits.size() > (hex ? 6u : 7u)) return 0;
     char32_t value = 0;
     for (const char c : digits) {
-        const int digit = c >= '0' && c <= '9' ? c - '0' : hex && c >= 'a' && c <= 'f' ? c - 'a' + 10 : hex && c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
-        if (digit < 0) return 0;
+        const int digit = ascii::HexDigit(c);
+        if (digit < 0 || (!hex && digit > 9)) return 0;
         value = value * (hex ? 16 : 10) + static_cast<char32_t>(digit);
     }
     if (value == 0 || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF)) return 0xFFFD;

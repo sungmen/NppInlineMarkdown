@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Fenced code blocks as a whole
+#include "ascii.h"
 #include "markdown_internal.h"
 
 namespace markdown {
@@ -41,9 +42,7 @@ CodeBlock FindCodeBlock(const Source& source, int line) {
     const Pos indent = quote == npos ? mark : mark - quote - 1;
     const Pos info = fence.styles.rfind(static_cast<char>(CodeHidden)) + 1;
     const Pos name = fence.text.find_first_not_of(" \t", info), end = fence.text.find_first_of(" \t,\r\n", name);
-    if (name != npos) block.language = fence.text.substr(name, end == npos ? npos : end - name);
-    for (char& c : block.language)
-        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    if (name != npos) block.language = ascii::Lower(std::string_view(fence.text).substr(name, end == npos ? npos : end - name));
 
     int last = first;
     while (last + 1 < source.count) {

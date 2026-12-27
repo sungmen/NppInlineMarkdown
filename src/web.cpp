@@ -8,10 +8,11 @@
 #include <map>
 #include <utility>
 
+#include "message_window.h"
+
 namespace web {
 namespace {
 
-constexpr wchar_t kWindowClass[] = L"NppInlineMarkdownWeb";
 constexpr UINT kEnded = WM_APP;              // wParam: number of the download, lParam: whether it succeeded
 constexpr size_t kMaxActive = 6, kMaxKept = 64'000'000;
 constexpr int kStepLimit = 10'000;           // for the name, the connection and each part, in milliseconds
@@ -33,8 +34,9 @@ struct Entry {
 };
 
 HINSTANCE g_instance = nullptr;
+LRESULT CALLBACK WindowProc(HWND h, UINT msg, WPARAM w, LPARAM l);
+message_window::MessageWindow g_window(L"NppInlineMarkdownWeb", WindowProc);  // for messages from OnStatus
 void (*g_changed)() = nullptr;
-HWND g_window = nullptr;                     // only for messages from OnStatus
 HINTERNET g_session = nullptr;
 std::atomic<int> g_open = 0;                 // requests that WinHTTP can still call back for
 int g_number = 0;
@@ -44,7 +46,7 @@ std::map<int, std::pair<std::wstring, Download*>> g_active;
 
 void End(Download& d, bool ok) {
     if (std::exchange(d.ended, true)) return;
-    PostMessageW(g_window, kEnded, static_cast<WPARAM>(d.number), ok);
+    PostMessageW(g_window.Handle(), kEnded, static_cast<WPARAM>(d.number), ok);
 }
 
 void Read(Download& d) {
@@ -210,14 +212,7 @@ File Find(const std::wstring& address, bool load) {
     auto it = g_files.find(address);
     if (it == g_files.end()) {
         if (!load) return {};
-        if (!g_window) {
-            WNDCLASSW wc{};
-            wc.lpfnWndProc = WindowProc;
-            wc.hInstance = g_instance;
-            wc.lpszClassName = kWindowClass;
-            RegisterClassW(&wc);
-            g_window = CreateWindowExW(0, kWindowClass, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, g_instance, nullptr);
-        }
+        g_window.Open(g_instance);
         it = g_files.emplace(address, Entry{}).first;
         g_waiting.push_back(address);
         StartNext();
@@ -239,9 +234,7 @@ void Close() {
     g_session = nullptr;
     // WinHTTP must not call into the DLL any more.
     for (int i = 0; g_open && i < 500; ++i) Sleep(10);
-    if (g_window) DestroyWindow(g_window);
-    g_window = nullptr;
-    UnregisterClassW(kWindowClass, g_instance);
+    g_window.Close();
 }
 
 }  // namespace web

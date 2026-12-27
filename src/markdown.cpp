@@ -3,54 +3,24 @@
 #include "markdown.h"
 
 #include <algorithm>
-#include <cctype>
 #include <vector>
 
+#include "ascii.h"
 #include "html.h"
 #include "markdown_internal.h"
+#include "marks.h"
 #include "table.h"
 
 namespace markdown {
 namespace block {
 
-bool IsDigit(char c) { return c >= '0' && c <= '9'; }
-
 // The five kinds of alert on GitHub. The mark must be alone on the line.
 int CalloutKind(std::string_view s) {
     static constexpr std::string_view kinds[] = {"[!note]", "[!tip]", "[!important]", "[!warning]", "[!caution]"};
-    std::string name(s.substr(0, s.find_last_not_of(" \t") + 1));
-    std::transform(name.begin(), name.end(), name.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const std::string name = ascii::Lower(s.substr(0, s.find_last_not_of(" \t") + 1));
     for (int i = 0; i < 5; ++i)
         if (kinds[i] == name) return i;
     return -1;
-}
-
-// A horizontal rule is three or more of the same -, * or _, ignoring spaces.
-bool IsHorizontalRule(std::string_view s) {
-    char mark = 0;
-    int count = 0;
-    for (const char c : s) {
-        if (IsSpace(c)) continue;
-        if (c != '-' && c != '*' && c != '_') return false;
-        if (mark && c != mark) return false;
-        mark = c;
-        ++count;
-    }
-    return count >= 3;
-}
-
-// Length of a list marker, or 0
-Pos Marker(std::string_view s) {
-    Pos n = 0;
-    if (s[0] == '-' || s[0] == '*' || s[0] == '+') {
-        n = 1;
-    } else {
-        while (n < s.size() && n < 9 && IsDigit(s[n])) ++n;
-        if (n == 0 || n == s.size() || (s[n] != '.' && s[n] != ')')) return 0;
-        ++n;
-    }
-    return n == s.size() || IsSpace(s[n]) ? n : 0;
 }
 
 int Column(std::string_view s, Pos p) {
@@ -101,8 +71,8 @@ size_t TableBegin(std::string_view s, int state) {
             ++p;
             continue;
         }
-        Pos marker = p < s.size() && (state & TableHeader) && !block::IsHorizontalRule(s.substr(p)) ? block::Marker(s.substr(p)) : 0;
-        if (!marker && (state & TableHeader)) marker = table::FootnoteMark(s.substr(p));
+        Pos marker = p < s.size() && (state & TableHeader) && !marks::IsHorizontalRule(s.substr(p)) ? marks::ListItem(s.substr(p)) : 0;
+        if (!marker && (state & TableHeader)) marker = marks::Footnote(s.substr(p));
         if (!marker) return p;
         p += marker;
     }
@@ -172,7 +142,7 @@ int StyleInQuote(std::string_view full, int lineNumber, int prevState, Reveal re
         const Pos from = inside == npos ? e : skipSpaces(inside);
         const int above = prevState >> HtmlShift & HtmlMask, kind = above & HtmlKindMask;
         const bool blank = from >= e, untilBlank = kind == html::Element || kind == html::Tag;
-        if (inside != npos && !(blank && untilBlank) && (blank || (quotesAbove ? !(prevState & HtmlInQuotedItem) || table::Indent(s.substr(inside)) >= 2 : block::Column(s, b) >= list))) {
+        if (inside != npos && !(blank && untilBlank) && (blank || (quotesAbove ? !(prevState & HtmlInQuotedItem) || marks::Indent(s.substr(inside)) >= 2 : block::Column(s, b) >= list))) {
             for (Pos p = 0; p < inside; ++p)
                 if (s[p] == '>') quoteMark(p);
             const int html = StyleHtml(line, s, from, e, above);
@@ -226,7 +196,7 @@ int StyleInQuote(std::string_view full, int lineNumber, int prevState, Reveal re
     Pos inside = 0;         // position after the last quote mark
     int columnInQuote = 0;  // where the text of the list item after it starts
     // Whether the line is not indented as far as the text of the list item that the paragraph above is in
-    const auto outside = [&] { return quotes ? (prevState & InListItem) && table::Indent(s.substr(inside)) < 2 : !inItem; };
+    const auto outside = [&] { return quotes ? (prevState & InListItem) && marks::Indent(s.substr(inside)) < 2 : !inItem; };
     while (b < e) {
         if (s[b] == '>') {
             quoteMark(b);
@@ -243,7 +213,7 @@ int StyleInQuote(std::string_view full, int lineNumber, int prevState, Reveal re
             return stateOf(None);
         }
         const auto rest = s.substr(b);
-        if (const Pos mark = table::FootnoteMark(rest)) {
+        if (const Pos mark = marks::Footnote(rest)) {
             // Its text is like that of a list item, 4 columns further in.
             const auto label = rest.substr(2, mark - 4);
             const auto note = references.footnotes.find(NormalizeLabel(label));
@@ -267,10 +237,10 @@ int StyleInQuote(std::string_view full, int lineNumber, int prevState, Reveal re
             b = skipSpaces(b + mark);
             continue;
         }
-        const Pos marker = block::IsHorizontalRule(rest) ? 0 : block::Marker(rest);
+        const Pos marker = marks::IsHorizontalRule(rest) ? 0 : marks::ListItem(rest);
         if (!marker) break;
         // Only a bullet or the number 1 with text can start a list in the middle of a paragraph.
-        const bool bullet = !block::IsDigit(s[b]);
+        const bool bullet = !ascii::IsDigit(s[b]);
         const Pos text = skipSpaces(b + marker);
         if (paragraph && !item && quotes == quotesAbove && !outside() && (text == e || (!bullet && rest.substr(0, marker - 1) != "1"))) break;
         const int column = block::Column(s, b), spaces = block::Column(s, text) - column - static_cast<int>(marker);
@@ -335,7 +305,7 @@ int StyleInQuote(std::string_view full, int lineNumber, int prevState, Reveal re
         const int html = StyleHtml(line, s, b, e, 0);
         return stateOf(html ? InHtml | html << HtmlShift | (columnInQuote ? HtmlInQuotedItem : 0) : 0);
     }
-    if (block::IsHorizontalRule(rest)) {
+    if (marks::IsHorizontalRule(rest)) {
         // No line is drawn for a horizontal rule inside a quote or list, so keep the source.
         if (plain) line.Mark(b, e, Hidden, line.ShowsAny());
         else line.Fill(b, e, Dim);

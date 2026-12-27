@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Text in the overlay: builds styled text, draws it, and converts coordinates to source positions.
 #include <algorithm>
-#include <cstring>
 
+#include "encoding.h"
 #include "markdown.h"
 #include "overlay.h"
 #include "overlay_color.h"
@@ -10,12 +10,6 @@
 namespace overlay {
 
 namespace text {
-
-std::wstring Widen(const char* s, size_t length, UINT cp) {
-    wchar_t buf[64];
-    const int n = MultiByteToWideChar(cp, 0, s, static_cast<int>(length), buf, 64);
-    return std::wstring(buf, static_cast<size_t>(std::max(n, 0)));
-}
 
 size_t CharLength(const std::string& s, size_t p, size_t end, UINT cp) {
     const auto c = static_cast<unsigned char>(s[p]);
@@ -29,16 +23,14 @@ size_t CharLength(const std::string& s, size_t p, size_t end, UINT cp) {
 
 void Overlay::SetFont(IDWriteTextLayout* layout, int style, bool header, DWRITE_TEXT_RANGE range) const {
     char name[LF_FACESIZE * 4] = {};
-    wchar_t family[LF_FACESIZE] = {};
-    Sci(SCI_STYLEGETFONT, style, reinterpret_cast<sptr_t>(name));
-    MultiByteToWideChar(CP_UTF8, 0, name, -1, family, LF_FACESIZE);
-    const auto points = static_cast<float>(Sci(SCI_STYLEGETSIZEFRACTIONAL, style)) / SC_FONT_SIZE_MULTIPLIER + zoom_;
-    layout->SetFontFamilyName(family, range);
+    editor_(SCI_STYLEGETFONT, style, reinterpret_cast<sptr_t>(name));
+    const auto points = static_cast<float>(editor_(SCI_STYLEGETSIZEFRACTIONAL, style)) / SC_FONT_SIZE_MULTIPLIER + zoom_;
+    layout->SetFontFamilyName(encoding::ToWide(name).c_str(), range);
     layout->SetFontSize(std::max(2.f, points) * dpi_ / 72, range);
     layout->SetFontWeight(header ? DWRITE_FONT_WEIGHT_BOLD
-                                 : static_cast<DWRITE_FONT_WEIGHT>(Sci(SCI_STYLEGETWEIGHT, style)), range);
-    layout->SetFontStyle(Sci(SCI_STYLEGETITALIC, style) ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL, range);
-    layout->SetUnderline(Sci(SCI_STYLEGETUNDERLINE, style) != 0, range);
+                                 : static_cast<DWRITE_FONT_WEIGHT>(editor_(SCI_STYLEGETWEIGHT, style)), range);
+    layout->SetFontStyle(editor_(SCI_STYLEGETITALIC, style) ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL, range);
+    layout->SetUnderline(editor_(SCI_STYLEGETUNDERLINE, style) != 0, range);
     layout->SetStrikethrough(style == markdown::Strike, range);
 }
 
@@ -59,8 +51,7 @@ Overlay::CellText Overlay::BuildText(const std::string& line, const table::Cell&
                                          bool header, bool tableCell) const {
     CellText out;
     out.source = cell;
-    const auto codepage = static_cast<UINT>(Sci(SCI_GETCODEPAGE));
-    const UINT cp = codepage ? codepage : GetACP();
+    const UINT cp = editor_.CodePage();
 
     int last = -1;
     for (size_t p = cell.begin; p < cell.end;) {
@@ -72,13 +63,13 @@ Overlay::CellText Overlay::BuildText(const std::string& line, const table::Cell&
         if (tableCell && line[p] == '\\' && p + 1 < cell.end && line[p + 1] == '|') {
             // the mark used to write '|' in a cell is not shown inside code either
         } else if (entity) {
-            text = text::Widen(entity->glyph.data(), entity->glyph.size(), CP_UTF8);
-        } else if (Sci(SCI_STYLEGETVISIBLE, style)) {
-            text = line[p] == '\t' ? L" " : text::Widen(line.data() + p, n, cp);
+            text = encoding::ToWide(entity->glyph);
+        } else if (editor_(SCI_STYLEGETVISIBLE, style)) {
+            text = line[p] == '\t' ? L" " : encoding::ToWide({line.data() + p, n}, cp);
         } else if (style != last) {
             char rep[64] = {};
-            Sci(SCI_STYLEGETINVISIBLEREPRESENTATION, style, reinterpret_cast<sptr_t>(rep));
-            text = text::Widen(rep, strlen(rep), cp);
+            editor_(SCI_STYLEGETINVISIBLEREPRESENTATION, style, reinterpret_cast<sptr_t>(rep));
+            text = encoding::ToWide(rep, cp);
         }
         if (!text.empty()) {
             const auto length = static_cast<UINT32>(text.size());
@@ -112,18 +103,18 @@ void Overlay::DrawContent(const CellText& cell, const Placement& at, const D2D1_
     target_->SetTransform(D2D1::Matrix3x2F::Scale(at.scale, at.scale) * D2D1::Matrix3x2F::Translation(at.x, at.y));
     for (const Run& run : cell.runs) {
         const DWRITE_TEXT_RANGE range{run.begin, run.length};
-        const auto back = static_cast<COLORREF>(Sci(SCI_STYLEGETBACK, run.style));
+        const auto back = static_cast<COLORREF>(editor_(SCI_STYLEGETBACK, run.style));
         DWRITE_HIT_TEST_METRICS boxes[32];
         UINT32 count = 0;
         if (back != bg && SUCCEEDED(cell.layout->HitTestTextRange(run.begin, run.length, 0, 0, boxes, 32, &count)))
             for (UINT32 i = 0; i < count; ++i)
                 Fill(boxes[i].left, boxes[i].top, boxes[i].left + boxes[i].width, boxes[i].top + boxes[i].height, back);
         ComPtr<ID2D1SolidColorBrush> brush;
-        target_->CreateSolidColorBrush(Color(static_cast<COLORREF>(Sci(SCI_STYLEGETFORE, run.style))), &brush);
+        target_->CreateSolidColorBrush(Color(static_cast<COLORREF>(editor_(SCI_STYLEGETFORE, run.style))), &brush);
         cell.layout->SetDrawingEffect(brush.Get(), range);
     }
     if (start >= 0) DrawSelected(cell, start);
-    brush_->SetColor(Color(static_cast<COLORREF>(Sci(SCI_STYLEGETFORE, STYLE_DEFAULT))));
+    brush_->SetColor(Color(static_cast<COLORREF>(editor_(SCI_STYLEGETFORE, STYLE_DEFAULT))));
     target_->DrawTextLayout({0, 0}, cell.layout.Get(), brush_.Get());
     target_->SetTransform(D2D1::Matrix3x2F::Identity());
     target_->PopAxisAlignedClip();

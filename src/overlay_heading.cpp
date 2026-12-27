@@ -31,19 +31,19 @@ bool Overlay::NeedsHeadingSpace(int level) {
 
 // Draws large within two lines if there is space below, otherwise within one. Leaves headings split by word wrap alone.
 bool Overlay::LayoutHeading(Sci_Position line) {
-    const int level = markdown::HeadingLevel(static_cast<int>(Sci(SCI_GETLINESTATE, line)));
+    const int level = markdown::HeadingLevel(editor_.LineState(line));
     if (!level || headingScales_[static_cast<size_t>(level - 1)] <= 100) return false;
     size_t from = 0, to = 0;
     const bool edited = IsEdited(line, from, to);
-    if ((!edited && IsSource(line)) || !Sci(SCI_GETLINEVISIBLE, line) || Sci(SCI_WRAPCOUNT, line) != 1 ||
-        !Sci(SCI_ANNOTATIONGETVISIBLE))
+    if ((!edited && IsSource(line)) || !editor_(SCI_GETLINEVISIBLE, line) || editor_(SCI_WRAPCOUNT, line) != 1 ||
+        !editor_(SCI_ANNOTATIONGETVISIBLE))
         return false;
-    const bool spaced = space::Rows(fn_, ptr_, line) == 1;
+    const bool spaced = space::Rows(editor_, line) == 1;
 
-    const std::string text = LineText(line);
+    const std::string text = editor_.LineText(line);
     std::string styles;
-    const markdown::Source source{static_cast<int>(Sci(SCI_GETLINECOUNT)), [&](int l) { return LineText(l); },
-                                  [&](int l) { return static_cast<int>(Sci(SCI_GETLINESTATE, l)); }};
+    const markdown::Source source{static_cast<int>(editor_(SCI_GETLINECOUNT)), [&](int l) { return editor_.LineText(l); },
+                                  [&](int l) { return editor_.LineState(l); }};
     markdown::StyleLines(source, static_cast<int>(line), static_cast<int>(line), [&](int l) { return edited && reveal_ && l == line ? markdown::Reveal(from, to) : markdown::Reveal(); }, *references_,
                          [&](int l, const std::string& result, int) { if (l == line) styles = result; });
     if (styles.size() != text.size()) return false;
@@ -56,16 +56,16 @@ bool Overlay::LayoutHeading(Sci_Position line) {
     h.text = BuildText(text, range, styles.substr(range.begin), false, false);
     if (!h.text.layout || h.text.width <= 0) return false;
 
-    const Sci_Position start = Sci(SCI_POSITIONFROMLINE, line) + static_cast<Sci_Position>(range.begin);
-    const int left = static_cast<int>(Sci(SCI_POINTXFROMPOSITION, 0, start));
+    const Sci_Position start = editor_(SCI_POSITIONFROMLINE, line) + static_cast<Sci_Position>(range.begin);
+    const int left = static_cast<int>(editor_(SCI_POINTXFROMPOSITION, 0, start));
     h.line = line;
     h.edited = edited;
-    h.folded = !Sci(SCI_GETFOLDEXPANDED, line);
-    h.top = static_cast<int>(Sci(SCI_POINTYFROMPOSITION, 0, start));
+    h.folded = !editor_(SCI_GETFOLDEXPANDED, line);
+    h.top = static_cast<int>(editor_(SCI_POINTYFROMPOSITION, 0, start));
     h.bottom = h.top + (spaced ? 2 : 1) * lineHeight_;
-    h.back = static_cast<COLORREF>(Sci(SCI_STYLEGETBACK, static_cast<uptr_t>(markdown::Heading1 + level - 1)));
+    h.back = static_cast<COLORREF>(editor_(SCI_STYLEGETBACK, static_cast<uptr_t>(markdown::Heading1 + level - 1)));
     // The horizontal scroll range follows the original text width, so enlarge a long heading only as far as it fits the window.
-    const int room = size_.cx - stroke_ - (left + static_cast<int>(Sci(SCI_GETXOFFSET)));
+    const int room = size_.cx - stroke_ - (left + static_cast<int>(editor_(SCI_GETXOFFSET)));
     const float scale = static_cast<float>(headingScales_[static_cast<size_t>(level - 1)]) / 100;
     h.at.scale = std::max(1.f, std::min(scale, static_cast<float>(room) / static_cast<float>(h.text.width)));
     h.at.x = static_cast<float>(left);
@@ -89,7 +89,7 @@ bool Overlay::LayoutHeading(Sci_Position line) {
         h.bandTop = h.top;
         h.bandBottom = h.bottom;
     }
-    if (edited) LayoutCaret(h.text, h.at, static_cast<size_t>(Sci(SCI_GETCURRENTPOS) - Sci(SCI_POSITIONFROMLINE, line)));
+    if (edited) LayoutCaret(h.text, h.at, static_cast<size_t>(editor_(SCI_GETCURRENTPOS) - editor_(SCI_POSITIONFROMLINE, line)));
     headings_.push_back(std::move(h));
     return true;
 }
@@ -97,13 +97,13 @@ bool Overlay::LayoutHeading(Sci_Position line) {
 void Overlay::DrawHeading(const DrawnHeading& h) {
     const D2D1_RECT_F area = D2D1::RectF(static_cast<float>(clipLeft_), static_cast<float>(h.top),
                                          static_cast<float>(size_.cx), static_cast<float>(h.bottom));
-    const auto back = static_cast<COLORREF>(Sci(SCI_STYLEGETBACK, STYLE_DEFAULT));
+    const auto back = static_cast<COLORREF>(editor_(SCI_STYLEGETBACK, STYLE_DEFAULT));
     Fill(area.left, area.top, area.right, area.bottom, h.edited ? LineBack() : back);
     // Match the height of the band to the text size so that the levels look different.
     if (!h.edited || h.back != back) Fill(area.left, static_cast<float>(h.bandTop), area.right, static_cast<float>(h.bandBottom), h.back);
-    DrawContent(h.text, h.at, area, h.back, h.edited ? Sci(SCI_POSITIONFROMLINE, static_cast<uptr_t>(h.line)) : -1);
-    if (const auto frame = static_cast<float>(Sci(SCI_GETCARETLINEFRAME)); h.edited && frame > 0 && Sci(SCI_GETCARETLINEVISIBLE) && (HasFocus() || Sci(SCI_GETCARETLINEVISIBLEALWAYS))) {
-        const auto color = static_cast<COLORREF>(Sci(SCI_GETCARETLINEBACK)) & 0xFFFFFF;
+    DrawContent(h.text, h.at, area, h.back, h.edited ? editor_(SCI_POSITIONFROMLINE, static_cast<uptr_t>(h.line)) : -1);
+    if (const auto frame = static_cast<float>(editor_(SCI_GETCARETLINEFRAME)); h.edited && frame > 0 && editor_(SCI_GETCARETLINEVISIBLE) && (HasFocus() || editor_(SCI_GETCARETLINEVISIBLEALWAYS))) {
+        const auto color = static_cast<COLORREF>(editor_(SCI_GETCARETLINEBACK)) & 0xFFFFFF;
         Fill(area.left, area.top, area.right, area.top + frame, color);
         Fill(area.left, area.bottom - frame, area.right, area.bottom, color);
         Fill(area.left, area.top, area.left + frame, area.bottom, color);
@@ -111,8 +111,8 @@ void Overlay::DrawHeading(const DrawnHeading& h) {
     }
     // The editor's own line below a folded heading is covered, so draw it here.
     if (h.folded) {
-        const auto color = Sci(SCI_GETELEMENTISSET, SC_ELEMENT_FOLD_LINE) ? Sci(SCI_GETELEMENTCOLOUR, SC_ELEMENT_FOLD_LINE)
-                                                                          : Sci(SCI_STYLEGETFORE, STYLE_DEFAULT);
+        const auto color = editor_(SCI_GETELEMENTISSET, SC_ELEMENT_FOLD_LINE) ? editor_(SCI_GETELEMENTCOLOUR, SC_ELEMENT_FOLD_LINE)
+                                                                          : editor_(SCI_STYLEGETFORE, STYLE_DEFAULT);
         Fill(area.left, area.bottom - 1, area.right, area.bottom, static_cast<COLORREF>(color) & 0xFFFFFF);
     }
 }
@@ -120,7 +120,7 @@ void Overlay::DrawHeading(const DrawnHeading& h) {
 bool Overlay::HitHeading(POINT pt, Sci_Position& pos, Sci_Position& on) const {
     for (const DrawnHeading& h : headings_) {
         if (pt.y < h.top || pt.y >= h.bottom) continue;
-        const Sci_Position start = Sci(SCI_POSITIONFROMLINE, h.line);
+        const Sci_Position start = editor_(SCI_POSITIONFROMLINE, h.line);
         pos = start + PositionAt(h.text, h.at, pt, on);
         if (on >= 0) on += start;
         return true;

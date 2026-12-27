@@ -3,21 +3,14 @@
 
 #include <string>
 
+#include "ascii.h"
+
 namespace html {
 namespace {
 
+using ascii::IsAlnum, ascii::IsLetter, ascii::IsSpace;
+
 constexpr size_t npos = std::string_view::npos;
-
-bool IsSpace(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
-bool IsLetter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
-bool IsAlnum(char c) { return IsLetter(c) || (c >= '0' && c <= '9'); }
-
-std::string Lower(std::string_view s) {
-    std::string out(s);
-    for (char& c : out)
-        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32);
-    return out;
-}
 
 }  // namespace
 
@@ -70,7 +63,7 @@ Block BlockStart(std::string_view s) {
     const size_t begin = closing ? 2 : 1;
     size_t p = begin;
     while (p < s.size() && IsAlnum(s[p])) ++p;
-    const std::string name = " " + Lower(s.substr(begin, p - begin)) + " ";
+    const std::string name = " " + ascii::Lower(s.substr(begin, p - begin)) + " ";
     const bool ends = p == s.size() || IsSpace(s[p]) || s[p] == '>';
     if (!closing && (name == " script " || name == " style ")) return ends ? Script : None;
     if (!closing && (name == " pre " || name == " textarea ")) return ends ? Preformatted : None;
@@ -89,7 +82,7 @@ bool BlockEnds(Block kind, std::string_view line) {
     switch (kind) {
     case Script:
     case Preformatted: {
-        const std::string lower = Lower(line);
+        const std::string lower = ascii::Lower(line);
         for (const char* tag : {"</script>", "</pre>", "</style>", "</textarea>"})
             if (lower.find(tag) != npos) return true;
         return false;

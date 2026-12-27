@@ -21,9 +21,6 @@ bool IsRow(std::string_view line);
 // The same for a table inside a list whose text starts at the column content, or 0 outside a list.
 // A line indented less has left the list, and one indented 4 or more columns further is a code block.
 bool IsRowAt(std::string_view line, size_t content);
-// Length of the mark of a footnote ([^label]:) at the start of the text, or 0. It starts another block too.
-size_t FootnoteMark(std::string_view s);
-size_t Indent(std::string_view line);  // in columns
 std::vector<Cell> Split(std::string_view line);
 // If the line has the form |:---|:---:|---:|, fills in the column alignments and returns true
 bool ParseDelimiter(std::string_view line, std::vector<Align>& aligns);

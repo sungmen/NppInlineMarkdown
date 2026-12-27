@@ -12,12 +12,15 @@
 #include "PluginInterface.h"
 #include "browser.h"
 #include "custom_dialog.h"
+#include "document.h"
+#include "encoding.h"
 #include "image.h"
 #include "language.h"
 #include "link.h"
 #include "markdown.h"
 #include "overlay.h"
 #include "settings.h"
+#include "theme.h"
 #include "view.h"
 #include "web.h"
 
@@ -79,7 +82,7 @@ void Refresh() {
         const bool markdown = language::IsMarkdown(g_npp._nppHandle, i);
         v.active = view::g_options.enabled && markdown;
         const Shown before = g_shown[i];
-        g_shown[i] = {language::Buffer(g_npp._nppHandle, i), v(SCI_GETDOCPOINTER)};
+        g_shown[i] = {document::Buffer(g_npp._nppHandle, i), v(SCI_GETDOCPOINTER)};
         if (!v.active) {
             g_folds.erase({g_shown[i].buffer, i});
             // If the language was changed, Notepad++ has already replaced the fold levels.
@@ -105,7 +108,7 @@ void Refresh() {
         g_overlays[i].SetHeadingScales(view::g_options.headingScales);
         const auto drawn = [](const char* element) { return view::g_options.theme.Glyph(element) == theme::Theme::kBox; };
         g_overlays[i].SetCheckboxes(drawn("taskUnchecked"), drawn("taskChecked"));
-        g_overlays[i].SetFolder(link::Folder(g_npp._nppHandle, i));
+        g_overlays[i].SetFolder(document::Folder(g_npp._nppHandle, i));
         g_overlays[i].SetWebImages(g_webImages);
         g_overlays[i].SetReveal(view::g_options.revealCaret);
         g_overlays[i].SetActive(true, static_cast<COLORREF>(v(SCI_STYLEGETFORE, markdown::TableLineA)));
@@ -245,9 +248,7 @@ bool SaveCustom(HWND owner, const std::string& element, const std::vector<theme:
 void OpenThemeFile(const std::string& element) {
     const std::wstring path = settings::Path();
     if (!SendMessage(g_npp._nppHandle, NPPM_DOOPEN, 0, reinterpret_cast<LPARAM>(path.c_str()))) return;
-    int which = 0;
-    SendMessage(g_npp._nppHandle, NPPM_GETCURRENTSCINTILLA, 0, reinterpret_cast<LPARAM>(&which));
-    const view::View& v = g_views[which == 1];
+    const view::View& v = g_views[document::CurrentView(g_npp._nppHandle)];
     // If the tab was already open, load what was just saved. If it has unsaved edits, let Notepad++ ask.
     if (!v(SCI_GETMODIFY)) SendMessage(g_npp._nppHandle, NPPM_RELOADFILE, FALSE, reinterpret_cast<LPARAM>(path.c_str()));
     std::string text(static_cast<size_t>(v(SCI_GETLENGTH)) + 1, '\0');
@@ -263,21 +264,17 @@ void OpenThemeFile(const std::string& element) {
 
 void ShowCustom() {
     LoadTheme();
-    int which = 0;
-    SendMessage(g_npp._nppHandle, NPPM_GETCURRENTSCINTILLA, 0, reinterpret_cast<LPARAM>(&which));
-    const view::View& v = g_views[which == 1];
+    const view::View& v = g_views[document::CurrentView(g_npp._nppHandle)];
     custom::Host host;
     host.npp = g_npp._nppHandle;
     host.instance = g_instance;
     host.theme = &view::g_options.theme;
     host.fg = static_cast<COLORREF>(v(SCI_STYLEGETFORE, STYLE_DEFAULT));
     host.bg = static_cast<COLORREF>(v(SCI_STYLEGETBACK, STYLE_DEFAULT));
-    host.dark = view::IsDark(host.bg);
+    host.dark = theme::IsDark(host.bg);
     char font[LF_FACESIZE * 4] = {};
-    wchar_t face[LF_FACESIZE] = {};
     v(SCI_STYLEGETFONT, STYLE_DEFAULT, reinterpret_cast<sptr_t>(font));
-    MultiByteToWideChar(CP_UTF8, 0, font, -1, face, LF_FACESIZE);
-    host.font = face;
+    host.font = encoding::ToWide(font);
     host.save = SaveCustom;
     const std::string element = custom::Show(host);
     if (!element.empty()) OpenThemeFile(element);
@@ -286,11 +283,7 @@ void ShowCustom() {
 extern "C" __declspec(dllexport) void setInfo(NppData data) {
     g_npp = data;
     const HWND handles[] = {data._scintillaMainHandle, data._scintillaSecondHandle};
-    for (int i = 0; i < 2; ++i) {
-        g_views[i].hwnd = handles[i];
-        g_views[i].fn = reinterpret_cast<SciFnDirect>(SendMessage(handles[i], SCI_GETDIRECTFUNCTION, 0, 0));
-        g_views[i].ptr = SendMessage(handles[i], SCI_GETDIRECTPOINTER, 0, 0);
-    }
+    for (int i = 0; i < 2; ++i) static_cast<editor::Editor&>(g_views[i]) = editor::FromWindow(handles[i]);
     wcscpy_s(g_items[0]._itemName, L"Render Markdown inline");
     g_items[0]._pFunc = ToggleEnabled;
     g_items[0]._init2Check = true;
@@ -320,7 +313,7 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
             image::Init(g_instance, OnPicture);
             for (int i = 0; i < 2; ++i) g_views[i].pictureSpace = [i](Sci_Position line, Sci_Position from, Sci_Position to) { return g_overlays[i].SpaceBelow(line, from, to); };
             for (int i = 0; i < 2; ++i) g_views[i].pictureEnd = [i](Sci_Position line) { return g_overlays[i].BlockEnd(line); };
-            for (int i = 0; i < 2; ++i) g_overlays[i].Attach(g_views[i].hwnd, g_views[i].fn, g_views[i].ptr, OnMouseSettled, OnPainted, OnLinkClicked);
+            for (int i = 0; i < 2; ++i) g_overlays[i].Attach(g_views[i], OnMouseSettled, OnPainted, OnLinkClicked);
             Refresh();
             break;
         case NPPN_BUFFERACTIVATED:

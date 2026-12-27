@@ -8,7 +8,7 @@
 namespace view {
 
 static int Section(const View& v, Sci_Position line) {
-    return markdown::SectionLevel(static_cast<int>(v(SCI_GETLINESTATE, line)));
+    return markdown::SectionLevel(v.LineState(line));
 }
 
 // A heading of level n has fold level n - 1, and the lines below it have n.

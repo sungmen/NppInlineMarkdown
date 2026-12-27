@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-#include "Scintilla.h"
+#include "editor.h"
 #include "markdown.h"
 #include "picture.h"
 #include "table.h"
@@ -26,7 +26,7 @@ public:
     // settled is called when the mouse action is over and the line layout may change.
     // painted is called after the editor has painted.
     // linkClicked is called with the position that was double-clicked, which may be in a link.
-    void Attach(HWND editor, SciFnDirect fn, sptr_t ptr, void (*settled)(HWND), void (*painted)(),
+    void Attach(const editor::Editor& editor, void (*settled)(HWND), void (*painted)(),
                 void (*linkClicked)(HWND, Sci_Position));
     // While a button is down. If lines moved now, the range being selected by dragging would be wrong.
     bool IsMouseBusy() const { return mouseDown_ || settling_; }
@@ -58,7 +58,7 @@ public:
     Sci_Position BlockEnd(Sci_Position line);
     // Call when a diagram, formula or image is ready.
     void Redraw() const {
-        if (active_) InvalidateRect(editor_, nullptr, FALSE);
+        if (active_) InvalidateRect(editor_.hwnd, nullptr, FALSE);
     }
     // Call when the document text has changed.
     void Invalidate() {
@@ -109,8 +109,6 @@ private:
         std::vector<int> bars;             // x coordinates of the vertical lines (number of columns + 1)
     };
 
-    sptr_t Sci(unsigned msg, uptr_t w = 0, sptr_t l = 0) const { return fn_(ptr_, msg, w, l); }
-    std::string LineText(Sci_Position line) const;
     // --- Text (overlay_text.cpp) ---
     // styles holds one style per byte, starting at cell.begin.
     CellText BuildText(const std::string& line, const table::Cell& cell, const std::string& styles, bool header,
@@ -271,9 +269,8 @@ private:
     LRESULT Handle(UINT msg, WPARAM w, LPARAM l);
     static LRESULT CALLBACK Proc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
 
-    HWND editor_ = nullptr, overlay_ = nullptr;
-    SciFnDirect fn_ = nullptr;
-    sptr_t ptr_ = 0;
+    editor::Editor editor_;
+    HWND overlay_ = nullptr;
     bool active_ = false;
     std::wstring folder_;
     bool webImages_ = false, reveal_ = true;

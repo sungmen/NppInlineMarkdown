@@ -12,25 +12,12 @@
 #include "Notepad_plus_msgs.h"
 #include "custom_dialog_ids.h"
 #include "custom_items.h"
+#include "encoding.h"
 
 namespace custom {
 namespace dialog {
 
 const wchar_t* Tr(const wchar_t* en, const wchar_t* ko) { return Korean() ? ko : en; }
-
-std::string Narrow(const std::wstring& s) {
-    std::string out(s.size() * 3, '\0');
-    out.resize(static_cast<size_t>(std::max(0, WideCharToMultiByte(CP_UTF8, 0, s.data(), static_cast<int>(s.size()),
-                                                                 out.data(), static_cast<int>(out.size()), nullptr, nullptr))));
-    return out;
-}
-
-std::wstring Widen(const std::string& s) {
-    std::wstring out(s.size(), L'\0');
-    out.resize(static_cast<size_t>(std::max(0, MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()),
-                                                                 out.data(), static_cast<int>(out.size())))));
-    return out;
-}
 
 // Scintilla can draw at most one character (4 bytes in UTF-8) in place of a symbol.
 bool SingleGlyph(std::wstring& s) {
@@ -139,7 +126,7 @@ private:
     void Fill() {
         const auto index = Send(IDC_ITEMS, LB_GETCURSEL);
         item_ = &Items()[index >= 0 && index < static_cast<LRESULT>(Items().size()) ? index : 0];
-        const std::wstring glyph = Widen(Theme().Glyph(item_->element));
+        const std::wstring glyph = encoding::ToWide(Theme().Glyph(item_->element));
 
         glyphs_ = Candidates(*item_);
         RemoveUnsupported(glyphs_);
@@ -193,7 +180,7 @@ private:
         if (found == colors.end()) found = colors.insert(colors.end(), current);
         Send(id, CB_RESETCONTENT);
         for (const std::string& color : colors) {
-            std::wstring name = Widen(color);
+            std::wstring name = encoding::ToWide(color);
             if (color == "bg") name = Tr(L"none", L"없음");
             else if (Korean())
                 for (const auto& [en, ko] : ColorNames())
@@ -231,7 +218,7 @@ private:
     }
 
     void SaveGlyph(const std::wstring& glyph) {
-        const std::string value = Narrow(glyph);
+        const std::string value = encoding::ToUtf8(glyph);
         if (value == Theme().Glyph(item_->element)) return;
         // The symbol disappears only if the fallback character is empty too.
         std::vector<theme::Change> changes{{"glyph", value}};
@@ -400,7 +387,7 @@ private:
         const HFONT scaled = CreateFontIndirectW(&font);
         SelectObject(d.hDC, scaled);
         SetBkMode(d.hDC, TRANSPARENT);
-        const std::wstring glyph = glyphs_.empty() ? L"" : Widen(Theme().Glyph(item_->element));
+        const std::wstring glyph = glyphs_.empty() ? L"" : encoding::ToWide(Theme().Glyph(item_->element));
         const std::wstring name = Tr(item_->en, item_->ko);
         // Some elements, unlike symbols, are shown in the body text color.
         const bool sameColor = glyphs_.empty() || item_->kind == Kind::Heading || item_->kind == Kind::Link ||
