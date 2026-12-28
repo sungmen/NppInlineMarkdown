@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What all parts of the Markdown analysis share: the styles, the state after a line, and what is known of the document.
+// Nothing in this folder depends on Scintilla, so it can be tested on its own.
+#pragma once
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+
+namespace markdown {
+
+using Pos = size_t;
+constexpr Pos npos = std::string_view::npos;
+
+// Styles 32 to 39 are reserved by Scintilla, so start from 40.
+enum Style : uint8_t {
+    Text = 0,
+    Hidden = 40,   // completely hidden
+    Dim,           // Markdown marks when shown as source
+    Bold, Italic, BoldItalic, Strike,
+    InlineCode, Code, CodeMark, CodeHidden, CodeLang,
+    Link, LinkIcon, ImageIcon,
+    Bullet1, Bullet2, Bullet3, Bullet4, Ordered,
+    Unchecked, Checked,
+    QuoteBar,
+    TableBarA, TableBarB, TableLineA, TableLineB, TableAlign,
+    TableLeft, TableCross, TableRight,
+    Rule,
+    Heading1,                          // Heading1..6
+    HeadingIcon1 = Heading1 + 6,       // HeadingIcon1..6
+    HeadingSpace1 = HeadingIcon1 + 6,  // HeadingSpace1..6: the spaces after the marks
+    Callout1 = HeadingSpace1 + 6,      // Note, Tip, Important, Warning, Caution
+    CalloutIcon1 = Callout1 + 5,
+    CalloutBar1 = CalloutIcon1 + 5,    // mark of the quote that is a callout
+    StyleEnd = CalloutBar1 + 5         // the styles from here on are for character references
+};
+
+// State after the end of a line. Stored as is in the Scintilla line state.
+enum State : int {
+    None = 0,
+    InFence = 1,
+    InFrontMatter = 2,
+    InHtml = 3,
+    ModeMask = 3,
+    TildeFence = 4,
+    IsRule = 8,          // whether this line is a horizontal rule (not carried over to the next line)
+    HeadingShift = 4,    // bits 4 to 6: level (1 to 6) of a heading to enlarge; not carried over to the next line
+    HeadingMask = 7 << HeadingShift,
+    SmallHeading = 1 << 7,   // a heading without content, which is not enlarged
+    FenceLenShift = 8,       // bits 8 to 15
+    FenceLenMax = 0xFF,
+    HtmlShift = 8,           // the same bits in an HTML block: its kind, and what is open at the end of the line
+    HtmlMask = 0x7F,
+    HtmlInQuotedItem = 1 << 15,  // whether the block is in a list item inside a quote
+    TableHeader = 1 << 8,    // the same bits in a table: whether this is its first line,
+    TableColumnShift = 9,    // and the column inside the quote where the text of the list item starts
+    TableColumnMax = 0x7F,
+    LineCountShift = 8,      // the same bits in a paragraph: how many of its lines are above this one
+    LineCountMax = 0xFF,     // a longer paragraph is handled in parts
+    InListItem = 1 << 16,    // whether this heading or the first line of this paragraph is inside a list item. In a quote, any line of it.
+    Paragraph = 1 << 17,     // the next line can continue this paragraph
+    InTable = 1 << 18,
+    ListShift = 19,          // bits 19 to 25: column where the text of the current list item starts, or 0
+    ListMax = 0x7F,
+    QuoteShift = 26,         // bits 26 to 28: how many quotes the line is inside of
+    QuoteMax = 7,
+    OutermostShift = 29      // bits 29 to 31: what the quote around the line is, if it is not inside a list. See Outermost.
+};
+enum Outermost {
+    NoQuote = 0,
+    CalloutQuote1 = 1,       // the five kinds of callout
+    EmptyQuote = 6,          // without any text yet, so that it can still become a callout
+    PlainQuote = 7
+};
+// What the quote around the line is. See Outermost.
+inline int OutermostQuote(int state) { return state >> OutermostShift & 7; }
+// How many lines of the paragraph are above this line
+inline int LineInParagraph(int state) { return state >> LineCountShift & LineCountMax; }
+// Level of a heading to enlarge, or 0
+inline int HeadingLevel(int state) {
+    return (state & ModeMask) == None && !(state & SmallHeading) ? (state & HeadingMask) >> HeadingShift : 0;
+}
+// Level of the section that starts at this line, or 0. An underlined heading starts at its first line.
+inline int SectionLevel(int state) {
+    if ((state & ModeMask) != None || (state & InListItem) || LineInParagraph(state)) return 0;
+    return (state & HeadingMask) >> HeadingShift;
+}
+
+// Whether a paragraph or code block whose first line has this state is in a list. Later paragraphs of a list in a quote are not known.
+inline bool InList(int state) { return (state >> ListShift & ListMax) || ((state & ModeMask) == None && (state & InListItem)); }
+// Whether the line is in a fenced code block
+inline bool InCode(int state) { return (state & ModeMask) == InFence; }
+// Whether the line is in a table
+inline bool IsTable(int state) { return (state & ModeMask) == None && (state & InTable); }
+
+// A footnote. Lines are counted from 0, and columns are in bytes.
+struct Footnote {
+    int number = 0;                         // in the order of the first references, or 0 if there is no reference
+    int line = 0, column = 0;               // the definition ([^label]: text)
+    int usedLine = 0, usedColumn = 0;       // the first reference ([^label])
+    bool operator==(const Footnote&) const = default;
+};
+
+// What has to be known of the whole document: the labels of its reference definitions ([label]: address), with the addresses as written
+struct References : std::unordered_map<std::string, std::string> {
+    bool unicode = true;  // whether the document can contain any character. If not, only ASCII character references are replaced.
+    std::unordered_map<std::string, Footnote> footnotes;  // the defined ones, by label without the '^'
+    bool operator==(const References&) const = default;
+    // Whether the document looks the same with both. The addresses do not matter.
+    bool LooksLike(const References& other) const;
+};
+
+// The document to style
+struct Source {
+    int count = 0;                              // number of lines
+    std::function<std::string(int)> line;       // one line including its line ending
+    std::function<int(int)> state;              // state after a line that is already styled
+};
+
+// Which marks of a line are shown as source: all of them, or those of the elements that the caret or the selected text is in or next to.
+struct Reveal {
+    Reveal(bool all = false) : all(all) {}
+    Reveal(size_t from, size_t to) : all(false), from(from), to(to) {}
+    bool all;
+    size_t from = std::string_view::npos, to = 0;  // in bytes from the start of the line. Both are the same for a caret; from is npos without one.
+    bool fence = false;  // the marks of a fenced code block too, because the caret is in another line of the block
+    bool operator==(const Reveal&) const = default;
+};
+
+}  // namespace markdown
