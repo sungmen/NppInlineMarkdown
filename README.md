@@ -76,8 +76,10 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 
 **4. Distribution**
 
-- [-] 32-bit (x86) and ARM64 builds; the ARM64 one has not been tested yet
-- [ ] Automated builds and tests (CI), and release files
+- [x] 32-bit (x86) build
+- [-] ARM64 build, not tested yet
+- [x] A build command that makes the release files (zip)
+- [ ] Automated builds and tests (CI)
 - [ ] Listing in Notepad++'s Plugins Admin
 
 ### Not goals (draft)
