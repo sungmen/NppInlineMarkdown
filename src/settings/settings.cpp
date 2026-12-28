@@ -61,7 +61,7 @@ bool Load(theme::Theme& theme) {
 bool SaveCustom(HWND owner, const std::string& element, const std::vector<theme::Change>& changes) {
     const auto fail = [&](const wchar_t* en, const wchar_t* ko) {
         const std::wstring text = std::wstring(dialog::Korean() ? ko : en) + L"\n\n" + Path();
-        MessageBoxW(owner, text.c_str(), L"NppInlineMarkdown", MB_OK | MB_ICONWARNING);
+        MessageBoxW(owner, text.c_str(), L"Markdown Inline", MB_OK | MB_ICONWARNING);
         return false;
     };
     std::string json;

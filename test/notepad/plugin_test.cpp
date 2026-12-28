@@ -197,6 +197,8 @@ TEST_F(RealPlugin, P10_EachViewFollowsItsDocument) {
 }
 
 // Not a RealPlugin test, because the crash did not happen while another Notepad++ was running, such as the one those tests share.
+TEST_F(RealPlugin, P12_MenuName) { EXPECT_EQ(npp_->MenuOf(kRender), L"Markdown Inline"); }
+
 TEST(RealPluginExit, P11_ForcedExitDoesNotCrash) {
     // Even alone, it happened only about once in three times.
     for (int i = 0; i < 12; ++i) {

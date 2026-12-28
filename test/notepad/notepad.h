@@ -120,6 +120,7 @@ public:
     void ShowTab(int index) const;  // left view
     void ShowOtherView() const;     // switches to the right view
     void Choose(const wchar_t* item) const;  // chooses the menu item whose name starts with this text
+    std::wstring MenuOf(const wchar_t* item) const;  // name of the menu that has the item whose name starts with this text
     // Items of the plugin menu that turn on and off
     bool IsChecked(const wchar_t* item) const;
     void Check(const wchar_t* item, bool on) const;

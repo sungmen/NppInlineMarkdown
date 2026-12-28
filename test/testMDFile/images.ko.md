@@ -35,7 +35,7 @@
 
 ## 웹 그림
 
-**플러그인 > NppInlineMarkdown > Load web images**를 켰을 때만 보입니다.
+**플러그인 > Markdown Inline > Load web images**를 켰을 때만 보입니다.
 
 [![CommonMark](https://img.shields.io/badge/CommonMark-0.31-blue)](https://spec.commonmark.org)
 [![GFM](https://img.shields.io/badge/GitHub-Markdown-brightgreen)](https://github.github.com/gfm/)

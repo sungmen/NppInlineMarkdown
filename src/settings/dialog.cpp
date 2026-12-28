@@ -59,7 +59,7 @@ private:
 
     void Init(HWND h) {
         hwnd_ = h;
-        SetWindowTextW(h, Tr(L"NppInlineMarkdown - Custom", L"NppInlineMarkdown - 사용자 설정"));
+        SetWindowTextW(h, Tr(L"Markdown Inline - Custom", L"Markdown Inline - 사용자 설정"));
         const std::pair<int, const wchar_t*> texts[] = {
             {IDC_GLYPH_LABEL, Tr(L"&Symbol", L"기호(&S)")},
             {IDC_INPUT_LABEL, Tr(L"&Other symbol", L"직접 입력(&O)")},
@@ -294,7 +294,7 @@ private:
                 SaveGlyph(glyph);
             } else {
                 MessageBoxW(hwnd_, Tr(L"Enter exactly one character.", L"기호는 한 글자만 입력할 수 있습니다."),
-                            L"NppInlineMarkdown", MB_OK | MB_ICONINFORMATION);
+                            L"Markdown Inline", MB_OK | MB_ICONINFORMATION);
                 SetFocus(Ctl(IDC_INPUT));
             }
             return TRUE;

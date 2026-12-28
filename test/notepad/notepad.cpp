@@ -25,14 +25,17 @@ fs::path Setting(const wchar_t* variable, const wchar_t* built) {
     return length && length < MAX_PATH ? value : built;
 }
 
-UINT FindItem(HMENU menu, const wchar_t* name) {
+// The id of the item whose name starts with this text, or 0. owner receives the name of the menu it is in.
+UINT FindItem(HMENU menu, const wchar_t* name, std::wstring* owner = nullptr) {
     for (int i = 0, n = GetMenuItemCount(menu); i < n; ++i) {
-        if (const HMENU sub = GetSubMenu(menu, i)) {
-            if (const UINT id = FindItem(sub, name)) return id;
-            continue;
-        }
         wchar_t text[128] = {};
         GetMenuStringW(menu, static_cast<UINT>(i), text, 128, MF_BYPOSITION);
+        if (const HMENU sub = GetSubMenu(menu, i)) {
+            const UINT id = FindItem(sub, name, owner);
+            if (!id) continue;
+            if (owner && owner->empty()) *owner = text;
+            return id;
+        }
         if (wcsncmp(text, name, wcslen(name)) == 0) return GetMenuItemID(menu, i);
     }
     return 0;
@@ -321,6 +324,12 @@ void Notepad::Choose(const wchar_t* item) const {
     if (!id) std::printf("menu item not found: %ls\n", item);
     Command(id);
     Sleep(300);
+}
+
+std::wstring Notepad::MenuOf(const wchar_t* item) const {
+    std::wstring name;
+    FindItem(GetMenu(main_), item, &name);
+    return name;
 }
 
 bool Notepad::IsChecked(const wchar_t* item) const {

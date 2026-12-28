@@ -98,7 +98,7 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 A document is rendered only while both of these are on:
 
 - its language in the Notepad++ **Language** menu is Markdown (any user-defined language whose name starts with "Markdown")
-- **Plugins > NppInlineMarkdown > Render Markdown inline**
+- **Plugins > Markdown Inline > Render Markdown inline**
 
 Notepad++ includes "Markdown (preinstalled)" and selects it for `.md` and `.markdown` files.
 For any other file, choose it in the **Language** menu.
@@ -158,7 +158,7 @@ They are made to fit the window, and take empty rows that are only on screen, wi
   Commands for links and HTML do not work, and `\newcommand` counts only in its own formula. A formula that is not valid stays as written.
 - **Images** must be files with an address relative to a saved document: SVG, which also needs WebView2, or a format that Windows can read,
   such as PNG, JPEG, GIF (first picture only) and BMP. As on GitHub, several images in a paragraph are shown side by side.
-- **Web images** are not loaded unless you turn on **Plugins > NppInlineMarkdown > Load web images**, so opening a document contacts no server.
+- **Web images** are not loaded unless you turn on **Plugins > Markdown Inline > Load web images**, so opening a document contacts no server.
   When it is on, the servers of the images can see your IP address and when you opened the document. Only `https` addresses are loaded, without
   cookies, up to 10 MB each. It is off again after Notepad++ is restarted.
 
@@ -194,7 +194,7 @@ Headings stay folded when you save or switch tabs, but not after Notepad++ is re
 3. Copy `NppInlineMarkdown.dll` from it to `<Notepad++>\plugins\NppInlineMarkdown\NppInlineMarkdown.dll`.
 4. Start Notepad++ and open a Markdown file.
 
-Toggle these options in the **Plugins > NppInlineMarkdown** menu:
+Toggle these options in the **Plugins > Markdown Inline** menu:
 
 - **Render Markdown inline**: when off, the plugin does nothing and the file looks as it does without the plugin,
   including Notepad++'s own highlighting for its language
@@ -207,7 +207,7 @@ Tested with 64-bit Notepad++ 8.9.8.1 and 32-bit Notepad++ 8.9.9.1. The ARM64 bui
 
 ## Customize
 
-**Plugins > NppInlineMarkdown > Custom...** changes the symbol, text color and background of each element, and the text size of headings.
+**Plugins > Markdown Inline > Custom...** changes the symbol, text color and background of each element, and the text size of headings.
 Every choice is saved at once to the `custom` section of `rendercustom.json` next to the DLL and shown in the editor.
 Items with custom settings are marked with `*`.
 

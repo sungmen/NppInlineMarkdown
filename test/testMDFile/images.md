@@ -35,7 +35,7 @@ Two spaces at the end of a line start a new row.
 
 ## Web images
 
-Only shown if **Plugins > NppInlineMarkdown > Load web images** is on.
+Only shown if **Plugins > Markdown Inline > Load web images** is on.
 
 [![CommonMark](https://img.shields.io/badge/CommonMark-0.31-blue)](https://spec.commonmark.org)
 [![GFM](https://img.shields.io/badge/GitHub-Markdown-brightgreen)](https://github.github.com/gfm/)

@@ -98,7 +98,7 @@
 다음 두 가지가 모두 켜져 있을 때만 문서를 렌더링합니다.
 
 - Notepad++ **언어** 메뉴에서 문서의 언어가 Markdown (이름이 "Markdown"으로 시작하는 사용자 정의 언어)
-- **플러그인 > NppInlineMarkdown > Render Markdown inline**
+- **플러그인 > Markdown Inline > Render Markdown inline**
 
 Notepad++에는 "Markdown (preinstalled)"이 들어 있고 `.md`와 `.markdown` 파일에 자동으로 선택됩니다.
 다른 파일은 **언어** 메뉴에서 직접 고르세요.
@@ -153,7 +153,7 @@ Notepad++에는 "Markdown (preinstalled)"이 들어 있고 `.md`와 `.markdown` 
   링크와 HTML을 넣는 명령은 쓸 수 없고, `\newcommand`는 그 수식 안에서만 통합니다. 문법이 틀린 수식은 쓴 그대로 보입니다.
 - **그림**은 저장된 문서를 기준으로 한 상대 주소의 파일이어야 합니다. PNG, JPEG, GIF(첫 장면만), BMP처럼 Windows가 읽을 수 있는 형식과
   SVG를 지원하며, SVG에는 WebView2가 필요합니다. GitHub처럼 한 문단의 여러 그림은 나란히 보입니다.
-- **웹 그림**은 **플러그인 > NppInlineMarkdown > Load web images**를 켜지 않으면 불러오지 않으므로, 문서를 열어도 어떤 서버에도 접속하지 않습니다.
+- **웹 그림**은 **플러그인 > Markdown Inline > Load web images**를 켜지 않으면 불러오지 않으므로, 문서를 열어도 어떤 서버에도 접속하지 않습니다.
   켜면 그림이 있는 서버가 내 IP 주소와 문서를 연 시각을 알 수 있습니다. `https` 주소만 쿠키 없이 하나에 10MB까지 불러옵니다.
   Notepad++를 다시 시작하면 꺼집니다.
 
@@ -189,7 +189,7 @@ Notepad++에는 "Markdown (preinstalled)"이 들어 있고 `.md`와 `.markdown` 
 3. 그 안의 `NppInlineMarkdown.dll`을 `<Notepad++>\plugins\NppInlineMarkdown\NppInlineMarkdown.dll`로 복사합니다.
 4. Notepad++를 시작하고 마크다운 파일을 엽니다.
 
-**플러그인 > NppInlineMarkdown** 메뉴에서 다음을 켜고 끕니다.
+**플러그인 > Markdown Inline** 메뉴에서 다음을 켜고 끕니다.
 
 - **Render Markdown inline**: 끄면 플러그인은 아무 일도 하지 않습니다. Notepad++의 원래 언어 강조를 포함해
   플러그인이 없을 때와 똑같이 보입니다.
@@ -202,7 +202,7 @@ Notepad++에는 "Markdown (preinstalled)"이 들어 있고 `.md`와 `.markdown` 
 
 ## 사용자 설정
 
-**플러그인 > NppInlineMarkdown > Custom...** 에서 요소별 기호, 글자 색, 배경과 제목의 글자 크기를 바꿉니다.
+**플러그인 > Markdown Inline > Custom...** 에서 요소별 기호, 글자 색, 배경과 제목의 글자 크기를 바꿉니다.
 고른 값은 DLL 옆 `rendercustom.json`의 `custom` 부분에 바로 저장되고 편집창에 나타납니다.
 사용자 설정이 있는 항목에는 `*`가 붙습니다.
 

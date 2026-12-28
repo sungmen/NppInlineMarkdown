@@ -312,7 +312,7 @@ extern "C" __declspec(dllexport) void setInfo(NppData data) {
     g_items[3]._pFunc = ShowCustom;
 }
 
-extern "C" __declspec(dllexport) const wchar_t* getName() { return L"NppInlineMarkdown"; }
+extern "C" __declspec(dllexport) const wchar_t* getName() { return L"Markdown Inline"; }
 
 extern "C" __declspec(dllexport) FuncItem* getFuncsArray(int* count) {
     *count = 4;

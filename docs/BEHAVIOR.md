@@ -176,6 +176,7 @@ Formulas are drawn by [MathJax](https://www.mathjax.org/), which GitHub uses too
 | P-09 | A document is rendered only while its language is Markdown and "Render Markdown inline" is on. Changing the language gives the original look of that language, and changing back to Markdown renders it again. | Real |
 | P-10 | When the two views show different documents, each view follows the language of its own document. | Real |
 | P-11 | When another program forces Notepad++ to exit without closing its window, it does not crash while exiting. | Real |
+| P-12 | The menu of the plugin is named `Markdown Inline`, the name it has in the plugin list. The DLL and its folder are named `NppInlineMarkdown`. | Real |
 
 ## Fixed problems and how they are kept fixed
 
