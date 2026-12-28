@@ -76,7 +76,7 @@
 
 **4. 배포**
 
-- [ ] 32비트(x86)와 ARM64 빌드
+- [-] 32비트(x86)와 ARM64 빌드. ARM64는 아직 테스트하지 않음
 - [ ] 자동 빌드와 테스트(CI), 릴리스 파일 배포
 - [ ] Notepad++ 플러그인 관리자(Plugins Admin) 등록
 
@@ -185,7 +185,7 @@ Notepad++에는 "Markdown (preinstalled)"이 들어 있고 `.md`와 `.markdown` 
 ## 설치
 
 1. Notepad++를 닫습니다.
-2. 쓰는 Notepad++에 맞는 zip을 고릅니다. 64비트는 `x64`, 32비트는 `x86`입니다. **? > Notepad++ 정보**에서 확인할 수 있습니다.
+2. 쓰는 Notepad++에 맞는 zip을 고릅니다. 64비트는 `x64`, 32비트는 `x86`, ARM 64비트는 `arm64`입니다. **? > Notepad++ 정보**에서 확인할 수 있습니다.
 3. 그 안의 `NppInlineMarkdown.dll`을 `<Notepad++>\plugins\NppInlineMarkdown\NppInlineMarkdown.dll`로 복사합니다.
 4. Notepad++를 시작하고 마크다운 파일을 엽니다.
 
@@ -198,7 +198,7 @@ Notepad++에는 "Markdown (preinstalled)"이 들어 있고 `.md`와 `.markdown` 
 
 같은 메뉴의 **Custom...** 은 기호와 색을 고르는 창을 엽니다.
 
-64비트 Notepad++ 8.9.8.1과 32비트 Notepad++ 8.9.9.1에서 테스트했습니다.
+64비트 Notepad++ 8.9.8.1과 32비트 Notepad++ 8.9.9.1에서 테스트했습니다. ARM64 빌드는 아직 테스트하지 않았습니다.
 
 ## 사용자 설정
 
@@ -258,11 +258,13 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-32비트 Notepad++용은 다른 폴더에 빌드합니다.
+32비트와 ARM64 Notepad++용은 각각 다른 폴더에 빌드합니다. ARM64에는 Visual Studio의 "MSVC Build Tools for ARM64/ARM64EC"가 필요합니다.
 
 ```powershell
 cmake -S . -B build-x86 -A Win32
 cmake --build build-x86 --config Release
+cmake -S . -B build-arm64 -A ARM64
+cmake --build build-arm64 --config Release
 ```
 
 배포할 파일을 만들려면 변경을 모두 커밋한 뒤 폴더마다 실행합니다.
@@ -270,11 +272,12 @@ cmake --build build-x86 --config Release
 ```powershell
 cmake --build build --config Release --target release
 cmake --build build-x86 --config Release --target release
+cmake --build build-arm64 --config Release --target release
 ```
 
-`dist`에 세 파일이 생기며, 반드시 함께 배포해야 합니다.
+`dist`에 네 파일이 생기며, 반드시 함께 배포해야 합니다.
 
-- `NppInlineMarkdown-<버전>-x64.zip`과 `-x86.zip`: DLL과 `LICENSE`, `THIRD_PARTY_NOTICES.md`, MathJax의 라이선스
+- `NppInlineMarkdown-<버전>-x64.zip`, `-x86.zip`, `-arm64.zip`: DLL과 `LICENSE`, `THIRD_PARTY_NOTICES.md`, MathJax의 라이선스
 - `NppInlineMarkdown-<버전>-source.zip`: GPL이 요구하는 같은 버전의 소스 코드
 
 ### 소스 구조
@@ -353,7 +356,10 @@ cmake --build build-x86 --config Release --target release
 ```powershell
 pwsh test/run_tests.ps1 -NppExe "C:/Program Files/Notepad++/notepad++.exe"
 pwsh test/run_tests.ps1 -Arch x86 -NppExe "<32비트 Notepad++ 폴더>/notepad++.exe"
+pwsh test/run_tests.ps1 -Arch arm64 -NppExe "<ARM64 Notepad++ 폴더>/notepad++.exe"
 ```
+
+ARM64가 아닌 PC에서 `-Arch arm64`는 빌드만 합니다.
 
 | 파일 | 확인하는 것 |
 |---|---|

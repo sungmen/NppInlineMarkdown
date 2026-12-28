@@ -1,5 +1,6 @@
 build/
 build-x86/
+build-arm64/
 .vs/
 .clangd
 dist/*.dll

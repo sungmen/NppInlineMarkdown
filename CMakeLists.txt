@@ -11,7 +11,7 @@ if(MSVC)
   add_compile_options(/utf-8 /W4)
 endif()
 
-# x64 or x86, chosen with cmake -A x64 or -A Win32. The plugin must match its Notepad++.
+# x64, x86 or arm64, chosen with cmake -A x64, -A Win32 or -A ARM64. The plugin must match its Notepad++.
 string(TOLOWER "${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}" ARCH)
 
 configure_file(src/version.rc.in version.rc @ONLY)

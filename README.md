@@ -76,7 +76,7 @@ Rendering follows the standards: [CommonMark](https://spec.commonmark.org/) and
 
 **4. Distribution**
 
-- [ ] 32-bit (x86) and ARM64 builds
+- [-] 32-bit (x86) and ARM64 builds; the ARM64 one has not been tested yet
 - [ ] Automated builds and tests (CI), and release files
 - [ ] Listing in Notepad++'s Plugins Admin
 
@@ -190,7 +190,7 @@ Headings stay folded when you save or switch tabs, but not after Notepad++ is re
 ## Install
 
 1. Close Notepad++.
-2. Take the zip that matches your Notepad++: `x64` for 64-bit or `x86` for 32-bit. **? > About Notepad++** shows which one you have.
+2. Take the zip that matches your Notepad++: `x64` for 64-bit, `x86` for 32-bit or `arm64` for ARM 64-bit. **? > About Notepad++** shows which one you have.
 3. Copy `NppInlineMarkdown.dll` from it to `<Notepad++>\plugins\NppInlineMarkdown\NppInlineMarkdown.dll`.
 4. Start Notepad++ and open a Markdown file.
 
@@ -203,7 +203,7 @@ Toggle these options in the **Plugins > NppInlineMarkdown** menu:
 
 **Custom...** in the same menu opens a window for choosing symbols and colors.
 
-Tested with 64-bit Notepad++ 8.9.8.1 and 32-bit Notepad++ 8.9.9.1.
+Tested with 64-bit Notepad++ 8.9.8.1 and 32-bit Notepad++ 8.9.9.1. The ARM64 build has not been tested yet.
 
 ## Customize
 
@@ -263,11 +263,13 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-For 32-bit Notepad++, use a second folder:
+For 32-bit and ARM64 Notepad++, use a folder of their own. ARM64 needs the "MSVC Build Tools for ARM64/ARM64EC" of Visual Studio:
 
 ```powershell
 cmake -S . -B build-x86 -A Win32
 cmake --build build-x86 --config Release
+cmake -S . -B build-arm64 -A ARM64
+cmake --build build-arm64 --config Release
 ```
 
 To make the files of a release, commit all changes and run this for each folder:
@@ -275,11 +277,12 @@ To make the files of a release, commit all changes and run this for each folder:
 ```powershell
 cmake --build build --config Release --target release
 cmake --build build-x86 --config Release --target release
+cmake --build build-arm64 --config Release --target release
 ```
 
-This puts three files in `dist`, which must be offered together:
+This puts four files in `dist`, which must be offered together:
 
-- `NppInlineMarkdown-<version>-x64.zip` and `-x86.zip`: the DLL with `LICENSE`, `THIRD_PARTY_NOTICES.md` and the license of MathJax
+- `NppInlineMarkdown-<version>-x64.zip`, `-x86.zip` and `-arm64.zip`: the DLL with `LICENSE`, `THIRD_PARTY_NOTICES.md` and the license of MathJax
 - `NppInlineMarkdown-<version>-source.zip`: the source code of the same version, as the GPL requires
 
 ### Source layout
@@ -360,7 +363,10 @@ rule, in both the English and the Korean version, and its test.
 ```powershell
 pwsh test/run_tests.ps1 -NppExe "C:/Program Files/Notepad++/notepad++.exe"
 pwsh test/run_tests.ps1 -Arch x86 -NppExe "<folder of a 32-bit Notepad++>/notepad++.exe"
+pwsh test/run_tests.ps1 -Arch arm64 -NppExe "<folder of an ARM64 Notepad++>/notepad++.exe"
 ```
+
+On a PC that is not ARM64, `-Arch arm64` only builds.
 
 | File | What it checks |
 |---|---|
