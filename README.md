@@ -383,12 +383,6 @@ On a PC that is not ARM64, `-Arch arm64` only builds.
 GoogleTest is downloaded the first time the build is configured and is not part of the plugin DLL. Use
 `-DBUILD_TESTING=OFF` to leave the tests out.
 
-## Acknowledgements
-
-Inspired by [render-markdown.nvim](https://github.com/MeanderingProgrammer/render-markdown.nvim)
-(MIT, Copyright (c) 2024 Vlad). This is an independent project and is not affiliated with or
-endorsed by its author or the Notepad++ project.
-
 ## License
 
 Copyright (C) 2026 sungmen (spe0678@gmail.com)

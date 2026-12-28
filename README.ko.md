@@ -375,12 +375,6 @@ ARM64가 아닌 PC에서 `-Arch arm64`는 빌드만 합니다.
 
 GoogleTest는 처음 구성할 때 내려받으며 플러그인 DLL에는 들어가지 않습니다. `-DBUILD_TESTING=OFF`로 테스트를 뺄 수 있습니다.
 
-## 감사의 말
-
-[render-markdown.nvim](https://github.com/MeanderingProgrammer/render-markdown.nvim)
-(MIT, Copyright (c) 2024 Vlad)에서 영감을 받았습니다. 독립된 프로젝트이며 원작자나 Notepad++ 프로젝트와
-관계가 없고 그들의 보증을 받지 않았습니다.
-
 ## 라이선스
 
 Copyright (C) 2026 sungmen (spe0678@gmail.com)
