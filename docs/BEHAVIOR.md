@@ -132,6 +132,7 @@ Formulas are drawn by [MathJax](https://www.mathjax.org/), which GitHub uses too
 | M-05 | If the formula is not valid or has an unknown command and the caret is not in it, the source is shown without empty rows. If one of several formulas in a paragraph is not valid, the source of all of them is shown. | Real |
 | M-06 | A formula cannot load anything or contain links or HTML (`\href`, `\style`). A command defined in a formula exists only in that formula. | Real |
 | M-07 | A formula between `$$` is drawn from its text as written. GitHub first handles the text as Markdown, so there `\\` within a line, `\{` or `\,` loses a backslash and `*` can be changed. In a list without blank lines, GitHub shows a formula of several lines, or one with `*` marks, as text. A `math` code block is the same in both. | Unit |
+| M-08 | The lines and the frame of a table in a formula (`array` with `\|`, `:`, `\hline` or `\hdashline`) are drawn, solid or dashed, and do not cover what is in it. | Real |
 
 ## Images (I)
 

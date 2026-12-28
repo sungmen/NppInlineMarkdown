@@ -231,3 +231,35 @@ TEST_F(RealMath, M06_NothingIsLoaded) {
     ASSERT_TRUE(Shows(kOrange));
     EXPECT_EQ(Area(kGreen).right, 0);
 }
+
+TEST_F(RealMath, M08_LinesOfATable) {
+    const std::string box = Box("{4em}{4em}"), row = box + " & " + box + " \\\\ ";
+    e(SCI_SETZOOM, 10);
+    for (const bool dashed : {false, true}) {
+        Show("a\n\n$$\\color[RGB]{250,120,10}{\\begin{array}{|c" + std::string(dashed ? ":" : "|") + "c|} \\hline " + row +
+             (dashed ? "\\hdashline " : "\\hline ") + row + "\\hline \\end{array}}$$\n\nb\n");
+        ASSERT_TRUE(Shows(kOrange)) << dashed;
+        ASSERT_TRUE(Shows(kGreen)) << "covered by the frame " << dashed;
+        const RECT frame = Area(kOrange), inside = Area(kGreen);
+        EXPECT_TRUE(frame.left < inside.left && frame.top < inside.top && frame.right > inside.right && frame.bottom > inside.bottom) << dashed;
+
+        // The line in the middle, between the cells: its longest part without a gap
+        const Image image = e.Picture();
+        const auto longest = [&](bool down) {
+            const LONG middle = down ? (inside.left + inside.right) / 2 : (inside.top + inside.bottom) / 2;
+            const LONG from = down ? inside.top : inside.left, to = down ? inside.bottom : inside.right;
+            LONG best = 0;
+            for (LONG across = middle - 6; across <= middle + 6; ++across)
+                for (LONG along = from, run = 0; along < to; ++along) {
+                    run = GetBValue(down ? image.At(across, along) : image.At(along, across)) < 180 ? run + 1 : 0;  // the edges of a line are paler
+                    best = std::max(best, run);
+                }
+            return static_cast<double>(best) / (to - from);
+        };
+        for (const bool down : {false, true}) {
+            if (dashed) EXPECT_TRUE(longest(down) > 0 && longest(down) < 0.2) << down << ": " << longest(down);
+            else EXPECT_GT(longest(down), 0.95) << down;
+        }
+    }
+    e(SCI_SETZOOM, 0);
+}

@@ -10,6 +10,7 @@
   #work { position: absolute; left: 0; top: 0; width: 1000px }
   #work svg { display: block; max-width: none !important }
   #work img { max-width: 100% }
+  #work mjx-container { margin: 0 !important }
 </style>
 <div id="work"></div>
 <script src="mermaid.js"></script>
@@ -63,8 +64,9 @@
     work.style.fontSize = em * ex / (work.firstChild.getBoundingClientRect().height / 100) + 'px';
     // A new one for each formula, so that nothing defined in one is there in another
     const input = new TeX({ packages, formatError(jax, error) { throw error; } }), output = new SVG({ fontCache: 'none' });
-    work.replaceChildren(mathjax.document(document, { InputJax: input, OutputJax: output })
-      .convert(source, { display: true, em, ex, containerWidth: room - 2 * padding }));
+    const page = mathjax.document(document, { InputJax: input, OutputJax: output });
+    const formula = page.convert(source, { display: true, em, ex, containerWidth: room - 2 * padding });
+    work.replaceChildren(output.styleSheet(page), formula);  // the lines and frames of tables need the styles
     const picture = work.querySelector('svg'), size = picture.getBoundingClientRect();
     if (!size.width || !size.height) return 'failed';
     picture.style.overflow = 'visible';  // as MathJax does, since some signs go slightly over their box

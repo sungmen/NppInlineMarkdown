@@ -26,6 +26,12 @@ $$
 
 $$\ce{2H2 + O2 -> 2H2O} \qquad {\color{red}\cancel{x}} \qquad \mathbb{R}, \mathcal{L}, \hat{y}, \vec{v}$$
 
+A table with solid and dashed lines:
+
+$$
+\begin{array}{|c|c:c|} \hline n & x & y \\ \hline 1 & 2 & 3 \\ \hdashline 4 & 5 & 6 \\ \hline \end{array}
+$$
+
 ## In a list
 
 - $$a^2 + b^2 = c^2$$
