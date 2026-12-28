@@ -67,7 +67,7 @@ public:
 
     // Presses a key once.
     void Key(WPARAM key) const;
-    void MouseDown(int x, int y) const { Send(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y)); }
+    void MouseDown(int x, int y, WPARAM keys = 0) const { Send(WM_LBUTTONDOWN, MK_LBUTTON | keys, MAKELPARAM(x, y)); }
     void MouseUp(int x, int y) const { Send(WM_LBUTTONUP, 0, MAKELPARAM(x, y)); }
     void Click(int x, int y) const { MouseDown(x, y); MouseUp(x, y); }
     // Clicks the same place repeatedly, through the message queue so that every click has its own time.

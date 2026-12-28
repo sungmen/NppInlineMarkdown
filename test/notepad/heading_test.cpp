@@ -170,7 +170,7 @@ TEST_F(RealHeading, H16_CaretAndSelectionInTheEnlargedText) {
     })) << area(back).left - e.TextLeft() << "-" << area(back).right - e.TextLeft();
     EXPECT_EQ(e.ExtraRows(Heading1), 1);
     // Shift with a click extends it. The key state is not sent, so only the message has it.
-    SendMessageW(e.Handle(), WM_LBUTTONDOWN, MK_LBUTTON | MK_SHIFT, MAKELPARAM(e.TextLeft() + static_cast<int>(width * 1.8 * 4.2), e.LineTop(Heading1) + e.LineHeight()));
+    e.MouseDown(e.TextLeft() + static_cast<int>(width * 1.8 * 4.2), e.LineTop(Heading1) + e.LineHeight(), MK_SHIFT);
     e.MouseUp(e.TextLeft() + static_cast<int>(width * 1.8 * 4.2), e.LineTop(Heading1) + e.LineHeight());
     EXPECT_EQ(e.Selected(), "He");
     // Typed text
