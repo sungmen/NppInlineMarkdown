@@ -375,7 +375,7 @@ GoogleTest는 처음 구성할 때 내려받으며 플러그인 DLL에는 들어
 
 ## 라이선스
 
-Copyright (C) 2026 NppInlineMarkdown contributors
+Copyright (C) 2026 sungmen (spe0678@gmail.com)
 
 GPL-3.0-or-later. [LICENSE](LICENSE)를 참고하세요.
 

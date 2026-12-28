@@ -383,7 +383,7 @@ endorsed by its author or the Notepad++ project.
 
 ## License
 
-Copyright (C) 2026 NppInlineMarkdown contributors
+Copyright (C) 2026 sungmen (spe0678@gmail.com)
 
 GPL-3.0-or-later. See [LICENSE](LICENSE).
 

@@ -14,7 +14,7 @@ BEGIN
             VALUE "FileDescription", "Inline Markdown rendering for Notepad++"
             VALUE "FileVersion", "@PROJECT_VERSION@"
             VALUE "InternalName", "NppInlineMarkdown"
-            VALUE "LegalCopyright", "Copyright (C) 2026 NppInlineMarkdown contributors. GPL-3.0-or-later"
+            VALUE "LegalCopyright", "Copyright (C) 2026 sungmen (spe0678@gmail.com). GPL-3.0-or-later"
             VALUE "OriginalFilename", "NppInlineMarkdown.dll"
             VALUE "ProductName", "NppInlineMarkdown"
             VALUE "ProductVersion", "@PROJECT_VERSION@"
