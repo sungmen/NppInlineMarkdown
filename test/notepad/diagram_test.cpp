@@ -18,6 +18,17 @@ using namespace real;
 
 namespace {
 
+// When a process started, or 0 if that cannot be read. Windows uses process ids again, so a process
+// can name as its parent an id that now belongs to a newer one.
+ULONGLONG Started(DWORD id) {
+    FILETIME start{}, end{}, kernel{}, user{};
+    if (const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id)) {
+        GetProcessTimes(process, &start, &end, &kernel, &user);
+        CloseHandle(process);
+    }
+    return ULARGE_INTEGER{{start.dwLowDateTime, start.dwHighDateTime}}.QuadPart;
+}
+
 // Finds the processes that a process has started, and those that they have started.
 std::vector<DWORD> Descendants(DWORD parent) {
     std::vector<DWORD> found = {parent};
@@ -25,7 +36,8 @@ std::vector<DWORD> Descendants(DWORD parent) {
     for (size_t i = 0; i < found.size(); ++i) {
         PROCESSENTRY32W entry{sizeof entry};
         for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry))
-            if (entry.th32ParentProcessID == found[i] && entry.th32ProcessID != found[i]) found.push_back(entry.th32ProcessID);
+            if (entry.th32ParentProcessID == found[i] && entry.th32ProcessID != found[i] && Started(entry.th32ProcessID) >= Started(found[i]))
+                found.push_back(entry.th32ProcessID);
     }
     CloseHandle(snapshot);
     found.erase(found.begin());
