@@ -171,26 +171,36 @@ void Editor::Send(UINT msg, WPARAM w, LPARAM l, bool post) const {
     AttachThreadInput(self, editor, FALSE);
 }
 
-void Editor::Point(int x, int y) const {
+bool Editor::RealMouse(int x, int y, DWORD flags) const {
     POINT at{x, y};
-    if (!g_private && ClientToScreen(hwnd_, &at)) SetCursorPos(at.x, at.y);
+    if (g_private || !ClientToScreen(hwnd_, &at)) return false;
+    SetCursorPos(at.x, at.y);
+    if (flags) {
+        INPUT input{.type = INPUT_MOUSE};
+        input.mi.dwFlags = flags;
+        SendInput(1, &input, sizeof input);
+    }
+    Sleep(30);  // time to process it
+    return true;
 }
 
 void Editor::MouseDown(int x, int y, WPARAM keys) const {
-    Point(x, y);
+    if (!keys && RealMouse(x, y, MOUSEEVENTF_LEFTDOWN)) return;
     Send(WM_LBUTTONDOWN, MK_LBUTTON | keys, MAKELPARAM(x, y));
 }
 
+void Editor::MouseUp(int x, int y) const {
+    if (!RealMouse(x, y, MOUSEEVENTF_LEFTUP)) Send(WM_LBUTTONUP, 0, MAKELPARAM(x, y));
+}
+
 void Editor::Clicks(int x, int y, int count, int dragTo) const {
-    Point(x, y);
     for (int i = 0; i < count; ++i) {
-        Send(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y), true);
+        if (!RealMouse(x, y, MOUSEEVENTF_LEFTDOWN)) Send(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y), true);
         if (dragTo && i == count - 1) {
-            Point(dragTo, y);
-            Send(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(dragTo, y), true);
+            if (!RealMouse(dragTo, y)) Send(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(dragTo, y), true);
             x = dragTo;
         }
-        Send(WM_LBUTTONUP, 0, MAKELPARAM(x, y), true);
+        if (!RealMouse(x, y, MOUSEEVENTF_LEFTUP)) Send(WM_LBUTTONUP, 0, MAKELPARAM(x, y), true);
         Sleep(60);  // enough time for lines to move, but shorter than the double-click time
     }
 }
@@ -253,6 +263,7 @@ Notepad::Notepad(const Options& setup) {
     };
     Eventually([&] { EnumWindows(find, reinterpret_cast<LPARAM>(this)); return main_ != nullptr; }, 20000);
     if (!main_) return;
+    if (!g_private) SetWindowPos(main_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);  // nothing else may get the mouse
     // Wait until the files are open and the plugin is ready.
     Eventually([&] { return !Editors().empty() && Editors()[0](SCI_GETLENGTH) == static_cast<sptr_t>(setup.text.size()); }, 10000);
     if (setup.plugin) Eventually([&] { return IsChecked(L"Render Markdown inline"); }, 5000);

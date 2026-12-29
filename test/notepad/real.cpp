@@ -147,7 +147,7 @@ RECT RealPicture::Area(COLORREF color) const {
 }
 
 bool RealPicture::Shows(COLORREF color) const {
-    return Eventually([&] { const RECT area = Area(color); return area.right > area.left; });
+    return Eventually([&] { const RECT area = Area(color); return area.right > area.left; }, 20000);  // the browser may have to start first
 }
 
 Listener::Listener() {
