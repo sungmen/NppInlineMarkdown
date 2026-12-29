@@ -144,6 +144,13 @@ TEST(Text, T17_NumbersOfFootnotes) {
     EXPECT_EQ(RenderAll({"a[^n]", "", "    [^n]: x"}), "a[^n]\n\n    [^n]: x\n") << "code";
     EXPECT_EQ(RenderAll({"[^n]: x"}), "[^n]: x\n") << "no reference";
     EXPECT_EQ(RenderAll({"a [^b c]", "", "[^b c]: u"}), "a ^b c@\n\n[^b c]: u\n") << "with a space it is a link";
+    // Only the first text of a footnote counts.
+    EXPECT_EQ(RenderAll({"a[^x] b[^y]", "", "[^y]: 1", "", "[^X]: 2", "", "[^x]: 3[^y]", "", "> [^y]: 4"}),
+              "a[1] b[2]\n\n[2]: 1\n\n[1]: 2\n\n[^x]: 3[2]\n\n@ [^y]: 4\n");
+    EXPECT_EQ(RenderAll({"a[^x]", "", "[^x]: [^x]: 1"}), "a[1]\n\n[1]: [^x]: 1\n") << "in the same line";
+    const std::vector<std::string> twice{"[^x]: a[^x]", "[^x]: b"};
+    const auto dim = StyleAll(twice, 0, 0, false, references::FindReferences(twice[0] + "\n" + twice[1]));
+    EXPECT_EQ(dim[1].styles.substr(0, 5), std::string(5, static_cast<char>(Dim)));
     // Numbers of two and three digits, also with equal digits
     std::vector<std::string> lines{""}, texts;
     std::string shown;
@@ -161,7 +168,7 @@ TEST(Text, T17_NumbersOfFootnotes) {
     EXPECT_NE(all.find("\n[111]: x\n[^z]: x\n"), std::string::npos);
     // Shown as source, nothing is replaced.
     const std::string document = "a[^x]\n\n[^x]: b\n";
-    const auto raw = StyleAll({"a[^x]", "", "[^x]: b"}, 0, 1, true, references::FindReferences(document));
+    const auto raw = StyleAll({"a[^x]", "", "[^x]: b"}, 0, 0, true, references::FindReferences(document));
     EXPECT_EQ(Visible("a[^x]", raw[0].styles, true), "a[^x]");
     EXPECT_EQ(Visible("[^x]: b", raw[2].styles, true), "[^x]: b");
 }
@@ -183,6 +190,8 @@ TEST(Text, T18_WhereFootnotesLead) {
     EXPECT_EQ(LinkIn({"| a[^n] |", "|---|", "", "[@^n]: x"}, '@'), "0:3");
     EXPECT_EQ(LinkIn({"[a[@^n]](u)", "", "[^n]: x"}, '@'), "2:0") << "in a link";
     EXPECT_EQ(LinkIn({"[@^n]: x"}, '@'), "") << "no reference";
+    EXPECT_EQ(LinkIn({"a[^n]", "", "[^n]: x", "", "[@^n]: y"}, '@'), "") << "not the first text";
+    EXPECT_EQ(LinkIn({"a[@^n]", "", "[^n]: x", "", "[^n]: y"}, '@'), "2:0");
     EXPECT_EQ(LinkIn({"a [@^n]"}, '@'), "") << "no definition";
 }
 

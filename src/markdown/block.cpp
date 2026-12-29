@@ -257,13 +257,16 @@ private:
     void StartFootnote(Pos mark) {
         const auto label = s_.substr(b_ + 2, mark - 4);
         const auto note = references_.footnotes.find(link::NormalizeLabel(label));
+        const bool known = note != references_.footnotes.end();
+        // Like GitHub, only the first definition of a label counts.
+        const bool repeated = known && (note->second.line != number_ || note->second.column != static_cast<int>(b_));
         const bool raw = line_.Shows(b_, b_ + mark);
         line_.Fill(b_, b_ + mark, Dim);
-        if (note != references_.footnotes.end() && note->second.number) {
+        if (known && !repeated && note->second.number) {
             line_.Fill(b_ + (raw ? 2 : 0), b_ + mark - (raw ? 2 : 1), Link);
             if (!raw) line_.ShowNumber(b_ + 1, b_ + mark - 2, note->second.number);
         }
-        if (links_) links_->push_back({b_, b_ + mark, std::string(label), link::LinkSpan::FootnoteDefinition});
+        if (links_ && !repeated) links_->push_back({b_, b_ + mark, std::string(label), link::LinkSpan::FootnoteDefinition});
         if (quotes_) columnInQuote_ = 4;
         else list_ += 4;
         item_ = true;

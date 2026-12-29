@@ -67,7 +67,7 @@ int StateAfter(const std::string& line, int prev, int number) {
 }
 
 std::string RenderAll(const std::vector<std::string>& lines) {
-    std::string document, out;
+    std::string document = "\n", out;  // the first line has the number 1
     for (const std::string& line : lines) document += line + "\n";
     const auto styled = StyleAll(lines, 0, 1, false, references::FindReferences(document));
     for (size_t i = 0; i < lines.size(); ++i) out += Visible(lines[i], styled[i].styles) + "\n";
