@@ -103,6 +103,7 @@ pwsh test/run_tests.ps1 -Arch arm64 -NppExe "<folder of an ARM64 Notepad++>/note
 On a PC that is not ARM64, `-Arch arm64` only builds.
 
 [GitHub Actions](../.github/workflows/build.yml) runs the same tests for x64, x86 and ARM64 on every pull request and every change of `main`.
+When they pass, the page of the run offers the release files for 7 days.
 
 | File | What it checks |
 |---|---|
