@@ -184,12 +184,12 @@ void OnLinkClicked(HWND editor, Sci_Position pos) {
 // Restyles the lines whose marks appear or disappear with the new selection.
 void OnSelectionChanged(view::View& v) {
     const view::View old = v;
-    // Where a code block ends is known only after styling. The lines on screen are about to be styled anyway.
+    // Where a code block or the text of a heading ends is known only after styling. The lines on screen are about to be styled anyway.
     const auto bottom = v(SCI_DOCLINEFROMVISIBLE, static_cast<uptr_t>(v(SCI_GETFIRSTVISIBLELINE) + v(SCI_LINESONSCREEN)));
     if (const auto end = v(SCI_GETLINEENDPOSITION, static_cast<uptr_t>(bottom)); v(SCI_GETENDSTYLED) < end) v(SCI_COLOURISE, static_cast<uptr_t>(v(SCI_GETENDSTYLED)), end);
     view::ReadSelection(v);
     if (v.caretLine == old.caretLine && v.from == old.from && v.to == old.to && v.selFirst == old.selFirst && v.selLast == old.selLast &&
-        v.codeFirst == old.codeFirst && v.codeLast == old.codeLast)
+        v.codeFirst == old.codeFirst && v.codeLast == old.codeLast && v.underline == old.underline)
         return;
     // Restyle only those styled lines whose display changed, and put the end of styling back where it was.
     const auto styled = v(SCI_GETENDSTYLED);
@@ -210,7 +210,7 @@ void OnSelectionChanged(view::View& v) {
     restyle(v.selFirst, v.selLast);
     restyle(old.caretLine, std::min<Sci_Position>(old.caretLine, lastLine));
     restyle(v.caretLine, v.caretLine);
-    for (const auto line : {old.codeFirst, old.codeLast, v.codeFirst, v.codeLast}) restyle(line, std::min<Sci_Position>(line, lastLine));
+    for (const auto line : {old.codeFirst, old.codeLast, old.underline, v.codeFirst, v.codeLast, v.underline}) restyle(line, std::min<Sci_Position>(line, lastLine));
     if (touched < 0) return;
     // Leave the last line to be restyled from its start, including when everything up to the last line is already styled.
     v(SCI_STARTSTYLING, touched >= styledLine ? v(SCI_POSITIONFROMLINE, styledLine) : styled);

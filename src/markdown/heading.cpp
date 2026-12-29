@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "markdown/heading.h"
 
+#include <utility>
+
 #include "common/ascii.h"
+#include "markdown/block.h"
 #include "markdown/entity.h"
 #include "markdown/html.h"
 #include "markdown/paragraph.h"
@@ -75,6 +78,22 @@ int SetextLevel(std::string_view s) {
     for (Pos p = b; p < e; ++p)
         if (s[p] != s[b]) return 0;
     return s[b] == '=' ? 1 : 2;
+}
+
+int UnderlineBelow(const Source& source, int line) {
+    int state = source.state(line);
+    if (!(state & Paragraph)) return -1;
+    for (++line; line < source.count; ++line) {
+        const int above = std::exchange(state, source.state(line));
+        if ((state & Paragraph) && LineInParagraph(state) == LineInParagraph(above) + 1) continue;
+        // Below a paragraph with only reference definitions, the line is text.
+        if (state & Paragraph) return -1;
+        std::string styles;
+        block::Body body;
+        block::StyleBlock(source.line(line), line, above, false, styles, {}, {}, body);
+        return body.underline ? line : -1;
+    }
+    return -1;
 }
 
 }  // namespace markdown::heading

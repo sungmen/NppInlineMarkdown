@@ -66,6 +66,38 @@ TEST_F(RealTextEdit, B12_BothMarksWithTheCaretInTheBlock) {
     EXPECT_TRUE(Eventually([&] { return !e.IsSource(2) && !e.IsSource(5); }));
 }
 
+TEST_F(RealTextEdit, H17_UnderlineWithTheCaretInTheHeading) {
+    Show("a\n\nb\n===\n\nc\nd\n---\ne\n\n---\nf");
+    const auto shown = [&](bool first, bool second) { return Eventually([&] { return e.IsSource(3) == first && e.IsSource(7) == second && !e.IsSource(10); }); };
+    e.GoTo(0);
+    ASSERT_TRUE(shown(false, false));
+    ASSERT_TRUE(Eventually([&] { return e.ExtraRows(2) == 1; }));
+    const int top = e.LineTop(11);
+    for (const sptr_t line : {1, 2, 3, 4, 5, 6, 7, 8}) {
+        e.Key(VK_DOWN);
+        ASSERT_TRUE(Eventually([&] { return e.CaretLine() == line; })) << line;
+        EXPECT_TRUE(shown(line == 2 || line == 3, line >= 5 && line <= 7)) << line;
+        EXPECT_EQ(e.LineTop(11), top) << line;
+    }
+    for (const sptr_t line : {5, 2, 6, 0}) {
+        e.GoTo(line);
+        EXPECT_TRUE(shown(line == 2, line == 5 || line == 6)) << "to " << line;
+    }
+    // The option turns it off for the caret, but not for selected text.
+    e.GoTo(2);
+    npp_->Check(kReveal, false);
+    EXPECT_TRUE(shown(false, false));
+    e(SCI_SETSEL, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, 2)), e(SCI_POSITIONFROMLINE, 2) + 1);
+    EXPECT_TRUE(shown(true, false));
+    npp_->Check(kReveal, true);
+    // It follows a line typed into the heading.
+    e.GoTo(5);
+    e.Insert(e(SCI_POSITIONFROMLINE, 6), "x\n");
+    EXPECT_TRUE(Eventually([&] { return e.IsSource(8); }));
+    e.GoTo(0);
+    EXPECT_TRUE(Eventually([&] { return !e.IsSource(8); }));
+}
+
 TEST_F(RealTextEdit, B07_Checkboxes) {
     Show("- [ ] a\n- [x] b\n> 1. [x] c\n\nd");
     // Number of pixels in the color of the checkbox on this line

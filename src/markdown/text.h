@@ -31,8 +31,8 @@ public:
     bool Shows(Pos b, Pos e) const { return reveal_.all || (reveal_.from != npos && reveal_.to >= b && reveal_.from <= e); }
     // The same for the whole line
     bool ShowsAny() const { return Shows(0, s_.size()); }
-    // The same for the marks of a fenced code block
-    bool ShowsFence() const { return reveal_.fence || ShowsAny(); }
+    // The same for the marks of a fenced code block and the underline of a heading
+    bool ShowsBlock() const { return reveal_.block || ShowsAny(); }
     // Styles a mark with style, or with rawStyle if the element that it belongs to shows its marks.
     void Mark(Pos b, Pos e, int style, bool shown, int rawStyle = Dim) { Fill(b, e, shown ? rawStyle : style); }
 

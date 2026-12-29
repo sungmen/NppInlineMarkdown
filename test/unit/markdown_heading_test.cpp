@@ -9,6 +9,7 @@
 #include "markdown_tools.h"
 #include "markdown/heading.h"
 #include "markdown/markdown.h"
+#include "markdown/paragraph.h"
 
 using namespace markdown;
 using namespace markdown_tools;
@@ -67,6 +68,37 @@ TEST(Heading, H14_EveryLineOfTheParagraph) {
     EXPECT_EQ(RenderAll({"> a", "> ==="}), "@ a\n@ \n");
     EXPECT_EQ(RenderAll({"> a", "==="}), "@ a\n===\n") << "text of the quote";
     EXPECT_EQ(HeadingLevel(StyleAll({"> a", "> ==="})[0].state), 0) << "not enlarged";
+}
+
+TEST(Heading, H17_UnderlineOfTheHeading) {
+    const auto underlines = [](const std::vector<std::string>& lines) {
+        std::vector<int> states;
+        for (const auto& line : StyleAll(lines)) states.push_back(line.state);
+        const Source source{static_cast<int>(lines.size()), [&](int l) { return lines[static_cast<size_t>(l)]; }, [&](int l) { return states[static_cast<size_t>(l)]; }};
+        std::string out;
+        for (int l = 0; l < source.count; ++l) {
+            const int line = heading::UnderlineBelow(source, l);
+            out += line < 0 ? "-" : std::to_string(line);
+        }
+        return out;
+    };
+    EXPECT_EQ(underlines({"a", "===", "b", "c", "---", "d"}), "1-44--");
+    EXPECT_EQ(underlines({"> a", "> ===", "", "> b", "==="}), "1----") << "only in the same quote";
+    EXPECT_EQ(underlines({"# a", "---", "b", "", "---", "- c", "---"}), "-------") << "horizontal rules";
+    EXPECT_EQ(underlines({"[a]: b", "===", "c"}), "---") << "only a reference definition";
+    EXPECT_EQ(underlines({"a", "b"}), "--");
+}
+
+TEST(Heading, H17_UnderlineIsShown) {
+    Reveal inside;
+    inside.block = true;
+    for (const std::string underline : {"===", " ---"}) {
+        const auto above = StyleAll({"a"});
+        std::string styles;
+        const Source source{2, [&](int l) { return l ? underline : "a"; }, [&](int) { return above[0].state; }};
+        paragraph::StyleLines(source, 1, 1, [&](int l) { return l == 1 ? inside : Reveal(); }, {}, [&](int l, const std::string& s, int) { if (l == 1) styles = s; });
+        EXPECT_EQ(styles.substr(underline.size() - 3), std::string(3, static_cast<char>(Dim))) << underline;
+    }
 }
 
 TEST(Text, T16_TextOfHeadings) {

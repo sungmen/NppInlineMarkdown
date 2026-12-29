@@ -6,6 +6,7 @@
 #include <tuple>
 
 #include "markdown/fence.h"
+#include "markdown/heading.h"
 #include "view/text.h"
 
 namespace view {
@@ -19,9 +20,13 @@ void ReadSelection(View& v) {
     v.several = v(SCI_GETSELECTIONS) > 1;
     v.selFirst = 0;
     v.selLast = -1;
-    v.codeFirst = v.codeLast = -1;
+    v.codeFirst = v.codeLast = v.underline = -1;
     const bool empty = v(SCI_GETSELECTIONEMPTY) != 0;
-    if (g_options.revealCaret || !empty) std::tie(v.codeFirst, v.codeLast) = markdown::fence::CodeBlockLines(text::SourceOf(v), static_cast<int>(v.caretLine));
+    if (g_options.revealCaret || !empty) {
+        const markdown::Source source = text::SourceOf(v);
+        std::tie(v.codeFirst, v.codeLast) = markdown::fence::CodeBlockLines(source, static_cast<int>(v.caretLine));
+        v.underline = markdown::heading::UnderlineBelow(source, static_cast<int>(v.caretLine));
+    }
     if (empty) return;
     Sci_Position begin = v(SCI_GETSELECTIONNSTART, 0), end = v(SCI_GETSELECTIONNEND, 0);
     for (sptr_t i = 1, n = v(SCI_GETSELECTIONS); i < n; ++i) {
@@ -46,7 +51,7 @@ markdown::Reveal RevealOf(const View& v, Sci_Position line) {
     if (selected && v.selFirst != v.selLast) return true;
     markdown::Reveal reveal;
     if (selected || (g_options.revealCaret && line == v.caretLine)) reveal = {v.from, v.to};
-    reveal.fence = line == v.codeFirst || line == v.codeLast;
+    reveal.block = line == v.codeFirst || line == v.codeLast || line == v.underline;
     return reveal;
 }
 

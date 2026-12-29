@@ -121,7 +121,7 @@ TEST(Block, B12_LinesOfACodeBlock) {
 
 TEST(Block, B12_BothMarksAreShown) {
     Reveal inside;
-    inside.fence = true;
+    inside.block = true;
     const auto look = [&](std::string_view line, int above) {
         std::string styles, out;
         const Source source{2, [&](int l) { return std::string(l ? line : ""); }, [&](int) { return above; }};
