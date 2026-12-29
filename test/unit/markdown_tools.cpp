@@ -3,6 +3,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
 #include "markdown/entity.h"
 #include "markdown/paragraph.h"
 #include "markdown/references.h"
@@ -39,7 +41,11 @@ std::string Visible(const std::string& line, const std::string& styles, bool raw
         const int s = static_cast<unsigned char>(styles[i]);
         const bool icon = s == LinkIcon || s == ImageIcon || (s >= Bullet1 && s <= Bullet4) ||
             (s >= Unchecked && s <= TableRight) || (s >= HeadingIcon1 && s < HeadingSpace1) || (s >= CalloutIcon1 && s < StyleEnd);
-        if (const entity::Entity* entity = entity::EntityOf(s)) out += entity->glyph;
+        if (const entity::Entity* entity = entity::EntityOf(s)) {
+            // Like Scintilla, show only the first character, and only once for bytes of the same style next to each other.
+            const auto next = std::find_if(entity->glyph.begin() + 1, entity->glyph.end(), [](char c) { return (c & 0xC0) != 0x80; });
+            if (s != last) out.append(entity->glyph.begin(), next);
+        }
         else if (raw || !(s == Hidden || s == CodeHidden || (s >= HeadingSpace1 && s < Callout1) || icon)) out += line[i];
         else if (icon && s != last) out += '@';
         last = s;

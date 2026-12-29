@@ -88,14 +88,14 @@ void DefineStyles(View& v) {
 void DefineEntities(View& v) {
     const auto& entities = markdown::entity::Entities();
     for (; v.entities < entities.size(); ++v.entities) {
-        const auto& [base, glyph] = entities[v.entities];
-        const auto from = static_cast<uptr_t>(base), to = static_cast<uptr_t>(markdown::StyleEnd) + v.entities;
+        const markdown::entity::Entity& entity = entities[v.entities];
+        const auto from = static_cast<uptr_t>(entity.base), to = static_cast<uptr_t>(markdown::StyleEnd) + v.entities;
         constexpr std::pair<unsigned, unsigned> looks[] = {
             {SCI_STYLEGETFORE, SCI_STYLESETFORE}, {SCI_STYLEGETBACK, SCI_STYLESETBACK}, {SCI_STYLEGETWEIGHT, SCI_STYLESETWEIGHT},
             {SCI_STYLEGETITALIC, SCI_STYLESETITALIC}, {SCI_STYLEGETUNDERLINE, SCI_STYLESETUNDERLINE}, {SCI_STYLEGETEOLFILLED, SCI_STYLESETEOLFILLED}};
         for (const auto& [get, set] : looks) v(set, to, v(get, from));
         v(SCI_STYLESETVISIBLE, to, FALSE);
-        v(SCI_STYLESETINVISIBLEREPRESENTATION, to, reinterpret_cast<sptr_t>(glyph.c_str()));
+        v(SCI_STYLESETINVISIBLEREPRESENTATION, to, reinterpret_cast<sptr_t>(entity.glyph.c_str()));
     }
 }
 

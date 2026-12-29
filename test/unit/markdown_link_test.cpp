@@ -144,6 +144,21 @@ TEST(Text, T17_NumbersOfFootnotes) {
     EXPECT_EQ(RenderAll({"a[^n]", "", "    [^n]: x"}), "a[^n]\n\n    [^n]: x\n") << "code";
     EXPECT_EQ(RenderAll({"[^n]: x"}), "[^n]: x\n") << "no reference";
     EXPECT_EQ(RenderAll({"a [^b c]", "", "[^b c]: u"}), "a ^b c@\n\n[^b c]: u\n") << "with a space it is a link";
+    // Numbers of two and three digits, also with equal digits
+    std::vector<std::string> lines{""}, texts;
+    std::string shown;
+    for (int i = 1; i <= 112; ++i) {
+        const std::string label = i == 112 ? "z" : "n" + std::to_string(i), number = std::to_string(i);
+        lines[0] += "[^" + label + "]";
+        shown += i == 112 ? "[^z]" : "[" + number + "]";  // the label has no room for this number
+        texts.push_back("[^" + label + "]: x");
+    }
+    lines.push_back("");
+    lines.insert(lines.end(), texts.begin(), texts.end());
+    const std::string all = RenderAll(lines);
+    EXPECT_EQ(all.substr(0, all.find('\n')), shown);
+    EXPECT_NE(all.find("\n[11]: x\n"), std::string::npos);
+    EXPECT_NE(all.find("\n[111]: x\n[^z]: x\n"), std::string::npos);
     // Shown as source, nothing is replaced.
     const std::string document = "a[^x]\n\n[^x]: b\n";
     const auto raw = StyleAll({"a[^x]", "", "[^x]: b"}, 0, 1, true, references::FindReferences(document));

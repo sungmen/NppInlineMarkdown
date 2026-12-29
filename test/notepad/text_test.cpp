@@ -110,9 +110,9 @@ TEST_F(RealTextEdit, B11_BarOfACallout) {
 
 TEST_F(RealTextEdit, T17_NumbersFollowTheDocument) {
     Show("a[^x]\n\n[^x]: b\n\nc");
-    // What is shown for the footnote at the start of the text of line 2
+    // The style that shows the number of the footnote at the start of line 2
     const auto shown = [&]() -> std::string {
-        const auto style = static_cast<uptr_t>(e(SCI_GETSTYLEAT, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, 2))) & 0xFF);
+        const auto style = static_cast<uptr_t>(e(SCI_GETSTYLEAT, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, 2) + 1)) & 0xFF);
         return e(SCI_STYLEGETVISIBLE, style) ? "" : std::to_string(style);
     };
     ASSERT_TRUE(Eventually([&] { return !shown().empty(); })) << "no number";
@@ -125,6 +125,25 @@ TEST_F(RealTextEdit, T17_NumbersFollowTheDocument) {
     e(SCI_GOTOPOS, 0);
     for (const char c : std::string("[^y]")) SendMessageW(e.Handle(), WM_CHAR, static_cast<WPARAM>(c), 1);
     EXPECT_TRUE(Eventually([&] { return !shown().empty() && shown() != first; })) << "the number did not change";
+}
+
+TEST_F(RealTextEdit, T17_WholeNumberIsShown) {
+    // 11 footnotes, each with its text in a line of its own
+    std::string references, texts;
+    for (int i = 1; i <= 11; ++i) {
+        const std::string label = "[^note" + std::to_string(i) + "]";
+        references += label + "\n\n";
+        texts += label + ": x\n";
+    }
+    Show(references + texts + "\nc");
+    const auto x = [&](sptr_t line, sptr_t column) { return e(SCI_POINTXFROMPOSITION, 0, e(SCI_POSITIONFROMLINE, static_cast<uptr_t>(line)) + column); };
+    ASSERT_TRUE(Eventually([&] { return !e.IsSource(0) && !e.IsSource(32); }));
+    const auto width = static_cast<double>(x(22, 11) - x(22, 8)) / 3;  // of a character, from ": x"
+    // The place after the ']' of the first and the last footnote
+    EXPECT_NEAR(static_cast<double>(x(0, 8) - x(0, 0)), 3 * width, 2) << "[1]";
+    EXPECT_NEAR(static_cast<double>(x(22, 8) - x(22, 0)), 3 * width, 2) << "[1] at the text";
+    EXPECT_NEAR(static_cast<double>(x(20, 9) - x(20, 0)), 4 * width, 2) << "[11]";
+    EXPECT_NEAR(static_cast<double>(x(32, 9) - x(32, 0)), 4 * width, 2) << "[11] at the text";
 }
 
 TEST_F(RealTextEdit, T18_DoubleClickingANumber) {
