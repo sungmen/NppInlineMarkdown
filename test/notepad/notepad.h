@@ -67,7 +67,7 @@ public:
 
     // Presses a key once.
     void Key(WPARAM key) const;
-    void MouseDown(int x, int y, WPARAM keys = 0) const { Send(WM_LBUTTONDOWN, MK_LBUTTON | keys, MAKELPARAM(x, y)); }
+    void MouseDown(int x, int y, WPARAM keys = 0) const;
     void MouseUp(int x, int y) const { Send(WM_LBUTTONUP, 0, MAKELPARAM(x, y)); }
     void Click(int x, int y) const { MouseDown(x, y); MouseUp(x, y); }
     // Clicks the same place repeatedly, through the message queue so that every click has its own time.
@@ -77,6 +77,8 @@ public:
     int TextLeft() const { return static_cast<int>((*this)(SCI_POINTXFROMPOSITION, 0, 0)); }
 
 private:
+    // Moves the mouse pointer there on the visible desktop, where Windows also reports its real place while a button is down.
+    void Point(int x, int y) const;
     // Sends input as if Shift, Ctrl and Alt were not pressed,
     // because the state of keys the user is really holding down reaches the separate desktop too.
     // With post, it goes through the message queue.

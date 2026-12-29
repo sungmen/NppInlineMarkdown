@@ -171,10 +171,22 @@ void Editor::Send(UINT msg, WPARAM w, LPARAM l, bool post) const {
     AttachThreadInput(self, editor, FALSE);
 }
 
+void Editor::Point(int x, int y) const {
+    POINT at{x, y};
+    if (!g_private && ClientToScreen(hwnd_, &at)) SetCursorPos(at.x, at.y);
+}
+
+void Editor::MouseDown(int x, int y, WPARAM keys) const {
+    Point(x, y);
+    Send(WM_LBUTTONDOWN, MK_LBUTTON | keys, MAKELPARAM(x, y));
+}
+
 void Editor::Clicks(int x, int y, int count, int dragTo) const {
+    Point(x, y);
     for (int i = 0; i < count; ++i) {
         Send(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y), true);
         if (dragTo && i == count - 1) {
+            Point(dragTo, y);
             Send(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(dragTo, y), true);
             x = dragTo;
         }

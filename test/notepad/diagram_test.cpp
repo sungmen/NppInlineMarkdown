@@ -9,6 +9,7 @@
 #include <tlhelp32.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <vector>
@@ -51,13 +52,14 @@ namespace {
 class RealDiagram : public RealPicture {
 protected:
     // How many violet pixels these lines have. The boxes of a diagram have a border in that color.
+    // On some desktops the text and the caret are in the picture too, and they have similar colors.
     int Violet(sptr_t first, sptr_t last) const {
         const Image image = e.Picture();
         int count = 0;
         for (int y = std::max(0, e.LineTop(first)), end = e.LineTop(last) + e.LineHeight() * (1 + e.ExtraRows(last)); y < end; ++y)
             for (int x = e.TextLeft(); x < image.width; ++x) {
                 const COLORREF c = image.At(x, y);
-                count += c != CLR_INVALID && GetBValue(c) > GetRValue(c) + 30 && GetBValue(c) > GetGValue(c) + 30;
+                count += c != CLR_INVALID && std::abs(GetRValue(c) - 106) < 8 && std::abs(GetGValue(c) - 111) < 8 && std::abs(GetBValue(c) - 220) < 8;
             }
         return count;
     }
@@ -155,12 +157,13 @@ TEST_F(RealDiagram, D06_FitsTheWindow) {
     std::string text = "a\n\n```mermaid\ngraph LR\n";
     for (int i = 0; i < 12; ++i) text += "  N" + std::to_string(i) + "[Number " + std::to_string(i) + "] --> N" + std::to_string(i + 1) + "\n";
     Show(text + "```\n");
-    ASSERT_TRUE(Drawn(2, 16));
     const auto width = [&] {
         RECT rc{};
         GetClientRect(e.Handle(), &rc);
         return static_cast<int>(rc.right);
     };
+    // The border of a diagram made smaller does not have its exact color, so wait for the width.
+    ASSERT_TRUE(Eventually([&] { return Right(2, 16) > width() * 8 / 10; }, 20000));
     for (const int size : {900, 600, 1100}) {
         npp_->Resize(size, 900);
         EXPECT_TRUE(Eventually([&] { const int right = Right(2, 16); return right > width() * 8 / 10 && right < width(); }, 5000))
