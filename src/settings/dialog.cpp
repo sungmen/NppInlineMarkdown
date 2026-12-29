@@ -14,8 +14,21 @@
 #include "settings/dialog_ids.h"
 #include "settings/items.h"
 
+#ifndef NPPM_GETNATIVELANGFILENAME  // since Notepad++ 8.7. Older versions return 0
+#define NPPM_GETNATIVELANGFILENAME (NPPMSG + 116)
+#endif
+
 namespace settings::dialog {
 namespace {
+
+bool g_korean = false;
+
+// Whether Notepad++ itself is shown in Korean
+bool IsKorean(HWND npp) {
+    char file[MAX_PATH] = {};  // name of its language file, or empty for English
+    SendMessageW(npp, NPPM_GETNATIVELANGFILENAME, MAX_PATH, reinterpret_cast<LPARAM>(file));
+    return _stricmp(file, "korean.xml") == 0;
+}
 
 const wchar_t* Tr(const wchar_t* en, const wchar_t* ko) { return Korean() ? ko : en; }
 
@@ -182,9 +195,8 @@ private:
         for (const std::string& color : colors) {
             std::wstring name = common::encoding::ToWide(color);
             if (color == "bg") name = Tr(L"none", L"없음");
-            else if (Korean())
-                for (const auto& [en, ko] : items::ColorNames())
-                    if (color == en) name = ko;
+            for (const items::Color& c : items::Colors())
+                if (color == c.color) name = Tr(c.en, c.ko);
             Send(id, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name.c_str()));
         }
         Send(id, CB_SETCURSEL, static_cast<WPARAM>(found - colors.begin()));
@@ -432,9 +444,10 @@ private:
 
 }  // namespace
 
-bool Korean() { return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_KOREAN; }
+bool Korean() { return g_korean; }
 
 std::string Show(const Host& host) {
+    g_korean = IsKorean(host.npp);
     Dialog dialog(host);
     DialogBoxParamW(host.instance, MAKEINTRESOURCEW(IDD_CUSTOM), host.npp, Dialog::Proc, reinterpret_cast<LPARAM>(&dialog));
     return dialog.editElement;

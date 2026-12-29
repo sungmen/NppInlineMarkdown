@@ -7,6 +7,7 @@
 #include <string>
 
 #include "markdown/markdown.h"
+#include "settings/dialog_ids.h"
 
 using namespace notepad;
 using namespace real;
@@ -28,6 +29,30 @@ TEST(RealSettings, S08_FileIsApplied) {
     EXPECT_EQ(e.ExtraRows(Heading1), 0);
     EXPECT_EQ(e(SCI_STYLEGETFORE, markdown::Heading1), RGB(1, 2, 3));
     if (testing::Test::HasFailure()) SaveFailure(npp);
+}
+
+TEST(RealSettings, S09_WindowFollowsTheLanguageOfNotepad) {
+    for (const char* language : {"", "korean.xml", "french.xml"}) {
+        SCOPED_TRACE(language);
+        const bool korean = std::string(language) == "korean.xml";
+        const Notepad npp(Options{.language = language});
+        ASSERT_TRUE(npp.Started());
+        const HWND dialog = npp.OpenDialog(L"Custom...");
+        ASSERT_NE(dialog, nullptr);
+        const auto text = [&](int id, UINT msg, WPARAM w) {
+            wchar_t buffer[256] = {};
+            SendMessageW(id ? GetDlgItem(dialog, id) : dialog, msg, w, reinterpret_cast<LPARAM>(buffer));
+            return std::wstring(buffer);
+        };
+        EXPECT_EQ(text(0, WM_GETTEXT, 256), korean ? L"Markdown Inline - 사용자 설정" : L"Markdown Inline - Custom");
+        EXPECT_EQ(text(IDC_RESET, WM_GETTEXT, 256), korean ? L"이 항목 초기화(&R)" : L"&Reset this item");
+        EXPECT_EQ(text(IDC_ITEMS, LB_GETTEXT, 0), korean ? L"제목 1" : L"Heading 1");
+        std::wstring colors;
+        const auto count = SendDlgItemMessageW(dialog, IDC_FORE, CB_GETCOUNT, 0, 0);
+        for (LRESULT i = 0; i < count; ++i) colors += text(IDC_FORE, CB_GETLBTEXT, static_cast<WPARAM>(i)) + L" ";
+        EXPECT_EQ(colors, korean ? L"파랑 초록 주황 보라 빨강 청록 글자색 흐리게 " : L"blue green orange purple red teal default gray ");
+        SendMessageW(dialog, WM_COMMAND, IDCANCEL, 0);
+    }
 }
 
 TEST(RealSettings, H01_SpaceOnlyAfterAChosenSymbol) {

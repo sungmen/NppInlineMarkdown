@@ -23,7 +23,7 @@ struct Host {
     std::function<bool(HWND owner, const std::string& element, const std::vector<theme::Change>& changes)> save;
 };
 
-bool Korean();  // whether the display language is Korean
+bool Korean();  // whether the window is in Korean, which it is when Notepad++ is. Otherwise it is in English
 
 // The element name if "Edit in JSON" was pressed, otherwise an empty string
 std::string Show(const Host& host);

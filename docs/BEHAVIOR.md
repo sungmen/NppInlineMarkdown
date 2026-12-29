@@ -160,6 +160,7 @@ Formulas are drawn by [MathJax](https://www.mathjax.org/), which GitHub uses too
 | S-06 | Saving `custom` does not change any other character in the file. | Unit |
 | S-07 | If the JSON syntax is wrong, nothing is changed or saved, and the screen shows the defaults. | Unit, Real |
 | S-08 | The `rendercustom.json` next to the DLL is applied to the screen. | Real |
+| S-09 | The **Custom...** window is in Korean when Notepad++ is, and in English with any other language of Notepad++. The language of Windows does not matter. Colors are shown by names, not by the short forms of the file such as `fg`. | Real |
 
 ## Plugin (P)
 

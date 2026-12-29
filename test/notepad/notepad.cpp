@@ -237,6 +237,9 @@ Notepad::Notepad(const Options& setup) {
     if (fs::exists(exe.parent_path() / "userDefineLangs"))
         fs::copy(exe.parent_path() / "userDefineLangs", dir_ / "userDefineLangs", fs::copy_options::recursive);
     std::ofstream(dir_ / "doLocalConf.xml");  // keeps the settings in this folder only
+    if (!setup.language.empty())
+        std::ofstream(dir_ / "nativeLang.xml") << "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<NotepadPlus><Native-Langue name=\"Test\" filename=\""
+                                               << setup.language << "\"></Native-Langue></NotepadPlus>\n";
     if (setup.plugin) fs::copy_file(dll, plugin / "NppInlineMarkdown.dll");
     if (!setup.settings.empty()) std::ofstream(plugin / "rendercustom.json", std::ios::binary) << setup.settings;
 
@@ -349,6 +352,15 @@ void Notepad::Choose(const wchar_t* item) const {
     Sleep(300);
 }
 
+HWND Notepad::OpenDialog(const wchar_t* item) const {
+    PostMessageW(main_, WM_COMMAND, FindItem(GetMenu(main_), item), 0);  // does not return until the dialog is closed
+    HWND dialog = nullptr;
+    Eventually([&] {
+        dialog = GetLastActivePopup(main_);
+        return dialog != main_ && IsWindowVisible(dialog);
+    });
+    return dialog != main_ ? dialog : nullptr;
+}
 std::wstring Notepad::MenuOf(const wchar_t* item) const {
     std::wstring name;
     FindItem(GetMenu(main_), item, &name);

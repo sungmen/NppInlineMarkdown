@@ -91,6 +91,7 @@ private:
 // How to start Notepad++
 struct Options {
     bool plugin = true;
+    std::string language;  // file name of the language Notepad++ is shown in, such as korean.xml, or empty for English
     std::string settings;  // saved as rendercustom.json unless empty
     std::vector<std::string> files = {"a.md"};
     std::string text;
@@ -123,6 +124,7 @@ public:
     void ShowTab(int index) const;  // left view
     void ShowOtherView() const;     // switches to the right view
     void Choose(const wchar_t* item) const;  // chooses the menu item whose name starts with this text
+    HWND OpenDialog(const wchar_t* item) const;  // chooses a menu item that opens a dialog. Returns the dialog, or nullptr
     std::wstring MenuOf(const wchar_t* item) const;  // name of the menu that has the item whose name starts with this text
     // Items of the plugin menu that turn on and off
     bool IsChecked(const wchar_t* item) const;
