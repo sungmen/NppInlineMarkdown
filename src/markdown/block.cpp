@@ -182,7 +182,7 @@ private:
         const bool tilde = (prev_ & TildeFence) != 0;
         if (length > 0 && length >= static_cast<Pos>(prev_ >> FenceLenShift & FenceLenMax) && (s_[b_] == '~') == tilde &&
             Column(s_, b_) < list_ + 4 + static_cast<int>(code ? code + 1 : 0) && SkipSpaces(b_ + length) == e_) {
-            line_.Mark(code, e_, CodeHidden, line_.ShowsFence(), CodeMark);
+            line_.Mark(code, e_, CodeHidden, line_.ShowsBlock(), CodeMark);
             return list_ << ListShift;
         }
         return prev_ & ~IsRule;
@@ -305,7 +305,7 @@ private:
         const int level = paragraph_ && !item_ && quotes_ == quotesAbove_ && !IsOutside() ? heading::SetextLevel(s_.substr(b_)) : 0;
         if (!level) return {};
         if (!canUnderline_) return TextFrom(b_);
-        line_.Mark(b_, e_, Hidden, line_.ShowsAny());
+        line_.Mark(b_, e_, Hidden, line_.ShowsBlock());
         body_.underline = level;
         return StateOf(None);
     }
@@ -329,7 +329,7 @@ private:
         const Pos fence = FenceAt(b_);
         if (fence < 3 || (s_[b_] == '`' && s_.find('`', b_ + fence) != npos)) return {};
         line_.Fill(IsPlain() ? 0 : b_, full_.size(), Code);
-        line_.Mark(b_, b_ + fence, CodeHidden, line_.ShowsFence(), CodeMark);
+        line_.Mark(b_, b_ + fence, CodeHidden, line_.ShowsBlock(), CodeMark);
         line_.Fill(b_ + fence, e_, CodeLang);
         const int length = static_cast<int>(std::min<Pos>(fence, FenceLenMax));
         return StateOf(InFence | (s_[b_] == '~' ? TildeFence : 0) | (length << FenceLenShift));

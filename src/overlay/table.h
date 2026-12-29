@@ -59,6 +59,8 @@ private:
         int left = 0, top = 0, bottom = 0;
         int cover = 0;                     // x coordinate where the source starts. Quote and list marks before it stay visible.
         bool topBorder = false, bottomBorder = false;
+        int end = 0;                       // where its cells end: at the bottom, or for the header at the bottom of the delimiter row
+        int shift = 0;                     // how far its text is below its place in the editor
         std::vector<int> bars;             // x coordinates of the vertical lines (number of columns + 1)
     };
     static constexpr int kBefore = -1, kAfter = -2, kElsewhere = -3;
@@ -84,6 +86,10 @@ private:
     int Gap() const { return 2 * canvas_.stroke; }
     // Where the row and its borders are on the screen
     Drawn MakeRow(const Table& t, Sci_Position line) const;
+    // Whether the source of the line is shown. The header and the delimiter row are shown together.
+    bool IsSource(const Table& t, Sci_Position line) const;
+    // Moves the text of a row away from the lines above and below it.
+    void KeepClearOfLines(Drawn& row) const;
     // Where the text of a cell is in its row
     text::Placement Place(const Drawn& row, size_t column, const text::Content& cell) const;
     // Which cell has all of these positions of a row: its index, or kBefore or kAfter if they are outside the cells.

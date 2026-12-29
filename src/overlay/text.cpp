@@ -19,6 +19,38 @@ size_t CharLength(const std::string& s, size_t p, size_t end, UINT cp) {
     return std::min(n, end - p);
 }
 
+// Draws nothing, and only notes where the underlines are. It lives on the stack, so nothing counts its references.
+class UnderlineFinder final : public IDWriteTextRenderer {
+public:
+    float bottom = 0;
+
+    IFACEMETHODIMP DrawUnderline(void*, FLOAT, FLOAT y, const DWRITE_UNDERLINE* line, IUnknown*) override {
+        bottom = std::max(bottom, y + line->offset + line->thickness);
+        return S_OK;
+    }
+    IFACEMETHODIMP DrawGlyphRun(void*, FLOAT, FLOAT, DWRITE_MEASURING_MODE, const DWRITE_GLYPH_RUN*, const DWRITE_GLYPH_RUN_DESCRIPTION*, IUnknown*) override { return S_OK; }
+    IFACEMETHODIMP DrawStrikethrough(void*, FLOAT, FLOAT, const DWRITE_STRIKETHROUGH*, IUnknown*) override { return S_OK; }
+    IFACEMETHODIMP DrawInlineObject(void*, FLOAT, FLOAT, IDWriteInlineObject*, BOOL, BOOL, IUnknown*) override { return S_OK; }
+    IFACEMETHODIMP IsPixelSnappingDisabled(void*, BOOL* disabled) override {
+        *disabled = FALSE;
+        return S_OK;
+    }
+    IFACEMETHODIMP GetCurrentTransform(void*, DWRITE_MATRIX* transform) override {
+        *transform = {1, 0, 0, 1, 0, 0};
+        return S_OK;
+    }
+    IFACEMETHODIMP GetPixelsPerDip(void*, FLOAT* pixels) override {
+        *pixels = 1;
+        return S_OK;
+    }
+    IFACEMETHODIMP QueryInterface(REFIID, void** object) override {
+        *object = nullptr;
+        return E_NOINTERFACE;
+    }
+    IFACEMETHODIMP_(ULONG) AddRef() override { return 1; }
+    IFACEMETHODIMP_(ULONG) Release() override { return 1; }
+};
+
 }  // namespace
 
 void SetFont(const canvas::Canvas& canvas, IDWriteTextLayout* layout, int style, bool header, DWRITE_TEXT_RANGE range) {
@@ -99,6 +131,12 @@ Ink MeasureInk(IDWriteTextLayout* layout) {
     DWRITE_OVERHANG_METRICS over{};
     if (FAILED(layout->GetOverhangMetrics(&over))) return {};
     return {-over.top, layout->GetMaxHeight() + over.bottom};
+}
+
+float UnderlineBottom(IDWriteTextLayout* layout) {
+    UnderlineFinder finder;
+    layout->Draw(nullptr, &finder, 0, 0);
+    return finder.bottom;
 }
 
 void Draw(canvas::Canvas& canvas, const Content& content, const Placement& at, const D2D1_RECT_F& clip, COLORREF back, Sci_Position start) {

@@ -29,6 +29,7 @@ the `spec` test fails. It also fails if the English and Korean versions do not l
 | H-14 | A paragraph with `===` or `---` below it is a level 1 or 2 heading, including all of its lines. | Unit, Real |
 | H-15 | When several lines are selected, or there are several carets, the headings among them are shown as source and take one line, without the empty row below them, even off screen. When selecting with the mouse, this happens as soon as the button is released. When they are no longer selected, they take two lines again. | Real |
 | H-16 | The caret and selected text in an enlarged heading are drawn at the size of its text, and typed text appears there. Shift with a click extends the selection to the character clicked. | Real |
+| H-17 | While the caret is anywhere in the text of an underlined heading, its `===` or `---` is shown too, dimmed. It is hidden again when the caret leaves the heading. No lines move. | Unit, Real |
 
 ## Folding (F)
 
@@ -52,7 +53,7 @@ Neither CommonMark nor GFM defines folding. What a heading is follows them; the 
 | T-01 | The marks of bold, italic, strikethrough (`~` or `~~`) and inline code are hidden, including when they are nested. | Unit |
 | T-02 | Which marks open and close emphasis follows CommonMark. Unclosed marks, `snake_case` and `*` used for multiplication are left as they are, and so is `==`, which is not standard. `\*` is shown as the character `*`. | Unit |
 | T-03 | Links and images hide the address and show a symbol instead. Brackets that are not links are left as they are. Addresses written as `<https://...>`, `https://...` or `www....` are links too. | Unit |
-| T-04 | Only the marks of what the caret is in or next to are shown, dimmed: those of one bold text, link, inline code, list mark, checkbox, quote mark and so on, on all lines it spans. The rest of the line stays rendered, and bold, italic and colors stay. The marks of a heading or horizontal rule appear when the caret is anywhere in its line, and those of a code block when it is anywhere in the block (B-12). A row of a table shows all of its source (G-04). The arrow keys pass every character of the marks that appear. | Unit, Real |
+| T-04 | Only the marks of what the caret is in or next to are shown, dimmed: those of one bold text, link, inline code, list mark, checkbox, quote mark and so on, on all lines it spans. The rest of the line stays rendered, and bold, italic and colors stay. The marks of a heading or horizontal rule appear when the caret is anywhere in its line, the underline of a heading also when it is in the text above (H-17), and those of a code block when it is anywhere in the block (B-12). A row of a table shows all of its source (G-04). The arrow keys pass every character of the marks that appear. | Unit, Real |
 | T-05 | Selected text in one line shows the marks of everything that it touches. If it spans several lines, all of these lines are shown as source. | Real |
 | T-06 | When "Show source on caret line" is off, no marks appear at the caret. Selected text still shows its marks, because Scintilla cannot delete hidden characters. | Real |
 | T-07 | Even if the first click reveals hidden marks and the text shifts sideways, further clicks select the word or line that was first clicked. | Real |
@@ -93,8 +94,8 @@ Tables follow the [GitHub Flavored Markdown spec](https://github.github.com/gfm/
 |---|---|---|
 | G-01 | `\|` separates cells, also inside inline code. Only a `\` right before it (`\\|`) keeps it in the cell. | Unit |
 | G-02 | The `:` in the delimiter row sets the column alignment. A row that is not a delimiter row is not taken for one. A delimiter row needs at least one `\|` or `:`. | Unit |
-| G-03 | The line of the delimiter row stays visible when the caret is in the row directly above or below it. With the caret in the delimiter row itself, that row is shown as source. | Real |
-| G-04 | The row with the caret or selected text is shown as source: all of its cells, with the `\|` and spaces, as the editor shows them without a grid. The other rows stay in the grid. When the caret leaves, the row is drawn in the grid again. | Real |
+| G-03 | The line below the header stays visible when the caret is in the row below it. | Real |
+| G-04 | The row with the caret or selected text is shown as source: all of its cells, with the `\|` and spaces, as the editor shows them without a grid. The header and the delimiter row are one row here, so both are shown when the caret is in either of them. The other rows stay in the grid. When the caret leaves, the row is drawn in the grid again. | Real |
 | G-05 | Clicking the top border moves the caret to the header row, a border between rows to the row below, and the bottom border to the line after the table. | Real |
 | G-06 | Backspace at the very start of the line after a table deletes the closing `\|` of the last row instead of joining the lines. | Unit, Real |
 | G-08 | The `\|` at the start and end of a row may be left out. The header decides the number of columns: missing cells are drawn empty, and extra cells are not shown. | Unit, Real |
@@ -103,6 +104,8 @@ Tables follow the [GitHub Flavored Markdown spec](https://github.github.com/gfm/
 | G-11 | In the row shown as source, the Left and Right keys and Backspace and Delete work as in any other text, also on a `\|`. Up and Down stay in the column, at the same place in the text. | Real |
 | G-12 | When "Show source on caret line" is off, the row with the caret stays in the grid. Left and Right then go from the text of one cell to the next and from the last cell to the end of the row, and Backspace at the start and Delete at the end of a cell do nothing, so that a `\|` that is not visible is never deleted. | Real |
 | G-13 | The caret in a row that stays in the grid (G-12) is drawn where text will be typed, also in an empty cell and at both ends of a row, in a quote or list too. The view scrolls sideways if it would be outside the window. | Real |
+| G-14 | In the grid the header takes the lines of both the header and the delimiter row, and its background fills them. Every other row takes its own line. | Real |
+| G-15 | The lines of the grid do not cut off the text, also in fonts with tall characters such as Korean ones. The text of the header is in the middle of its two lines, and a click in either of them goes to the header. In the other rows the text is where the editor has it, and moves only as far as the lines require. If a very small font leaves too little space, the underline of a link stays rather than the top of tall characters. | Real |
 
 ## Diagrams (D)
 
@@ -197,6 +200,7 @@ If a problem that was already fixed comes back, the tests below fail.
 | Many nested links on one line, such as `[[[a](u)](u)](u)`, took twice as long with every level | B-05 |
 | Symbols missing from the font were shown as boxes | S-01 |
 | Footnotes were shown as `[` without their number, because Scintilla shows only one character in place of hidden text | T-17 |
+| The lines of a table cut off the top of Korean text | G-15 |
 
 ## Order of work for a change
 

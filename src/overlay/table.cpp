@@ -130,6 +130,12 @@ void Tables::FindEdited(const Table& t) {
     edited_.text = BuildCell(canvas_.LineText(line), cell, line == t.first);
 }
 
+bool Tables::IsSource(const Table& t, Sci_Position line) const {
+    const bool top = line <= t.first + 1;
+    if (IsEdited(&t, top ? t.first : line)) return false;
+    return top ? selection::Touches(canvas_, t.first, t.first + 1) : selection::Touches(canvas_, line, line);
+}
+
 const text::Content& Tables::CellOf(const Drawn& row, size_t column) const {
     const bool edited = IsEdited(row.table, row.line) && edited_.column == static_cast<int>(column);
     return edited ? edited_.text : row.table->rows[static_cast<size_t>(row.line - row.table->first)][column];
@@ -139,10 +145,11 @@ text::Placement Tables::Place(const Drawn& row, size_t c, const text::Content& c
     const int left = row.bars[c] + canvas_.pad, room = row.bars[c + 1] - canvas_.pad - left - cell.width;
     const auto height = static_cast<float>(row.bottom - row.top);
     const bool wrap = room < 0;  // the columns were narrowed because of word wrap
+    const auto top = static_cast<float>(row.top + row.shift);
     if (!cell.layout) {
         const auto align = row.table->aligns[c];
         return {static_cast<float>(left + (align == markdown::table::Align::Left ? 0 : align == markdown::table::Align::Right ? room : room / 2)),
-                static_cast<float>(row.top) + std::floor((height - static_cast<float>(canvas_.lineHeight)) / 2), 1};
+                top + std::floor((height - static_cast<float>(canvas_.lineHeight)) / 2), 1};
     }
     cell.layout->SetWordWrapping(wrap ? DWRITE_WORD_WRAPPING_CHARACTER : DWRITE_WORD_WRAPPING_NO_WRAP);
     text::Placement out;
@@ -157,8 +164,33 @@ text::Placement Tables::Place(const Drawn& row, size_t c, const text::Content& c
     const auto align = row.table->aligns[c];
     const int indent = wrap || align == markdown::table::Align::Left ? 0 : align == markdown::table::Align::Right ? room : room / 2;
     out.x = static_cast<float>(left + indent);
-    out.y = static_cast<float>(row.top + static_cast<int>(std::max(0.f, height - used) / 2));
+    out.y = top + std::floor(std::max(0.f, height - used) / 2);
     return out;
+}
+
+// The text is at the height of the default font, and characters from other fonts can be taller than that.
+void Tables::KeepClearOfLines(Drawn& row) const {
+    row.shift = (row.end - row.bottom) / 2;
+    float top = static_cast<float>(row.end), bottom = static_cast<float>(row.top - canvas_.lineHeight);
+    for (size_t c = 0; c + 1 < row.bars.size() && c < row.table->rows[static_cast<size_t>(row.line - row.table->first)].size(); ++c) {
+        const text::Content& cell = CellOf(row, c);
+        if (!cell.layout) continue;
+        const text::Placement at = Place(row, c, cell);
+        const text::Ink ink = text::MeasureInk(cell.layout.Get());
+        if (ink.bottom <= ink.top) continue;
+        top = std::min(top, at.y + ink.top * at.scale);
+        bottom = std::max(bottom, at.y + std::max(ink.bottom, text::UnderlineBottom(cell.layout.Get())) * at.scale);
+    }
+    if (bottom <= top) return;
+    // One stroke of space to the lines. The top line is inside the row, and the bottom line only in the header and the last row.
+    const int inside = row.bottomBorder || row.end != row.bottom ? canvas_.stroke : 0;
+    const float up = static_cast<float>(row.top + 2 * canvas_.stroke) - top;
+    const float down = static_cast<float>(row.end - inside - canvas_.stroke) - bottom;
+    const bool center = row.end != row.bottom || up > down;
+    const auto shift = static_cast<int>(std::lround(center ? (up + down) / 2 : std::clamp(0.f, std::ceil(up), std::max(std::ceil(up), std::floor(down)))));
+    // In a small font not everything may fit. Then never push an underline out of the row.
+    const int most = std::max(0, static_cast<int>(static_cast<float>(row.end - inside) - std::ceil(bottom)));
+    row.shift += std::min(shift, most);
 }
 
 void Tables::Layout(Sci_Position line) {
@@ -166,14 +198,14 @@ void Tables::Layout(Sci_Position line) {
     if (!t || !canvas_(SCI_GETLINEVISIBLE, line)) return;
     FindEdited(*t);
     const bool edited = IsEdited(t, line);
-    if (!edited && selection::Touches(canvas_, line, line)) return;
+    if (IsSource(*t, line)) return;
     Drawn row = MakeRow(*t, line);
     if (edited && edited_.column >= 0) {
         const auto c = static_cast<size_t>(edited_.column);
         caret_.Place(edited_.text, Place(row, c, edited_.text), static_cast<size_t>(canvas_(SCI_GETCURRENTPOS) - canvas_(SCI_POSITIONFROMLINE, line)));
     } else if (const auto at = static_cast<size_t>(canvas_(SCI_GETCURRENTPOS) - canvas_(SCI_POSITIONFROMLINE, line));
                edited && at >= markdown::table::TableBegin(canvas_.LineText(line), canvas_.State(line))) {  // before that, the editor shows it at the mark of a quote or list
-        caret_.Place(edited_.column == kBefore ? std::max(canvas_.clipLeft, row.left - Gap()) : row.bars.back() + canvas_.stroke + Gap(), row.top);
+        caret_.Place(edited_.column == kBefore ? std::max(canvas_.clipLeft, row.left - Gap()) : row.bars.back() + canvas_.stroke + Gap(), row.top + row.shift);
     }
     drawn_.push_back(std::move(row));
 }
@@ -189,18 +221,22 @@ Tables::Drawn Tables::MakeRow(const Table& table, Sci_Position line) const {
     };
     row.left = x0(table.first, table.begin);
     row.cover = std::min(row.left, x0(line, markdown::table::TableBegin(canvas_.LineText(line), canvas_.State(line))));
-    // A row shown as source has no lines above or below it. The delimiter's line is inside its own row, so always draw it.
+    // A row shown as source has no lines above or below it, except that the header keeps the line below it.
     const bool delimiter = line == table.first + 1;
-    row.topBorder = line == table.first || delimiter || (line > table.first + 2 && (edited_.line == line - 1 || !selection::Touches(canvas_, line - 1, line - 1)));
-    row.bottomBorder = line == table.last && !delimiter;
+    row.topBorder = line == table.first || (!delimiter && !IsSource(table, line - 1));
+    row.bottomBorder = line == table.last || delimiter;
+    row.end = row.bottom;
+    if (line == table.first && canvas_(SCI_GETLINEVISIBLE, line + 1)) row.end += canvas_.lineHeight * static_cast<int>(canvas_(SCI_WRAPCOUNT, line + 1));
     int x = row.left;
     row.bars.push_back(x);
     for (const int w : FitWidths(table, canvas_.size.cx - row.left - canvas_.stroke)) row.bars.push_back(x += w);
+    KeepClearOfLines(row);
     return row;
 }
 
 void Tables::Draw() {
-    for (const Drawn& row : drawn_) Draw(row);
+    // From below, because the text of the header goes on into the delimiter row.
+    for (auto row = drawn_.rbegin(); row != drawn_.rend(); ++row) Draw(*row);
 }
 
 void Tables::Draw(const Drawn& row) {
@@ -218,7 +254,7 @@ void Tables::Draw(const Drawn& row) {
     };
     const int right = row.bars.back() + canvas_.stroke;
     fill(canvas_.clipLeft, row.top, canvas_.size.cx, row.bottom, edited ? selection::LineBack(canvas_) : bg);
-    if (header) fill(row.left, row.top, right, row.bottom, settings::theme::Mix(bg, fg, 7));
+    if (header || delimiter) fill(row.left, row.top, right, row.bottom, settings::theme::Mix(bg, fg, 7));
 
     const Row& cells = t.rows[static_cast<size_t>(row.line - t.first)];
     for (size_t c = 0; c < cells.size(); ++c) {
@@ -226,17 +262,13 @@ void Tables::Draw(const Drawn& row) {
         if (!cell.layout) continue;
         text::Draw(canvas_, cell, Place(row, c, cell),
                    D2D1::RectF(static_cast<float>(row.bars[c] + canvas_.stroke), static_cast<float>(row.top),
-                               static_cast<float>(row.bars[c + 1]), static_cast<float>(row.bottom)), bg,
+                               static_cast<float>(row.bars[c + 1]), static_cast<float>(row.end)), bg,
                    edited && edited_.column == static_cast<int>(c) ? canvas_(SCI_POSITIONFROMLINE, static_cast<uptr_t>(row.line)) : -1);
     }
 
-    const int middle = (row.top + row.bottom) / 2;
-    const bool closesTable = delimiter && row.line == t.last;
-    for (const int x : row.bars) fill(x, row.top, x + canvas_.stroke, closesTable ? middle : row.bottom, lineColor_);
-    if (row.topBorder) {
-        const int y = delimiter ? middle : row.top;
-        fill(row.left, y, right, y + canvas_.stroke, lineColor_);
-    }
+    for (const int x : row.bars) fill(x, row.top, x + canvas_.stroke, row.bottom, lineColor_);
+    // The line below the header is in the delimiter row.
+    if (row.topBorder && row.line != t.first + 2) fill(row.left, row.top, right, row.top + canvas_.stroke, lineColor_);
     if (row.bottomBorder) fill(row.left, row.bottom - canvas_.stroke, right, row.bottom, lineColor_);
 }
 
@@ -247,18 +279,18 @@ bool Tables::HitTest(POINT pt, Sci_Position& pos, Sci_Position& on) const {
     for (const Drawn& r : drawn_) {
         if (!inside(r)) continue;
         // A top line leads to the row below it, and the bottom line to the line right after the table.
-        if (r.topBorder && r.line != r.table->first + 1 && pt.y >= r.top - slack && pt.y < r.top) {
+        if (r.topBorder && pt.y >= r.top - slack && pt.y < r.top) {
             pt.y = r.top;
             break;
         }
-        if (r.bottomBorder && pt.y >= r.bottom - slack - canvas_.stroke && pt.y < r.bottom + slack &&
+        if (r.bottomBorder && r.line == r.table->last && pt.y >= r.bottom - slack - canvas_.stroke && pt.y < r.bottom + slack &&
             r.line + 1 < canvas_(SCI_GETLINECOUNT)) {
             pos = canvas_(SCI_POSITIONFROMLINE, r.line + 1);
             return true;
         }
     }
     for (const Drawn& r : drawn_) {
-        if (pt.y < r.top || pt.y >= r.bottom) continue;
+        if (pt.y < r.top || pt.y >= r.end) continue;
         if (pt.x < r.cover) return false;  // on the mark of a quote or list
         const Sci_Position start = canvas_(SCI_POSITIONFROMLINE, r.line);
         pos = canvas_(SCI_POSITIONFROMPOINT, pt.x, pt.y);
