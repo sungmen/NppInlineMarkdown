@@ -26,7 +26,7 @@
 
 다이어그램, 수식, SVG 이미지에는 Windows 11에 포함된 Microsoft Edge WebView2가 필요합니다.
 
-Notepad++ 8.9.8.1(64비트)과 8.9.9.1(32비트)에서 테스트했습니다. ARM64 빌드는 아직 테스트하지 않았습니다.
+x64, x86, ARM64의 Notepad++ 8.9.9.1에서 테스트했습니다.
 
 ## 사용법
 
@@ -68,7 +68,6 @@ ctest --test-dir build -C Release --output-on-failure
 - [ ] 목차
 - [ ] 단축키
 - [ ] 다시 시작해도 메뉴 설정 유지
-- [ ] ARM64 테스트와 자동 빌드
 - [ ] 플러그인 관리자 등록
 
 ## 라이선스
