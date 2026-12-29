@@ -218,3 +218,4 @@ pwsh test/run_tests.ps1 -NppExe "C:/Program Files/Notepad++/notepad++.exe"
 
 When a real test fails, the screen (`.bmp`) and state (`.txt`) at that moment are left in `build/test-output` under the test's name.
 The real tests run on a separate desktop that is not visible, so you can use the keyboard and mouse while they run.
+On Windows Server, WebView2 does not start there, so the tests of diagrams, formulas and images use the visible desktop.

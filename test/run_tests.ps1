@@ -13,6 +13,8 @@ $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot/.."
 $configure = @('-S', "$root", '-B', $Build, '-A', @{ x64 = 'x64'; x86 = 'Win32'; arm64 = 'ARM64' }[$Arch])
 if ($NppExe) { $configure += "-DNPP_EXE=$((Resolve-Path $NppExe).Path)" }
+# On Windows Server, WebView2 does not start on the separate desktop that the tests use.
+if ((Get-CimInstance Win32_OperatingSystem).ProductType -ne 1) { $configure += '-DNPP_BROWSER_ON_USER_DESKTOP=ON' }
 cmake @configure | Out-Null
 if ($LASTEXITCODE) { throw 'cmake configure failed' }
 cmake --build $Build --config Release --parallel

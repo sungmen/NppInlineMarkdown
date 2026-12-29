@@ -218,3 +218,4 @@ pwsh test/run_tests.ps1 -NppExe "C:/Program Files/Notepad++/notepad++.exe"
 
 실제 테스트가 실패하면 `build/test-output`에 그 순간의 화면(`.bmp`)과 상태(`.txt`)가 테스트 이름으로 남습니다.
 실제 테스트는 화면에 보이지 않는 별도 데스크톱에서 실행되므로, 도는 동안 키보드와 마우스를 써도 됩니다.
+Windows Server에서는 WebView2가 그곳에서 시작되지 않으므로, 다이어그램, 수식, 그림 테스트는 보이는 데스크톱을 씁니다.
