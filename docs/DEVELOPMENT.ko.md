@@ -100,6 +100,8 @@ pwsh test/run_tests.ps1 -Arch arm64 -NppExe "<ARM64 Notepad++ 폴더>/notepad++.
 
 ARM64가 아닌 PC에서 `-Arch arm64`는 빌드만 합니다.
 
+[GitHub Actions](../.github/workflows/build.yml)는 PR을 올리거나 `main`이 바뀔 때마다 x64, x86, ARM64에서 같은 테스트를 실행합니다.
+
 | 파일 | 확인하는 것 |
 |---|---|
 | `test/unit/markdown_*_test.cpp` | 문법 분석, 항목마다 한 파일 (`test/unit`은 모두 Notepad++ 없이 실행) |
