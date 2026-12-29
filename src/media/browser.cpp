@@ -229,7 +229,7 @@ void Start() {
     SetTimer(g_host, kLimitTimer, kStartLimit, nullptr);
     const unsigned session = g_session;
     const auto options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
-    // As in overlay.cpp, do not wait for a GPU that another program keeps busy.
+    // As in canvas.cpp, do not wait for a GPU that another program keeps busy.
     options->put_AdditionalBrowserArguments(L"--disable-gpu --disable-background-networking --disable-component-update");
     options->put_IsCustomCrashReportingEnabled(TRUE);  // nothing is sent if it crashes
     const HRESULT result = g_folder.empty() ? E_FAIL : CreateCoreWebView2EnvironmentWithOptions(nullptr, g_folder.c_str(), options.Get(),

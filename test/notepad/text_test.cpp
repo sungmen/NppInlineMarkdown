@@ -159,6 +159,23 @@ TEST_F(RealTextEdit, T17_NumbersFollowTheDocument) {
     EXPECT_TRUE(Eventually([&] { return !shown().empty() && shown() != first; })) << "the number did not change";
 }
 
+TEST_F(RealTextEdit, T17_OnlyTheFirstTextHasTheNumber) {
+    Show("a[^x]\n\n[^x]: b\n\n[^x]: c\n\nd");
+    ASSERT_TRUE(Eventually([&] { return !e.IsSource(2); }));
+    EXPECT_TRUE(e.IsSource(4)) << "a second text of the footnote";
+    // It becomes the first one when the text before it is removed, and stops being it when that comes back.
+    const auto from = e(SCI_POSITIONFROMLINE, 2);
+    e(SCI_DELETERANGE, static_cast<uptr_t>(from), e(SCI_POSITIONFROMLINE, 4) - from);
+    EXPECT_TRUE(Eventually([&] { return !e.IsSource(2); }));
+    e(SCI_UNDO);
+    e.GoTo(6);
+    EXPECT_TRUE(Eventually([&] { return !e.IsSource(2) && e.IsSource(4); }));
+    // Another line above moves both.
+    e.Insert(0, "z\n");
+    e.GoTo(7);
+    EXPECT_TRUE(Eventually([&] { return !e.IsSource(3) && e.IsSource(5); }));
+}
+
 TEST_F(RealTextEdit, T17_WholeNumberIsShown) {
     // 11 footnotes, each with its text in a line of its own
     std::string references, texts;
