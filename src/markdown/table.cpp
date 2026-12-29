@@ -112,7 +112,7 @@ void StyleTable(text::Line& line, std::string_view s, Pos b, Pos e) {
     const auto row = s.substr(b, last - b);
     const bool delimiter = row.find('-') != npos && row.find_first_not_of("|-: \t") == npos;
 
-    const bool shown = line.ShowsAny();
+    const bool shown = line.ShowsBlock();
     // A run of the same style is merged into one character, so alternate between A and B.
     if (delimiter) {
         for (Pos p = b; p < last; ++p) {

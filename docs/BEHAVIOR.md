@@ -94,8 +94,8 @@ Tables follow the [GitHub Flavored Markdown spec](https://github.github.com/gfm/
 |---|---|---|
 | G-01 | `\|` separates cells, also inside inline code. Only a `\` right before it (`\\|`) keeps it in the cell. | Unit |
 | G-02 | The `:` in the delimiter row sets the column alignment. A row that is not a delimiter row is not taken for one. A delimiter row needs at least one `\|` or `:`. | Unit |
-| G-03 | The line of the delimiter row stays visible when the caret is in the row directly above or below it. With the caret in the delimiter row itself, that row is shown as source. | Real |
-| G-04 | The row with the caret or selected text is shown as source: all of its cells, with the `\|` and spaces, as the editor shows them without a grid. The other rows stay in the grid. When the caret leaves, the row is drawn in the grid again. | Real |
+| G-03 | The line below the header stays visible when the caret is in the row below it. | Real |
+| G-04 | The row with the caret or selected text is shown as source: all of its cells, with the `\|` and spaces, as the editor shows them without a grid. The header and the delimiter row are one row here, so both are shown when the caret is in either of them. The other rows stay in the grid. When the caret leaves, the row is drawn in the grid again. | Real |
 | G-05 | Clicking the top border moves the caret to the header row, a border between rows to the row below, and the bottom border to the line after the table. | Real |
 | G-06 | Backspace at the very start of the line after a table deletes the closing `\|` of the last row instead of joining the lines. | Unit, Real |
 | G-08 | The `\|` at the start and end of a row may be left out. The header decides the number of columns: missing cells are drawn empty, and extra cells are not shown. | Unit, Real |
@@ -104,6 +104,8 @@ Tables follow the [GitHub Flavored Markdown spec](https://github.github.com/gfm/
 | G-11 | In the row shown as source, the Left and Right keys and Backspace and Delete work as in any other text, also on a `\|`. Up and Down stay in the column, at the same place in the text. | Real |
 | G-12 | When "Show source on caret line" is off, the row with the caret stays in the grid. Left and Right then go from the text of one cell to the next and from the last cell to the end of the row, and Backspace at the start and Delete at the end of a cell do nothing, so that a `\|` that is not visible is never deleted. | Real |
 | G-13 | The caret in a row that stays in the grid (G-12) is drawn where text will be typed, also in an empty cell and at both ends of a row, in a quote or list too. The view scrolls sideways if it would be outside the window. | Real |
+| G-14 | In the grid the header takes the lines of both the header and the delimiter row, and its background fills them. Every other row takes its own line. | Real |
+| G-15 | The lines of the grid do not cut off the text, also in fonts with tall characters such as Korean ones. The text of the header is in the middle of its two lines, and a click in either of them goes to the header. In the other rows the text is where the editor has it, and moves only as far as the lines require. If a very small font leaves too little space, the underline of a link stays rather than the top of tall characters. | Real |
 
 ## Diagrams (D)
 
@@ -198,6 +200,7 @@ If a problem that was already fixed comes back, the tests below fail.
 | Many nested links on one line, such as `[[[a](u)](u)](u)`, took twice as long with every level | B-05 |
 | Symbols missing from the font were shown as boxes | S-01 |
 | Footnotes were shown as `[` without their number, because Scintilla shows only one character in place of hidden text | T-17 |
+| The lines of a table cut off the top of Korean text | G-15 |
 
 ## Order of work for a change
 

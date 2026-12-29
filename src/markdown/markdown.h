@@ -124,7 +124,7 @@ struct Reveal {
     Reveal(size_t from, size_t to) : all(false), from(from), to(to) {}
     bool all;
     size_t from = std::string_view::npos, to = 0;  // in bytes from the start of the line. Both are the same for a caret; from is npos without one.
-    bool block = false;  // the marks of a fenced code block or the underline of a heading too, because the caret is in another line of it
+    bool block = false;  // the marks of a fenced code block or table row, or the underline of a heading too, because the caret is in another line of it
     bool operator==(const Reveal&) const = default;
 };
 

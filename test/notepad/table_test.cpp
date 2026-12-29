@@ -80,7 +80,8 @@ protected:
     // x coordinate of the caret that the overlay draws in this line, or -1
     int Caret(sptr_t line) const {
         const Image image = e.Picture();
-        for (int x = 0, y = e.LineTop(line) + e.LineHeight() / 2; x < image.width; ++x)
+        // The header, on line 0, is in the middle of two lines.
+        for (int x = 0, y = e.LineTop(line) + e.LineHeight() / (line == 0 ? 1 : 2); x < image.width; ++x)
             if (image.At(x, y) == kMine) return x;
         return -1;
     }
@@ -111,18 +112,16 @@ protected:
 
 TEST_F(RealTable, G03_DelimiterStaysNextToCaret) {
     ASSERT_TRUE(Eventually([&] { return HasTableLine(Delimiter); }));
-    for (const sptr_t line : {Header, Row1}) {
-        e.GoTo(line);
-        Sleep(200);
-        EXPECT_TRUE(HasTableLine(Delimiter)) << "caret on line " << line + 1;
-    }
+    e.GoTo(Row1);
+    Sleep(200);
+    EXPECT_TRUE(Bars(Row1) == 0 && HasTableLine(Delimiter));
 }
 
 TEST_F(RealTable, G04_OnlyTheRowWithTheCaretIsSource) {
     ASSERT_TRUE(Eventually([&] { return HasTableLine(Header) && HasTableLine(Delimiter) && HasTableLine(Row2); }));
     e.GoTo(Delimiter);
     EXPECT_TRUE(Eventually([&] { return !HasTableLine(Delimiter); }));
-    EXPECT_TRUE(HasTableLine(Header) && HasTableLine(Row2));
+    EXPECT_TRUE(!HasTableLine(Header) && HasTableLine(Row2));
     e(SCI_GOTOPOS, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, Row2) + 2));
     EXPECT_TRUE(Eventually([&] { return HasTableLine(Delimiter); }));
     EXPECT_TRUE(Bars(Header) == 3 && Bars(Row1) == 3 && Bars(Row2) == 0);
@@ -136,11 +135,31 @@ TEST_F(RealTable, G04_OnlyTheRowWithTheCaretIsSource) {
     EXPECT_TRUE(Eventually([&] { return Bars(Header) == 0 && Bars(Row1) == 0 && Bars(Row2) == 0; }));
 }
 
+TEST_F(RealTable, G04_HeaderAndDelimiterRowTogether) {
+    const auto style = [&](sptr_t line) { return e(SCI_GETSTYLEAT, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, line))); };
+    ASSERT_TRUE(Eventually([&] { return Bars(Header) == 3 && Bars(Delimiter) == 3; }));
+    const auto expect = [&](bool source, const std::string& where) {
+        EXPECT_TRUE(Eventually([&] { return (Bars(Header) == 0) == source && (Bars(Delimiter) == 0) == source && Bars(Row2) == 3; })) << where;
+        for (const sptr_t line : {Header, Delimiter}) EXPECT_EQ(style(line) == markdown::Dim, source) << where << ", mark of line " << line + 1;
+    };
+    for (const sptr_t line : {Header, Delimiter}) {
+        e.GoTo(line);
+        expect(true, "caret on line " + std::to_string(line + 1));
+        e.GoTo(AfterTable);
+        expect(false, "caret below");
+        const auto start = e(SCI_POSITIONFROMLINE, line);
+        e(SCI_SETSEL, static_cast<uptr_t>(start + 2), start + 3);
+        expect(true, "selected on line " + std::to_string(line + 1));
+        e.GoTo(First);
+        expect(false, "caret above");
+    }
+}
+
 TEST_F(RealTable, G05_ClickingBorders) {
     const struct {
         sptr_t below;  // click the line directly above this line
         sptr_t target;
-    } borders[] = {{Header, Header}, {Row2, Row2}, {AfterTable, AfterTable}};
+    } borders[] = {{Header, Header}, {Row1, Row1}, {Row2, Row2}, {AfterTable, AfterTable}};
     for (const auto& border : borders) {
         e.GoTo(First);
         ASSERT_TRUE(Eventually([&] { return HasTableLine(Header) && HasTableLine(Row2); }));
@@ -165,6 +184,25 @@ TEST_F(RealTable, G06_BackspaceAfterTable) {
     e(SCI_UNDO);
     EXPECT_EQ(e.Text(), Document());
     EXPECT_EQ(e(SCI_GETMODIFY), 0);
+}
+
+TEST_F(RealTableEdit, G14_HeaderBackgroundReachesTheLine) {
+    const auto back = static_cast<COLORREF>(e(SCI_STYLEGETBACK, STYLE_DEFAULT));
+    const int x = e.TextLeft() + 3, top = e.LineTop(Header), below = e.LineTop(Delimiter), end = e.LineTop(Row1);
+    const auto gap = [&] {  // the first y below the top border where the background of the header ends
+        const Image image = e.Picture();
+        const COLORREF header = image.At(x, top + 2);
+        int y = top + 2;
+        while (header != back && y < image.height && image.At(x, y) == header) ++y;
+        return y;
+    };
+    EXPECT_TRUE(Eventually([&] { return std::abs(gap() - end) <= 1; })) << gap() << " instead of " << end;
+    EXPECT_EQ(e.Picture().At(x, end + 2), back) << "below the line";
+    e.GoTo(Row1);
+    Sleep(200);
+    EXPECT_LE(std::abs(gap() - end), 1) << "with the caret below the line";
+    e.GoTo(Header);
+    EXPECT_TRUE(Eventually([&] { return Bars(Header) == 0 && e.Picture().At(x, below + 3) == back; })) << "with the header as source";
 }
 
 TEST_F(RealTableEdit, G08_MissingBarsAndCells) {
@@ -220,6 +258,58 @@ TEST_F(RealTableInBlocks, G10_GridInQuotesAndLists) {
     e.Click(LeftBar(6) + e.LineHeight() / 2, e.LineTop(6) + e.LineHeight() / 2);
     const auto pos = static_cast<uptr_t>(e(SCI_GETCURRENTPOS));
     EXPECT_TRUE(e(SCI_GETCHARAT, pos) == '3' || e(SCI_GETCHARAT, pos - 1) == '3') << "at " << pos;
+}
+
+TEST_F(RealTableInBlocks, G15_LinesDoNotCutOffTheText) {
+    // "| \uC67C\uCABD | b |", "| \uAD75\uAC8C | 2 |", "| **\uAD75\uAC8C** | 4 |", "| [\uAD75\uAC8C](u) | 5 |", "| 6 | 7 |"
+    Show("| \xEC\x99\xBC\xEC\xAA\xBD | b |\n|---|---|\n| \xEA\xB5\xB5\xEA\xB2\x8C | 2 |\n| **\xEA\xB5\xB5\xEA\xB2\x8C** | 4 |\n| [\xEA\xB5\xB5\xEA\xB2\x8C](u) | 5 |\n| 6 | 7 |\n\nend");
+    const sptr_t zoom = e(SCI_GETZOOM);
+    for (const sptr_t more : {8, 4, 0, -2, -3, -4}) {
+        SCOPED_TRACE("zoom " + std::to_string(zoom + more));
+        e(SCI_SETZOOM, static_cast<uptr_t>(zoom + more));
+        Sleep(200);
+        EXPECT_TRUE(Eventually([&] { return Bars(0) == 3 && Bars(2) == 3 && Bars(3) == 3; }));
+        const int left = LeftBar(0), end = e.LineTop(2) - 1;
+        // The first and last y between these two that have dark pixels in the first cell
+        const auto ink = [&](int from, int to) {
+            const Image image = e.Picture();
+            std::pair<int, int> found{-1, -1};
+            for (int y = from; y < to; ++y)
+                for (int x = left + 3; x < left + 3 * e.LineHeight() / 2; ++x)
+                    if (GetGValue(image.At(x, y)) < 100) {
+                        if (found.first < 0) found.first = y;
+                        found.second = y;
+                        break;
+                    }
+            return found;
+        };
+        const auto [top, bottom] = ink(e.LineTop(0) + 1, end);
+        EXPECT_GE(top, 0);
+        EXPECT_LE(std::abs((top - e.LineTop(0)) - (end - bottom)), 3) << "the header from " << top << " to " << bottom;
+        for (const sptr_t line : {2, 3}) {
+            if (more < 0) break;  // there is not enough space for all of it
+            const auto [first, last] = ink(e.LineTop(line) + 1, e.LineTop(line) + e.LineHeight() - 1);
+            EXPECT_GT(first, e.LineTop(line) + 1) << "line " << line + 1;
+            EXPECT_LT(last, e.LineTop(line) + e.LineHeight() - 2) << "line " << line + 1;
+        }
+        const Image image = e.Picture();
+        int underline = 0;  // the longest blue line below the text of the link
+        for (int y = e.LineTop(4) + e.LineHeight() * 3 / 4; y < e.LineTop(5); ++y)
+            for (int x = left + 1, run = 0; x < left + 4 * e.LineHeight(); ++x) {
+                const COLORREF c = image.At(x, y);
+                underline = std::max(underline, run = GetBValue(c) > GetRValue(c) + 60 ? run + 1 : 0);
+            }
+        EXPECT_GT(underline, e.LineHeight()) << "the underline of the link";
+    }
+    e(SCI_SETZOOM, static_cast<uptr_t>(zoom));
+    Sleep(200);
+    for (const int y : {e.LineTop(0) + 3, e.LineTop(1) + 3, e.LineTop(2) - 6}) {
+        e.GoTo(7);
+        Sleep(DoubleClickTime() + 100);
+        ASSERT_TRUE(Eventually([&] { return Bars(0) == 3; }));
+        e.Click(LeftBar(0) + e.LineHeight() / 2, y);
+        EXPECT_EQ(e.CaretLine(), 0) << y - e.LineTop(0) << " pixels below the top";
+    }
 }
 
 TEST_F(RealTableCaret, G04_TheRowComesBackToTheGrid) {

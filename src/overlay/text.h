@@ -43,8 +43,10 @@ void SetLines(const canvas::Canvas& canvas, IDWriteTextLayout* layout);
 // Builds the text of a part of a line. styles holds one style per byte, starting at part.begin.
 // tableCell: whether a '\' before a '|' is left out
 Content Build(const canvas::Canvas& canvas, const std::string& line, const markdown::table::Cell& part, const std::string& styles, bool header, bool tableCell);
-// Finds out where the text is painted.
+// Finds out where the text is painted, without its underline.
 Ink MeasureInk(IDWriteTextLayout* layout);
+// The bottom of the lowest underline in the coordinates of the layout, or 0
+float UnderlineBottom(IDWriteTextLayout* layout);
 // back: the background there already. start: where the line starts in the document if its selected text is to be marked
 void Draw(canvas::Canvas& canvas, const Content& content, const Placement& at, const D2D1_RECT_F& clip, COLORREF back, Sci_Position start = -1);
 // Byte position in the source line at this point. on: that of the character there, or -1 beside the text
