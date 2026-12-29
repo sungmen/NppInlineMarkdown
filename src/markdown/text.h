@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+#include "markdown/entity.h"
 #include "markdown/link.h"
 #include "markdown/markdown.h"
 
@@ -24,6 +25,8 @@ public:
     void Fill(Pos b, Pos e, int style) {
         for (; b < e; ++b) out_[b] = static_cast<char>(style);
     }
+    // Shows the label of a footnote, from the '^' at b to e, as this number.
+    void ShowNumber(Pos b, Pos e, int number) { entity::ShowNumber(out_, b, e, number); }
     // Whether the element from b to e shows its marks. The caret right before or after it counts too, so it never jumps over hidden marks.
     bool Shows(Pos b, Pos e) const { return reveal_.all || (reveal_.from != npos && reveal_.to >= b && reveal_.from <= e); }
     // The same for the whole line

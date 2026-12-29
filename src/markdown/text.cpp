@@ -267,6 +267,7 @@ private:
     struct Replaced {
         Pos at, end;
         std::string glyph;
+        int number = 0;  // of the footnote
     };
 
     int Inner(int style) const { return fixed_ >= 0 ? fixed_ : style; }
@@ -418,15 +419,12 @@ private:
     // A footnote from the '[' at at to the ']' at close, shown as its number
     void StyleFootnote(Pos at, Pos close, int number) {
         const auto label = s_.substr(at + 2, close - at - 2);
-        const std::string shown = std::to_string(number);
         line_.Fill(at, close + 1, Inner(Link));
         if (line_.Shows(at, close + 1)) {
             line_.Fill(at, at + 2, rawMark_);
             line_.Fill(close, close + 1, rawMark_);
-        } else if (label == shown) {
-            line_.Fill(at + 1, at + 2, Hidden);
         } else if (number) {
-            replaced_.push_back({at, close + 1, "[" + shown + "]"});
+            replaced_.push_back({at + 1, close, {}, number});
         }
         Finish(at, close + 1);
         if (line_.links_) line_.links_->push_back({at, close + 1, std::string(label), link::LinkSpan::FootnoteReference});
@@ -511,6 +509,10 @@ private:
     // The text around a character reference has its style only after everything else is styled.
     void ReplaceTexts() {
         for (const Replaced& x : replaced_) {
+            if (x.number) {
+                line_.ShowNumber(x.at, x.end, x.number);
+                continue;
+            }
             const int style = entity::EntityStyle(static_cast<unsigned char>(line_.out_[x.at]), x.glyph);
             if (!style) continue;
             line_.Fill(x.at, x.at + 1, style);

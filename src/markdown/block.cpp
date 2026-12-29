@@ -257,18 +257,11 @@ private:
     void StartFootnote(Pos mark) {
         const auto label = s_.substr(b_ + 2, mark - 4);
         const auto note = references_.footnotes.find(link::NormalizeLabel(label));
-        const std::string number = std::to_string(note == references_.footnotes.end() ? 0 : note->second.number);
         const bool raw = line_.Shows(b_, b_ + mark);
         line_.Fill(b_, b_ + mark, Dim);
-        if (number != "0") {
-            const int style = raw || label == number ? 0 : entity::EntityStyle(Link, "[" + number + "]");
+        if (note != references_.footnotes.end() && note->second.number) {
             line_.Fill(b_ + (raw ? 2 : 0), b_ + mark - (raw ? 2 : 1), Link);
-            if (style) {
-                line_.Fill(b_, b_ + 1, style);
-                line_.Fill(b_ + 1, b_ + mark - 1, Hidden);
-            } else if (!raw && label == number) {
-                line_.Fill(b_ + 1, b_ + 2, Hidden);
-            }
+            if (!raw) line_.ShowNumber(b_ + 1, b_ + mark - 2, note->second.number);
         }
         if (links_) links_->push_back({b_, b_ + mark, std::string(label), link::LinkSpan::FootnoteDefinition});
         if (quotes_) columnInQuote_ = 4;

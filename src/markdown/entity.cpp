@@ -57,14 +57,30 @@ const Entity* EntityOf(int style) {
     return style >= StyleEnd && index < g_entities.size() ? &g_entities[index] : nullptr;
 }
 
-int EntityStyle(int base, const std::string& glyph) {
-    const auto found = std::find_if(g_entities.begin(), g_entities.end(), [&](const Entity& x) { return x.base == base && x.glyph == glyph; });
+int EntityStyle(int base, const std::string& glyph, bool again) {
+    const auto found = std::find_if(g_entities.begin(), g_entities.end(), [&](const Entity& x) { return x.base == base && x.glyph == glyph && x.again == again; });
     const auto index = static_cast<size_t>(found - g_entities.begin());
     if (found == g_entities.end()) {
         if (index >= kMaxEntities) return 0;
-        g_entities.push_back({base, glyph});
+        g_entities.push_back({base, glyph, again});
     }
     return StyleEnd + static_cast<int>(index);
+}
+
+void ShowNumber(std::string& styles, Pos b, Pos e, int number) {
+    const std::string digits = std::to_string(number);
+    if (digits.size() > e - b) return;
+    const int base = static_cast<unsigned char>(styles[b]);
+    std::string shown(e - b, static_cast<char>(Hidden));
+    int last = 0;
+    for (Pos i = 0; i < digits.size(); ++i) {
+        int style = EntityStyle(base, digits.substr(i, 1));
+        if (style == last) style = EntityStyle(base, digits.substr(i, 1), true);
+        if (!style) return;
+        shown[i] = static_cast<char>(style);
+        last = style;
+    }
+    styles.replace(b, e - b, shown);
 }
 
 Pos EntityEnd(std::string_view s, Pos p, Pos e, bool unicode, std::string& glyph) {
