@@ -67,8 +67,8 @@ public:
 
     // Presses a key once.
     void Key(WPARAM key) const;
-    void MouseDown(int x, int y, WPARAM keys = 0) const { Send(WM_LBUTTONDOWN, MK_LBUTTON | keys, MAKELPARAM(x, y)); }
-    void MouseUp(int x, int y) const { Send(WM_LBUTTONUP, 0, MAKELPARAM(x, y)); }
+    void MouseDown(int x, int y, WPARAM keys = 0) const;
+    void MouseUp(int x, int y) const;
     void Click(int x, int y) const { MouseDown(x, y); MouseUp(x, y); }
     // Clicks the same place repeatedly, through the message queue so that every click has its own time.
     // If dragTo is not 0, the last click drags to that x coordinate.
@@ -77,6 +77,9 @@ public:
     int TextLeft() const { return static_cast<int>((*this)(SCI_POINTXFROMPOSITION, 0, 0)); }
 
 private:
+    // Moves the real mouse there, and presses or releases its button if flags say so. Works only on the visible desktop,
+    // and is needed there, because Windows reports the real state of the mouse to Notepad++ too.
+    bool RealMouse(int x, int y, DWORD flags = 0) const;
     // Sends input as if Shift, Ctrl and Alt were not pressed,
     // because the state of keys the user is really holding down reaches the separate desktop too.
     // With post, it goes through the message queue.
@@ -88,6 +91,7 @@ private:
 // How to start Notepad++
 struct Options {
     bool plugin = true;
+    std::string language;  // file name of the language Notepad++ is shown in, such as korean.xml, or empty for English
     std::string settings;  // saved as rendercustom.json unless empty
     std::vector<std::string> files = {"a.md"};
     std::string text;
@@ -120,6 +124,7 @@ public:
     void ShowTab(int index) const;  // left view
     void ShowOtherView() const;     // switches to the right view
     void Choose(const wchar_t* item) const;  // chooses the menu item whose name starts with this text
+    HWND OpenDialog(const wchar_t* item) const;  // chooses a menu item that opens a dialog. Returns the dialog, or nullptr
     std::wstring MenuOf(const wchar_t* item) const;  // name of the menu that has the item whose name starts with this text
     // Items of the plugin menu that turn on and off
     bool IsChecked(const wchar_t* item) const;

@@ -38,15 +38,15 @@ constexpr Item kItems[] = {
     {"dim", Kind::Plain, L"Markdown marks", L"마크다운 기호"},
 };
 
-constexpr std::pair<const char*, const wchar_t*> kColorNames[] = {
-    {"red", L"빨강"},   {"orange", L"주황"}, {"green", L"초록"}, {"teal", L"청록"},
-    {"blue", L"파랑"},  {"purple", L"보라"}, {"fg", L"글자색"},  {"dim", L"흐리게"},
+constexpr Color kColors[] = {
+    {"red", L"red", L"빨강"},   {"orange", L"orange", L"주황"}, {"green", L"green", L"초록"}, {"teal", L"teal", L"청록"},
+    {"blue", L"blue", L"파랑"}, {"purple", L"purple", L"보라"}, {"fg", L"default", L"글자색"}, {"dim", L"gray", L"흐리게"},
 };
 
 }  // namespace
 
 std::span<const Item> Items() { return kItems; }
-std::span<const std::pair<const char*, const wchar_t*>> ColorNames() { return kColorNames; }
+std::span<const Color> Colors() { return kColors; }
 
 // ASCII symbols, which show in any font, come first; symbols that a font may lack come after them.
 std::vector<std::wstring> Candidates(const Item& item) {

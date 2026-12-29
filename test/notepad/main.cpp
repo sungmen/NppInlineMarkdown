@@ -11,6 +11,7 @@
 int main(int argc, char** argv) {
     testing::InitGoogleTest(&argc, argv);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    if (!notepad::UsePrivateDesktop()) std::puts("note: running on the user's desktop");
+    // NPP_TEST_DESKTOP is set where WebView2 needs the visible desktop.
+    if (GetEnvironmentVariableW(L"NPP_TEST_DESKTOP", nullptr, 0) || !notepad::UsePrivateDesktop()) std::puts("note: running on the user's desktop");
     return RUN_ALL_TESTS();
 }

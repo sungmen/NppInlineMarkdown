@@ -1,0 +1,84 @@
+# Builds the plugin and runs all the tests, also in a real Notepad++, for every platform that Notepad++ supports.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            os: windows-2025-vs2026
+            package: npp.8.9.9.1.portable.x64.zip
+            sha256: cbcefa34677e10fe6dd19802f7d6b3b9860cd6de62afeaae7680e09c51b47779
+          - arch: x86
+            os: windows-2025-vs2026
+            package: npp.8.9.9.1.portable.zip
+            sha256: 7b48fceec762e80c2bc781a59739403f7af8b6136ed0ffc369a2680c535ab78a
+          - arch: arm64
+            os: windows-11-vs2026-arm
+            package: npp.8.9.9.1.portable.arm64.zip
+            sha256: de0c5d1f15ccbdeac05421e1c282cb3d7e2da97bac674efa576d8ace04a5f20b
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download Notepad++
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $zip = "$env:RUNNER_TEMP/npp.zip"
+          Invoke-WebRequest "https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/${{ matrix.package }}" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '${{ matrix.sha256 }}') { throw 'Notepad++ has a different SHA-256' }
+          Expand-Archive $zip "$env:RUNNER_TEMP/npp"
+
+      - name: Build and test
+        shell: pwsh
+        run: ./test/run_tests.ps1 -Arch ${{ matrix.arch }} -NppExe "$env:RUNNER_TEMP/npp/notepad++.exe" -Jobs 4
+
+      - name: Make the release files
+        shell: pwsh
+        run: cmake --build (Get-Item build*).FullName --config Release --target release
+
+      - name: Keep the plugin
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/NppInlineMarkdown-*-${{ matrix.arch }}.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Keep the source code
+        if: matrix.arch == 'x64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/NppInlineMarkdown-*-source.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Keep the screens of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-output-${{ matrix.arch }}
+          path: build*/test-output
+          if-no-files-found: ignore
+          retention-days: 7

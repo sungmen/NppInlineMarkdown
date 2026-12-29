@@ -171,14 +171,36 @@ void Editor::Send(UINT msg, WPARAM w, LPARAM l, bool post) const {
     AttachThreadInput(self, editor, FALSE);
 }
 
+bool Editor::RealMouse(int x, int y, DWORD flags) const {
+    POINT at{x, y};
+    if (g_private || !ClientToScreen(hwnd_, &at)) return false;
+    SetCursorPos(at.x, at.y);
+    if (flags) {
+        INPUT input{.type = INPUT_MOUSE};
+        input.mi.dwFlags = flags;
+        SendInput(1, &input, sizeof input);
+    }
+    Sleep(30);  // time to process it
+    return true;
+}
+
+void Editor::MouseDown(int x, int y, WPARAM keys) const {
+    if (!keys && RealMouse(x, y, MOUSEEVENTF_LEFTDOWN)) return;
+    Send(WM_LBUTTONDOWN, MK_LBUTTON | keys, MAKELPARAM(x, y));
+}
+
+void Editor::MouseUp(int x, int y) const {
+    if (!RealMouse(x, y, MOUSEEVENTF_LEFTUP)) Send(WM_LBUTTONUP, 0, MAKELPARAM(x, y));
+}
+
 void Editor::Clicks(int x, int y, int count, int dragTo) const {
     for (int i = 0; i < count; ++i) {
-        Send(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y), true);
+        if (!RealMouse(x, y, MOUSEEVENTF_LEFTDOWN)) Send(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y), true);
         if (dragTo && i == count - 1) {
-            Send(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(dragTo, y), true);
+            if (!RealMouse(dragTo, y)) Send(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(dragTo, y), true);
             x = dragTo;
         }
-        Send(WM_LBUTTONUP, 0, MAKELPARAM(x, y), true);
+        if (!RealMouse(x, y, MOUSEEVENTF_LEFTUP)) Send(WM_LBUTTONUP, 0, MAKELPARAM(x, y), true);
         Sleep(60);  // enough time for lines to move, but shorter than the double-click time
     }
 }
@@ -215,6 +237,9 @@ Notepad::Notepad(const Options& setup) {
     if (fs::exists(exe.parent_path() / "userDefineLangs"))
         fs::copy(exe.parent_path() / "userDefineLangs", dir_ / "userDefineLangs", fs::copy_options::recursive);
     std::ofstream(dir_ / "doLocalConf.xml");  // keeps the settings in this folder only
+    if (!setup.language.empty())
+        std::ofstream(dir_ / "nativeLang.xml") << "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<NotepadPlus><Native-Langue name=\"Test\" filename=\""
+                                               << setup.language << "\"></Native-Langue></NotepadPlus>\n";
     if (setup.plugin) fs::copy_file(dll, plugin / "NppInlineMarkdown.dll");
     if (!setup.settings.empty()) std::ofstream(plugin / "rendercustom.json", std::ios::binary) << setup.settings;
 
@@ -241,6 +266,7 @@ Notepad::Notepad(const Options& setup) {
     };
     Eventually([&] { EnumWindows(find, reinterpret_cast<LPARAM>(this)); return main_ != nullptr; }, 20000);
     if (!main_) return;
+    if (!g_private) SetWindowPos(main_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);  // nothing else may get the mouse
     // Wait until the files are open and the plugin is ready.
     Eventually([&] { return !Editors().empty() && Editors()[0](SCI_GETLENGTH) == static_cast<sptr_t>(setup.text.size()); }, 10000);
     if (setup.plugin) Eventually([&] { return IsChecked(L"Render Markdown inline"); }, 5000);
@@ -326,6 +352,15 @@ void Notepad::Choose(const wchar_t* item) const {
     Sleep(300);
 }
 
+HWND Notepad::OpenDialog(const wchar_t* item) const {
+    PostMessageW(main_, WM_COMMAND, FindItem(GetMenu(main_), item), 0);  // does not return until the dialog is closed
+    HWND dialog = nullptr;
+    Eventually([&] {
+        dialog = GetLastActivePopup(main_);
+        return dialog != main_ && IsWindowVisible(dialog);
+    });
+    return dialog != main_ ? dialog : nullptr;
+}
 std::wstring Notepad::MenuOf(const wchar_t* item) const {
     std::wstring name;
     FindItem(GetMenu(main_), item, &name);

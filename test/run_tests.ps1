@@ -5,6 +5,7 @@ param(
     [ValidateSet('x64', 'x86', 'arm64')][string]$Arch = 'x64',
     [string]$Filter = '',        # for example "*H06*"
     [int]$Repeat = 1,
+    [int]$Jobs = 6,              # groups of tests that run at the same time
     [string]$Plugin = '',        # DLL to test instead of the one just built
     [string]$Build = "$PSScriptRoot/../build$(if ($Arch -ne 'x64') { "-$Arch" })"
 )
@@ -12,6 +13,8 @@ $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot/.."
 $configure = @('-S', "$root", '-B', $Build, '-A', @{ x64 = 'x64'; x86 = 'Win32'; arm64 = 'ARM64' }[$Arch])
 if ($NppExe) { $configure += "-DNPP_EXE=$((Resolve-Path $NppExe).Path)" }
+# On Windows Server, WebView2 does not start on the separate desktop that the tests use.
+if ((Get-CimInstance Win32_OperatingSystem).ProductType -ne 1) { $configure += '-DNPP_BROWSER_ON_USER_DESKTOP=ON' }
 cmake @configure | Out-Null
 if ($LASTEXITCODE) { throw 'cmake configure failed' }
 cmake --build $Build --config Release --parallel
@@ -35,7 +38,7 @@ try {
                 if ($LASTEXITCODE) { $failed = $true }
             }
         } else {
-            ctest --test-dir $Build -C Release -j 6 --output-on-failure
+            ctest --test-dir $Build -C Release -j $Jobs --output-on-failure
             if ($LASTEXITCODE) { $failed = $true }
         }
     }
