@@ -5,6 +5,7 @@ param(
     [ValidateSet('x64', 'x86', 'arm64')][string]$Arch = 'x64',
     [string]$Filter = '',        # for example "*H06*"
     [int]$Repeat = 1,
+    [int]$Jobs = 6,              # groups of tests that run at the same time
     [string]$Plugin = '',        # DLL to test instead of the one just built
     [string]$Build = "$PSScriptRoot/../build$(if ($Arch -ne 'x64') { "-$Arch" })"
 )
@@ -35,7 +36,7 @@ try {
                 if ($LASTEXITCODE) { $failed = $true }
             }
         } else {
-            ctest --test-dir $Build -C Release -j 6 --output-on-failure
+            ctest --test-dir $Build -C Release -j $Jobs --output-on-failure
             if ($LASTEXITCODE) { $failed = $true }
         }
     }
