@@ -27,7 +27,7 @@ The Markdown source appears where the caret is, so you can edit as usual.
 
 Diagrams, math and SVG images need Microsoft Edge WebView2, which is part of Windows 11.
 
-Tested with Notepad++ 8.9.9.1 on x64, x86 and ARM64.
+Used and tested by hand with Notepad++ 8.9.9.1 on x64. x86 and ARM64 are checked only by automated tests, which run in a real Notepad++ 8.9.9.1 on GitHub Actions.
 
 ## Usage
 

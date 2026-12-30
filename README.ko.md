@@ -27,7 +27,7 @@
 
 다이어그램, 수식, SVG 이미지에는 Windows 11에 포함된 Microsoft Edge WebView2가 필요합니다.
 
-x64, x86, ARM64의 Notepad++ 8.9.9.1에서 테스트했습니다.
+x64의 Notepad++ 8.9.9.1에서 직접 사용하며 테스트했습니다. x86과 ARM64는 GitHub Actions의 실제 Notepad++ 8.9.9.1에서 자동 테스트로만 확인했습니다.
 
 ## 사용법
 
