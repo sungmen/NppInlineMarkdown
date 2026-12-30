@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "settings/settings.h"
 
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 
@@ -10,7 +11,7 @@
 namespace settings {
 namespace {
 
-HINSTANCE g_module = nullptr;
+std::wstring g_folder;
 
 // Returns false if there is no file or it cannot be read.
 bool ReadFileText(std::string& json) {
@@ -24,6 +25,8 @@ bool ReadFileText(std::string& json) {
 bool WriteFileText(const std::string& json) {
     const std::wstring path = Path(), temp = path + L".tmp";
     if (path.empty()) return false;
+    std::error_code error;
+    std::filesystem::create_directories(g_folder, error);  // if this fails, so does opening the file
     {
         std::ofstream out(temp.c_str(), std::ios::binary | std::ios::trunc);
         out.write(json.data(), static_cast<std::streamsize>(json.size()));
@@ -40,16 +43,9 @@ bool WriteFileText(const std::string& json) {
 
 }  // namespace
 
-void Init(HINSTANCE instance) { g_module = instance; }
+void Init(const std::wstring& folder) { g_folder = folder; }
 
-std::wstring Path() {
-    wchar_t path[MAX_PATH] = {};
-    const DWORD length = GetModuleFileNameW(g_module, path, MAX_PATH);
-    if (!length || length >= MAX_PATH) return {};
-    std::wstring file(path, length);
-    file.resize(file.find_last_of(L'\\') + 1);
-    return file + L"rendercustom.json";
-}
+std::wstring Path() { return g_folder.empty() ? std::wstring() : g_folder + L"\\rendercustom.json"; }
 
 bool Load(theme::Theme& theme) {
     theme = theme::Theme();

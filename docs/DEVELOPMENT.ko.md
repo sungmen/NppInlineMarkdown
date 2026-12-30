@@ -118,7 +118,8 @@ GoogleTest는 처음 구성할 때 내려받으며 플러그인 DLL에는 들어
 ## 설정 파일
 
 모양과 색의 기본값은 DLL에 내장된 [src/settings/rendercustom.json](../src/settings/rendercustom.json)에서 옵니다.
-바꾸려면 `NppInlineMarkdown.dll` 옆에 `rendercustom.json`을 두고 바꿀 항목만 적습니다.
+바꾸려면 `%APPDATA%\Notepad++\plugins\Config\NppInlineMarkdown\`(포터블 Notepad++에서는 `plugins\Config\NppInlineMarkdown\`)에
+`rendercustom.json`을 두고 바꿀 항목만 적습니다.
 
 ```json
 {

@@ -22,6 +22,7 @@
 
 1. [Releases](https://github.com/sungmen/NppInlineMarkdown/releases)에서 Notepad++에 맞는 zip을 내려받습니다: `x64`, `x86`(32비트), `arm64`
 2. Notepad++를 닫고 `NppInlineMarkdown.dll`을 `<Notepad++>\plugins\NppInlineMarkdown\`에 복사합니다.
+   DLL의 **속성**에 **차단 해제**가 보이면 선택하고 **확인**을 누릅니다. 그대로 두면 Windows가 Notepad++에서 불러오지 못하게 막을 수 있습니다.
 3. Notepad++를 시작하고 Markdown 파일을 엽니다.
 
 다이어그램, 수식, SVG 이미지에는 Windows 11에 포함된 Microsoft Edge WebView2가 필요합니다.
@@ -45,7 +46,8 @@ x64, x86, ARM64의 Notepad++ 8.9.9.1에서 테스트했습니다.
 | **Load web images** | 웹 이미지 불러오기. Notepad++를 시작할 때마다 꺼져 있음 |
 | **Custom...** | 기호, 색, 제목 크기 변경 |
 
-설정은 DLL 옆의 `rendercustom.json`에 저장됩니다. 직접 수정하는 방법은 [설정 파일](docs/DEVELOPMENT.ko.md#설정-파일)을 참고하세요.
+설정은 `%APPDATA%\Notepad++\plugins\Config\NppInlineMarkdown\rendercustom.json`에 저장됩니다. 포터블 Notepad++에서는 그 안의 `plugins\Config\NppInlineMarkdown\`에 저장됩니다.
+직접 수정하는 방법은 [설정 파일](docs/DEVELOPMENT.ko.md#설정-파일)을 참고하세요.
 
 ## 빌드
 

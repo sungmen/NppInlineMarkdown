@@ -7,7 +7,7 @@ It includes the following third-party files in `third_party/`.
 ## Notepad++ plugin interface
 
 Files: `PluginInterface.h`, `Notepad_plus_msgs.h`
-Copyright (C) 2024 Don HO <don.h@free.fr>
+Copyright (C) 2025 Don HO <don.h@free.fr>
 License: GNU General Public License, version 3 or later (see `LICENSE`)
 Source: https://github.com/notepad-plus-plus/notepad-plus-plus
 

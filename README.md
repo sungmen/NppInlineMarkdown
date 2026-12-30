@@ -22,6 +22,7 @@ The Markdown source appears where the caret is, so you can edit as usual.
 
 1. Download the zip for your Notepad++ from [Releases](https://github.com/sungmen/NppInlineMarkdown/releases): `x64`, `x86` (32-bit) or `arm64`.
 2. Close Notepad++ and copy `NppInlineMarkdown.dll` to `<Notepad++>\plugins\NppInlineMarkdown\`.
+   If the **Properties** of the DLL show **Unblock**, check it and choose **OK**. Otherwise Windows may keep Notepad++ from loading it.
 3. Start Notepad++ and open a Markdown file.
 
 Diagrams, math and SVG images need Microsoft Edge WebView2, which is part of Windows 11.
@@ -45,7 +46,8 @@ The **Plugins > Markdown Inline** menu has these options:
 | **Load web images** | Loads images from the web. Off each time Notepad++ starts |
 | **Custom...** | Changes symbols, colors and heading sizes |
 
-The settings are saved in `rendercustom.json` next to the DLL. See [Settings file](docs/DEVELOPMENT.md#settings-file) to edit it by hand.
+The settings are saved in `%APPDATA%\Notepad++\plugins\Config\NppInlineMarkdown\rendercustom.json`, or in `plugins\Config\NppInlineMarkdown\` of a portable Notepad++.
+See [Settings file](docs/DEVELOPMENT.md#settings-file) to edit it by hand.
 
 ## Build
 

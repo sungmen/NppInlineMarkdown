@@ -14,10 +14,6 @@
 #include "settings/dialog_ids.h"
 #include "settings/items.h"
 
-#ifndef NPPM_GETNATIVELANGFILENAME  // since Notepad++ 8.7. Older versions return 0
-#define NPPM_GETNATIVELANGFILENAME (NPPMSG + 116)
-#endif
-
 namespace settings::dialog {
 namespace {
 

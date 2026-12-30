@@ -93,6 +93,7 @@ struct Options {
     bool plugin = true;
     std::string language;  // file name of the language Notepad++ is shown in, such as korean.xml, or empty for English
     std::string settings;  // saved as rendercustom.json unless empty
+    std::string settingsBesideDll;  // the same, in the folder of the DLL
     std::vector<std::string> files = {"a.md"};
     std::string text;
     std::map<std::string, std::string> others;  // more files in the same folder that are not opened, with their text
@@ -116,6 +117,8 @@ public:
     std::vector<Editor> Editors() const;
     HWND Main() const { return main_; }
     const std::filesystem::path& Folder() const { return dir_; }  // of the documents
+    std::filesystem::path PluginFolder() const { return dir_ / "plugins" / "NppInlineMarkdown"; }  // of the DLL
+    std::filesystem::path SettingsFile() const { return dir_ / "plugins" / "Config" / "NppInlineMarkdown" / "rendercustom.json"; }
     std::string Title() const;  // of the window, with the path of the document shown
     // Whether the window of the overlay is visible
     bool HasOverlay() const;
@@ -129,6 +132,8 @@ public:
     // Items of the plugin menu that turn on and off
     bool IsChecked(const wchar_t* item) const;
     void Check(const wchar_t* item, bool on) const;
+    // Replace All in the document shown, with the Replace window of Notepad++. Returns false if the window does not open.
+    bool ReplaceAll(const wchar_t* from, const wchar_t* to) const;
 
 private:
     // Its visible child windows of this window class

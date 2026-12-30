@@ -347,6 +347,39 @@ TEST_F(RealText, T05_SelectedLinesAreSource) {
     EXPECT_TRUE(Eventually([&] { return !e.IsSource(Body) && !e.IsSource(Heading2); }));
 }
 
+TEST_F(RealTextEdit, T19_FootnotesAfterReplaceAll) {
+    Show("a[^x]\n\nQQ\n\n[^x]: b\n\nc");
+    ASSERT_TRUE(Eventually([&] { return e.IsSource(2) && !e.IsSource(4); }));
+    // The new text comes first, so it takes the number (T-17).
+    ASSERT_TRUE(npp_->ReplaceAll(L"QQ", L"[^x]: new"));
+    ASSERT_EQ(e.Text(), "a[^x]\n\n[^x]: new\n\n[^x]: b\n\nc");
+    e.GoTo(6);
+    EXPECT_TRUE(Eventually([&] { return !e.IsSource(2) && e.IsSource(4); }));
+}
+
+TEST_F(RealTextEdit, T19_TablesAfterReplaceAll) {
+    Show("x\n\n| a | b |\n|---|---|\n| QQ | 1 |\n\nc");
+    const auto table = [&] {
+        const Image image = e.Picture();
+        std::vector<COLORREF> pixels;
+        for (int y = e.LineTop(2); y < e.LineTop(5); ++y)
+            for (int x = e.TextLeft(); x < image.width - 40; ++x) pixels.push_back(image.At(x, y));
+        return pixels;
+    };
+    ASSERT_TRUE(Eventually([&] { return !e.IsSource(2); }));
+    Sleep(300);
+    const auto before = table();
+    ASSERT_TRUE(npp_->ReplaceAll(L"QQ", L"WWWWWWWWWWWWWWWW"));
+    ASSERT_NE(e.Text().find("WWWWWWWWWWWWWWWW"), std::string::npos);
+    e.GoTo(6);
+    EXPECT_TRUE(Eventually([&] { return table() != before; })) << "still the old table";
+    Sleep(300);
+    const auto after = table();
+    e.Insert(e(SCI_GETLENGTH), "z");  // draws everything again
+    Sleep(300);
+    EXPECT_EQ(table() == after, true) << "another edit changed the table";
+}
+
 TEST_F(RealText, T06_CaretLineStaysRenderedWhenOptionIsOff) {
     npp_->Check(kReveal, false);
     e(SCI_GOTOPOS, static_cast<uptr_t>(e(SCI_POSITIONFROMLINE, Body) + 7));

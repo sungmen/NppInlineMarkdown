@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <filesystem>
 #include <string>
 
 #include "markdown/markdown.h"
@@ -28,6 +29,31 @@ TEST(RealSettings, S08_FileIsApplied) {
     EXPECT_TRUE(Eventually([&] { return e.ExtraRows(Heading2) == 1; }));
     EXPECT_EQ(e.ExtraRows(Heading1), 0);
     EXPECT_EQ(e(SCI_STYLEGETFORE, markdown::Heading1), RGB(1, 2, 3));
+    if (testing::Test::HasFailure()) SaveFailure(npp);
+}
+
+TEST(RealSettings, S08_FileBesideTheDllIsNotRead) {
+    const Notepad npp(Options{.settingsBesideDll = "{\"custom\": {\"heading1\": {\"scale\": 100}}}", .text = Document()});
+    ASSERT_TRUE(npp.Started());
+    const Editor e = npp.Editors()[0];
+    EXPECT_TRUE(Eventually([&] { return e.ExtraRows(Heading1) == 1; }));
+    if (testing::Test::HasFailure()) SaveFailure(npp);
+}
+
+TEST(RealSettings, S10_SavedInTheSettingsFolder) {
+    const Notepad npp(Options{.text = Document()});
+    ASSERT_TRUE(npp.Started());
+    const Editor e = npp.Editors()[0];
+    ASSERT_TRUE(Eventually([&] { return e.ExtraRows(Heading1) == 1; }));
+    EXPECT_FALSE(std::filesystem::exists(npp.SettingsFile()));
+    const HWND dialog = npp.OpenDialog(L"Custom...");
+    ASSERT_NE(dialog, nullptr);
+    SendDlgItemMessageW(dialog, IDC_SCALE, CB_SETCURSEL, 0, 0);  // the smallest size of heading 1
+    SendMessageW(dialog, WM_COMMAND, MAKEWPARAM(IDC_SCALE, CBN_SELCHANGE), reinterpret_cast<LPARAM>(GetDlgItem(dialog, IDC_SCALE)));
+    SendMessageW(dialog, WM_COMMAND, IDCANCEL, 0);
+    EXPECT_TRUE(std::filesystem::exists(npp.SettingsFile()));
+    EXPECT_FALSE(std::filesystem::exists(npp.PluginFolder() / "rendercustom.json"));
+    EXPECT_TRUE(Eventually([&] { return e.ExtraRows(Heading1) == 0; })) << "not applied";
     if (testing::Test::HasFailure()) SaveFailure(npp);
 }
 

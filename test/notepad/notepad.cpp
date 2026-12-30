@@ -230,7 +230,7 @@ Notepad::Notepad(const Options& setup) {
     // A run that was stopped leaves its folder behind, and Windows uses process ids again.
     do dir_ = fs::temp_directory_path() / (L"nppmarkdown_test_" + std::to_wstring(GetCurrentProcessId()) + L"_" + std::to_wstring(count++));
     while (fs::exists(dir_));
-    const fs::path plugin = dir_ / "plugins" / "NppInlineMarkdown";
+    const fs::path plugin = PluginFolder();
     fs::create_directories(plugin);
     for (const auto* name : {L"notepad++.exe", L"langs.model.xml", L"stylers.model.xml"})
         fs::copy_file(exe.parent_path() / name, dir_ / name);
@@ -241,7 +241,11 @@ Notepad::Notepad(const Options& setup) {
         std::ofstream(dir_ / "nativeLang.xml") << "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<NotepadPlus><Native-Langue name=\"Test\" filename=\""
                                                << setup.language << "\"></Native-Langue></NotepadPlus>\n";
     if (setup.plugin) fs::copy_file(dll, plugin / "NppInlineMarkdown.dll");
-    if (!setup.settings.empty()) std::ofstream(plugin / "rendercustom.json", std::ios::binary) << setup.settings;
+    if (!setup.settings.empty()) {
+        fs::create_directories(SettingsFile().parent_path());
+        std::ofstream(SettingsFile(), std::ios::binary) << setup.settings;
+    }
+    if (!setup.settingsBesideDll.empty()) std::ofstream(plugin / "rendercustom.json", std::ios::binary) << setup.settingsBesideDll;
 
     std::wstring command = L"\"" + (dir_ / "notepad++.exe").wstring() + L"\" -multiInst -nosession";
     for (const auto& name : setup.files) {
@@ -350,6 +354,28 @@ void Notepad::Choose(const wchar_t* item) const {
     if (!id) std::printf("menu item not found: %ls\n", item);
     Command(id);
     Sleep(300);
+}
+
+bool Notepad::ReplaceAll(const wchar_t* from, const wchar_t* to) const {
+    constexpr UINT kReplaceMenu = 43003;                               // IDM_SEARCH_REPLACE
+    constexpr int kFindText = 1601, kReplaceText = 1602, kAll = 1609;  // IDFINDWHAT, IDREPLACEWITH, IDREPLACEALL
+    PostMessageW(main_, WM_COMMAND, kReplaceMenu, 0);
+    HWND dialog = nullptr;
+    const bool open = Eventually([&] {
+        dialog = nullptr;
+        while ((dialog = FindWindowExW(nullptr, dialog, L"#32770", nullptr)) != nullptr) {
+            DWORD id = 0;
+            GetWindowThreadProcessId(dialog, &id);
+            if (id == process_.dwProcessId && GetDlgItem(dialog, kAll) && IsWindowVisible(dialog)) return true;
+        }
+        return false;
+    });
+    if (!open) return false;
+    SendDlgItemMessageW(dialog, kFindText, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(from));
+    SendDlgItemMessageW(dialog, kReplaceText, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(to));
+    SendMessageW(dialog, WM_COMMAND, kAll, reinterpret_cast<LPARAM>(GetDlgItem(dialog, kAll)));
+    SendMessageW(dialog, WM_CLOSE, 0, 0);
+    return true;
 }
 
 HWND Notepad::OpenDialog(const wchar_t* item) const {
