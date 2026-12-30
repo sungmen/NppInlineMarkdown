@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Reads and writes the rendercustom.json next to the DLL
+// Reads and writes rendercustom.json
 #pragma once
 #include <windows.h>
 
@@ -10,8 +10,8 @@
 
 namespace settings {
 
-// Call first. instance: the DLL, whose folder has the file
-void Init(HINSTANCE instance);
+// Call first. folder: where the file is. It is made when something is saved. If it is empty, only the defaults are used.
+void Init(const std::wstring& folder);
 // Path of the file, whether it is there or not
 std::wstring Path();
 // Applies the file, if there is one, over the built-in defaults. On a syntax error, uses only the defaults and returns false.

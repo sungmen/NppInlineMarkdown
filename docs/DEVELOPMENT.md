@@ -121,7 +121,8 @@ GoogleTest is downloaded the first time the build is configured and is not part 
 ## Settings file
 
 Shapes and colors come from [src/settings/rendercustom.json](../src/settings/rendercustom.json), which is built into the DLL.
-To change them, put a `rendercustom.json` next to `NppInlineMarkdown.dll` with only the keys you want to override:
+To change them, put a `rendercustom.json` in `%APPDATA%\Notepad++\plugins\Config\NppInlineMarkdown\`
+(`plugins\Config\NppInlineMarkdown\` of a portable Notepad++) with only the keys you want to override:
 
 ```json
 {

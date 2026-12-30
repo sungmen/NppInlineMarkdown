@@ -68,6 +68,7 @@ Neither CommonMark nor GFM defines folding. What a heading is follows them; the 
 | T-16 | An address with `#name` goes to the heading that GitHub gives this name, in this document or in the file that is opened: small letters, no punctuation, `-` for each space, and `-1`, `-2` for repeated headings. | Unit, Real |
 | T-17 | A footnote `[^label]` that is defined anywhere by `[^label]: text` is shown as a number such as `[1]`, both at the reference and at its text. As on GitHub, the numbers follow the order of the first references, and the case of A to Z does not matter. They change at once when the document does. If a number has more digits than `^` and its label have characters, it is not shown, and the footnote stays as written. Without a definition the reference stays as written, and a definition without a reference is only dimmed. If a footnote is defined more than once, only the first definition counts, and the others are only dimmed too. The text goes on in lines indented by 4 columns and can contain other blocks. | Unit, Real |
 | T-18 | Double-clicking a footnote number moves the caret to the text of the footnote, and double-clicking the number there moves it back to the first reference. | Unit, Real |
+| T-19 | After **Replace All**, tables and footnotes show the new text at once, without another edit. | Real |
 
 ## Blocks (B)
 
@@ -162,8 +163,9 @@ Formulas are drawn by [MathJax](https://www.mathjax.org/), which GitHub uses too
 | S-05 | `custom` takes precedence over `elements`. | Unit |
 | S-06 | Saving `custom` does not change any other character in the file. | Unit |
 | S-07 | If the JSON syntax is wrong, nothing is changed or saved, and the screen shows the defaults. | Unit, Real |
-| S-08 | The `rendercustom.json` next to the DLL is applied to the screen. | Real |
+| S-08 | The `rendercustom.json` in the `NppInlineMarkdown` folder of the plugin settings folder of Notepad++ (`plugins\Config`) is applied to the screen. A file next to the DLL is not read. | Real |
 | S-09 | The **Custom...** window is in Korean when Notepad++ is, and in English with any other language of Notepad++. The language of Windows does not matter. Colors are shown by names, not by the short forms of the file such as `fg`. | Real |
+| S-10 | The **Custom...** window saves to that file, and makes its folder if there is none. Nothing is written next to the DLL, where a normal user cannot write under `Program Files` and an update removes every file. | Real |
 
 ## Plugin (P)
 
@@ -201,6 +203,8 @@ If a problem that was already fixed comes back, the tests below fail.
 | Symbols missing from the font were shown as boxes | S-01 |
 | Footnotes were shown as `[` without their number, because Scintilla shows only one character in place of hidden text | T-17 |
 | The lines of a table cut off the top of Korean text | G-15 |
+| After Replace All, tables and footnotes showed the old text | T-19 |
+| The settings could not be saved under `Program Files`, and an update removed them | S-08, S-10 |
 
 ## Order of work for a change
 

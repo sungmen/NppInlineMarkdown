@@ -39,6 +39,7 @@ view::View g_views[2];
 auto& g_overlays = *new std::array<overlay::Overlay, 2>;
 constexpr Sci_Position kMaxFullStyle = 10000;  // longer documents are processed step by step, starting with the visible part
 HINSTANCE g_instance = nullptr;
+std::wstring g_folder;  // for our files, see DataFolder
 
 // Notepad++ clears the fold levels when it shows another tab, so remember what was folded in each document and view.
 std::map<std::pair<UINT_PTR, int>, view::fold::Folds> g_folds;
@@ -152,11 +153,30 @@ void OnPicture() {
     for (const auto& o : g_overlays) o.Redraw();
 }
 
-// Where Notepad++ wants plugins to keep their files
+// Our folder where Notepad++ wants plugins to keep their files. The user can always write there, and an update of the plugin
+// does not remove it, unlike the folder of the DLL.
 std::wstring DataFolder() {
-    wchar_t folder[MAX_PATH] = {};
-    if (!SendMessage(g_npp._nppHandle, NPPM_GETPLUGINSCONFIGDIR, MAX_PATH, reinterpret_cast<LPARAM>(folder)) || !folder[0]) return {};
-    return std::wstring(folder) + L"\\NppInlineMarkdown\\WebView2";
+    const LRESULT length = SendMessage(g_npp._nppHandle, NPPM_GETPLUGINSCONFIGDIR, 0, 0);
+    if (length <= 0) return {};
+    std::wstring folder(static_cast<size_t>(length) + 1, L'\0');
+    if (!SendMessage(g_npp._nppHandle, NPPM_GETPLUGINSCONFIGDIR, folder.size(), reinterpret_cast<LPARAM>(folder.data()))) return {};
+    folder.resize(wcslen(folder.c_str()));
+    return folder.empty() ? folder : folder + L"\\NppInlineMarkdown";
+}
+
+// The text of a document has changed, so nothing that was worked out from it can be used again.
+void OnTextChanged() {
+    for (int i = 0; i < 2; ++i) {
+        g_overlays[i].Invalidate();
+        g_views[i].referencesOld = true;
+    }
+}
+
+// A reference definition can change any line, so if one has changed, styles the whole document again.
+void RestyleReferences(int i) {
+    if (!UpdateReferences(i)) return;
+    g_views[i](SCI_STARTSTYLING, 0);
+    InvalidateRect(g_views[i].hwnd, nullptr, FALSE);
 }
 
 // The mouse action is over, so lines may move now.
@@ -301,6 +321,8 @@ void ShowCustom() {
 
 extern "C" __declspec(dllexport) void setInfo(NppData data) {
     g_npp = data;
+    g_folder = DataFolder();
+    settings::Init(g_folder);
     const HWND handles[] = {data._scintillaMainHandle, data._scintillaSecondHandle};
     for (int i = 0; i < 2; ++i) static_cast<editor::Editor&>(g_views[i]) = editor::FromWindow(handles[i]);
     wcscpy_s(g_items[0]._itemName, L"Render Markdown inline");
@@ -323,10 +345,21 @@ extern "C" __declspec(dllexport) FuncItem* getFuncsArray(int* count) {
 }
 
 extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
+    // Replace All does not send SCN_MODIFIED. Here hwndFrom is the id of the document, not a window.
+    if (n->nmhdr.code == NPPN_GLOBALMODIFIED) {
+        OnTextChanged();
+        for (int i = 0; i < 2; ++i) {
+            if (!g_views[i].active) continue;
+            RestyleReferences(i);
+            InvalidateRect(g_views[i].hwnd, nullptr, FALSE);
+        }
+        return;
+    }
     if (n->nmhdr.hwndFrom == g_npp._nppHandle) {
         switch (n->nmhdr.code) {
         case NPPN_READY:
-            media::browser::Init(g_instance, DataFolder());
+            SendMessage(g_npp._nppHandle, NPPM_ADDSCNMODIFIEDFLAGS, 0, SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT);
+            media::browser::Init(g_instance, g_folder.empty() ? g_folder : g_folder + L"\\WebView2");
             media::browser::g_diagrams.Open(OnPicture);
             media::browser::g_formulas.Open(OnPicture);
             media::image::Init(g_instance, OnPicture);
@@ -355,10 +388,7 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
         return;
     }
     if (n->nmhdr.code == SCN_MODIFIED && (n->modificationType & (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT)))
-        for (int i = 0; i < 2; ++i) {
-            g_overlays[i].Invalidate();
-            g_views[i].referencesOld = true;
-        }
+        OnTextChanged();
     for (view::View& v : g_views) {
         if (n->nmhdr.hwndFrom != v.hwnd || !v.active) continue;
         if (n->nmhdr.code == SCN_STYLENEEDED) {
@@ -368,10 +398,7 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* n) {
         } else if (n->nmhdr.code == SCN_PAINTED) {
             RememberFolds(static_cast<int>(&v - g_views));
         } else if (n->nmhdr.code == SCN_UPDATEUI) {
-            if (UpdateReferences(static_cast<int>(&v - g_views))) {
-                v(SCI_STARTSTYLING, 0);
-                InvalidateRect(v.hwnd, nullptr, FALSE);
-            }
+            RestyleReferences(static_cast<int>(&v - g_views));
             OnSelectionChanged(v);
             view::rule::UpdateRules(v);
             UpdateSpace(static_cast<int>(&v - g_views));
@@ -385,9 +412,6 @@ extern "C" __declspec(dllexport) BOOL isUnicode() { return TRUE; }
 }  // namespace plugin
 
 BOOL APIENTRY DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
-    if (reason == DLL_PROCESS_ATTACH) {
-        plugin::g_instance = instance;
-        settings::Init(instance);
-    }
+    if (reason == DLL_PROCESS_ATTACH) plugin::g_instance = instance;
     return TRUE;
 }
